@@ -1,0 +1,9 @@
+In this tutorial, we’ll use the manager’s dashboard and calendar to review today’s work, find follow-ups, and act on an exception.
+
+Open the manager view and set the date to the day you’re planning. Review the events and work shown for that day. Check the time, venue, client, and current status for each item you need to coordinate. For events with multiple sittings, review the sitting schedule as well as the overall booking.
+
+Next, look for follow-ups that need attention. Open one item and read its context before choosing an action. Decide whether it needs a response, an assignment, or another next step supported by the product. Make the update and check that it appears in the correct place afterward.
+
+Now review an exception, such as a missing detail or an item flagged for attention in the current view. Open the underlying event, confirm what is actually missing, and assign or take the next action using the available controls. Avoid treating an alert as resolved until the product shows the updated state.
+
+Finish by scanning the day again. You should know which work is on track and what still needs attention. Next, we’ll focus on the kitchen’s preparation workflow.

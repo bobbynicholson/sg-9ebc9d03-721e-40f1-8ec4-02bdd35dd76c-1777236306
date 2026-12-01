@@ -1,0 +1,9 @@
+In this tutorial, we’ll take an enquiry and prepare a quote to send to the client. We’re using an illustrative Juniper & Ember Catering event in the fictional preview account.
+
+Open the enquiry you’re working on and confirm you have the right client and event. Enter the event details shown in the account, including the date, venue, guest count, and any requirements the client has shared. Check the details against the original enquiry before moving on.
+
+Build the quote from the relevant menu items or package in your workspace catalogue. Review quantities and pricing carefully. If the event includes multiple sittings, check the agreed schedule and guest allocation shown for each sitting, and confirm the total matches the booking.
+
+Before sending, read the quote as the client will see it. Check the event details, selected offering, quantities, prices, and any notes. Correct anything that is incomplete or unclear. When everything is ready, use the available send action and check that the product shows the quote in its sent state.
+
+The quote has now been prepared and sent. The next tutorial covers what the client sees when they review it.

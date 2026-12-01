@@ -1,0 +1,48 @@
+COLLECTION START INVESTIGATION - LOCAL REVIEW ONLY
+
+User report: Rohan taps Start collection; client email and owner notification arrive, but the driver UI does not move to the next step.
+
+Confirmed code defects:
+1. startCollection ignored the driver_assignments update result, then sent email and notifications anyway. Database errors and zero-row updates could produce exactly the reported inconsistent state.
+2. The service swallowed failures and returned null; the panel treated any resolved result as success.
+3. Collection autoClockIn omitted assignmentType, so the timer defaulted to delivery.
+4. The panel depended on a second assignment read and could silently discard read errors. It also gated collection-only drivers on someone else's delivery return-to-base confirmation.
+5. Awaiting notifications without a deadline could hold a successfully saved trip indefinitely if the email provider stalled.
+
+Local patch:
+- Read and update only the signed-in driver's identified collection for the matching order/company; keep sitting trips on their existing dedicated path.
+- Validate clock result and use the exact collection assignment for collection clock-in.
+- Verify persisted en_route row before notification side effects; throw save failures or unchanged-state errors.
+- Idempotent repeated/racing starts: an already advanced trip returns its saved state without sending the start email again.
+- Notification failures remain non-blocking. Waiting for notifications is capped at5seconds after the save; outstanding notification work may finish afterward.
+- Panel uses the returned saved assignment, displays persistent load/save errors and recognises en_route/picked_up/completed statuses.
+- Collection-only drivers can use the collection checklist without delivery confirmations; the original driver's delivery return-to-base guard remains.
+
+Validation:
+-47 tests pass across collection service, collection panel, driver-status dialog, driver service and sitting operations API suites.
+- Includes write rejection, zero-row save, timer failure, retry/concurrent starts, provider failure/stall, next action enablement, missing/other-driver assignment and collection-only access.
+- Full incremental TypeScript check passed (tmp/app-fixes/collection-typecheck-final.txt).
+- Targeted git diff --check passed. Unrelated migration edits elsewhere in the workspace were not changed by this patch.
+- Impeccable mechanical detector returned no findings for the changed panel.
+- Chromium fixture rendering checked ready/started/failed states at1440x1000 and390x844; no horizontal overflow. Actual component markup plus compiled app CSS; emulated viewport, not a physical-phone or live-driver test.
+
+Rohan-specific evidence:
+- Read-only profile name/email lookup found no matching Rohan profile in the connected database. No affected live assignment was identified or modified.
+- Exact live cause remains unconfirmed until his company and affected order number are supplied. The confirmed source failure path fits the report, but is not proof of his specific database error.
+
+Source files changed:
+src/services/driverConfirmationService.ts
+src/components/driver/DriverConfirmationPanel.tsx
+
+Tests:
+src/__tests__/services/collectionStart.test.ts (new)
+src/__tests__/components/collectionProgress.test.tsx (new)
+src/__tests__/api/sittingOperations.test.ts (updated old database mock and session-scoped timer assertion; API implementation unchanged)
+
+Status: UNCOMMITTED, UNDEPLOYED. No client emails, notifications, live trip transitions, clock writes, payments or migrations were triggered by this investigation. No Git commit/stage or production deployment was performed.
+
+CURRENT RECORD CHECK - 2026-12-01
+Broader notification-based lookup found Ronan Whittaker (not a literal Rohan profile), order ORD-918906. Whether this is the person the user calls Rohan remains pending confirmation.
+His collection assignment was rejected, last updated2026-11-28, with reason Other: Collected by Callum. It has no en_route_at timestamp. On2026-11-30 the email audit records10 collection_en_route emails as sent and9 collection-start notification batches, while the assignment remained rejected. This confirms the reported failure pattern for that actual record: Start matched zero eligible rows but sent notifications.
+Additional local fix: rejected collections are excluded from the driver deliveries open-collection query and the checklist loader, with a defensive UI guard against stale rejected/cancelled responses. The service refuses both states before clock-in or notifications.
+Final check:51 driver/collection/sitting tests pass; full TypeScript check and targeted whitespace check pass. No live assignment, rejection reason, email log, clock record or notification was changed. No commit or deployment.

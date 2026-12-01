@@ -1,0 +1,9 @@
+This tutorial shows a waiter how to check the service schedule, open an assigned job, review instructions, and keep progress current.
+
+Open the service schedule in your staff view and find your assigned event. Confirm the date, venue, start time, and the service work assigned to you. If the event has multiple sittings, check the time and guest allocation for the sitting you’re covering.
+
+Open the event job and read the service instructions. Review the menu or service details and any setup notes shown for your role. If an instruction is unclear or something important is missing, contact the event lead before proceeding.
+
+As you complete the work, update progress using the states available in the product. Keep each update aligned with the work actually done, so the manager and other teams can rely on the schedule. Recheck the job after updating to confirm the current status is visible.
+
+When your part of the service is complete, follow the handover process shown by your team. This concludes the waiter workflow. The next tutorial covers cleaning and equipment close-out.

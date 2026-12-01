@@ -1,0 +1,103 @@
+1
+00:00:00,103 --> 00:00:02,984
+This tutorial shows a dispatch coordinator how
+
+2
+00:00:03,063 --> 00:00:05,813
+to review delivery work assign it using the
+
+3
+00:00:05,905 --> 00:00:09,195
+available controls and prepare a clear handoff
+
+4
+00:00:10,092 --> 00:00:12,829
+Open the dispatch view and find the illustrative
+
+5
+00:00:12,882 --> 00:00:15,882
+Juniper & Ember event awaiting delivery planning
+
+6
+00:00:16,776 --> 00:00:20,842
+Confirm the event date destination delivery time
+
+7
+00:00:21,197 --> 00:00:24,447
+contact details and the items or instructions
+
+8
+00:00:24,487 --> 00:00:27,711
+that the driver needs If there are multiple
+
+9
+00:00:27,803 --> 00:00:30,724
+sittings or separate dispatches check each one
+
+10
+00:00:30,763 --> 00:00:34,447
+independently Choose a driver and route using
+
+11
+00:00:34,526 --> 00:00:37,908
+the options available in your account Before
+
+12
+00:00:38,013 --> 00:00:40,408
+saving check that the assignment fits the
+
+13
+00:00:40,461 --> 00:00:42,697
+delivery time and the driver’s work shown in
+
+14
+00:00:42,776 --> 00:00:46,552
+the product Review the destination and delivery
+
+15
+00:00:46,631 --> 00:00:50,382
+notes for completeness If something is missing
+
+16
+00:00:50,684 --> 00:00:53,092
+resolve it with the team before the handoff
+
+17
+00:00:53,987 --> 00:00:57,171
+After saving the assignment reopen or review the
+
+18
+00:00:57,237 --> 00:01:00,987
+dispatch details Confirm the product shows the
+
+19
+00:01:01,039 --> 00:01:04,618
+intended driver route time and event
+
+20
+00:01:04,671 --> 00:01:08,026
+instructions Prepare the handoff using the
+
+21
+00:01:08,105 --> 00:01:11,079
+details your driver needs while keeping client
+
+22
+00:01:11,158 --> 00:01:13,724
+or staff information limited to what is required
+
+23
+00:01:13,763 --> 00:01:16,974
+for the delivery The dispatch plan is ready
+
+24
+00:01:17,013 --> 00:01:19,224
+when the assignment and handoff details are
+
+25
+00:01:19,289 --> 00:01:22,895
+clear in the product The next tutorial follows
+
+26
+00:01:22,947 --> 00:01:24,987
+the driver completing assigned work

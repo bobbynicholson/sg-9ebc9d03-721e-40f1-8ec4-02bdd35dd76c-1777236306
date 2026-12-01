@@ -1,0 +1,9 @@
+This tutorial shows a dispatch coordinator how to review delivery work, assign it using the available controls, and prepare a clear handoff.
+
+Open the dispatch view and find the illustrative Juniper & Ember event awaiting delivery planning. Confirm the event date, destination, delivery time, contact details, and the items or instructions that the driver needs. If there are multiple sittings or separate dispatches, check each one independently.
+
+Choose a driver and route using the options available in your account. Before saving, check that the assignment fits the delivery time and the driver’s work shown in the product. Review the destination and delivery notes for completeness. If something is missing, resolve it with the team before the handoff.
+
+After saving the assignment, reopen or review the dispatch details. Confirm the product shows the intended driver, route, time, and event instructions. Prepare the handoff using the details your driver needs, while keeping client or staff information limited to what is required for the delivery.
+
+The dispatch plan is ready when the assignment and handoff details are clear in the product. The next tutorial follows the driver completing assigned work.

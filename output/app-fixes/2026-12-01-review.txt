@@ -1,0 +1,55 @@
+APP FIX PASS - 2026-12-01
+
+New fix: cashflow and financial dashboard wage liabilities.
+- Both dashboards use paymentLedgerService.getPaymentLedger.
+- Added approved closed roster shifts and issued unpaid kitchen payslips to the old unpaid-session rollup.
+- Excludes work already covered by paid payslips; issued slips replace covered shift calculations.
+- Deducts relevant recorded staff payouts, including partial payments, once.
+- Matches linked identity plus both clock timestamps to avoid duplicate legacy/roster work.
+- Uses tenant calendar dates for payout periods; keeps date-only payslip dates intact west of UTC.
+- Matches Wages rounding at aggregated pay-bucket level.
+- Requires explicit company and pages each source beyond the default row limit.
+- Propagates failed reads rather than showing zero owed.
+- Monthly salary is represented by issued unpaid payslips. This change does not invent unissued salary accruals or alter driver settlement calculations.
+- No changes to the payment execution path. Its older regression test mock was updated for the existing completed-clock requirement.
+
+Previously local fixes rechecked:
+- WhatsApp report fallback when the aggregate RPC is missing.
+- Optional service-area template notice rendering.
+- Copy/opening personal drafts does not mark a lead contacted.
+- Reconciled supplier receipts are not added twice to their stock receive.
+- Needs follow-up excludes reviews already followed up (previous captured UI verification).
+
+Validation:
+- 40 Jest tests passed across six targeted suites.
+- 7 Node tests passed for WhatsApp reporting and optional service-area wording.
+- Full TypeScript check passed; no errors in tmp/app-fixes/typecheck-final.txt.
+- Authenticated owner read in Training Kitchen: total owed400; one training shift represented once.
+- Read-only browser smoke passed on cashflow-dashboard and financial-dashboard.
+- Cashflow summary: cash held1140, wages400, supplier payable60, net680.
+- Shared26 video template SHA256 fingerprints unchanged.
+
+Files newly changed in this pass:
+src/services/paymentLedgerService.ts
+src/lib/payroll/rosterLiabilities.ts
+src/__tests__/services/paymentLedgerSummary.test.ts
+src/__tests__/services/paymentLedgerService.race.test.ts
+src/__tests__/messageComposerSendState.test.tsx (removed unsupported Testing Library role options to pass TypeScript)
+
+Evidence: tmp/app-fixes/live-wage-verification.json and dashboard-smoke.json.
+Status: local changes only. No deployment, migration, business-record mutation, payment, refund or external message. Unrelated pre-existing workspace changes were left intact.
+
+DEEP RECHECK REQUESTED BY USER
+- Reproduced the original service against the same authenticated Training Kitchen data: original total owed0; corrected total owed400. This is an application source mismatch, not a video rendering problem.
+- Added regression cases first and reproduced two defects in the initial local implementation: a broad payout allocated before a narrow payout left a false400 balance; and a monthly roster without an issued slip incorrectly suppressed400 of recorded legacy earnings.
+- Corrected both. Payment allocation now conserves cents across eligible staff/period records, independent of row order. Legacy records are suppressed only when a valued roster record or committed payslip represents that work.
+- Added a guard test proving an overpayment for one earning period cannot erase unrelated work in another period.
+- Recheck:43 Jest tests and7 Node tests passed. New authenticated before/after evidence is in tmp/app-fixes/live-wage-verification.json. No deployment or application-record mutation during the recheck.
+
+FINAL DEEP-RECHECK RESULT
+- Original application code reproduced0 owed; final local code reproduced400 owed against the same authenticated training records.
+- Paid legacy sessions are also read to reserve payout amounts already consumed by old work. This prevents a prior payout being deducted again from new roster earnings.
+- Mirrored paid legacy/roster clocks do not require a second payout.
+- Final validation:45 Jest tests plus7 Node tests passed (52 total), final incremental TypeScript check passed, git diff --check passed.
+- Monthly salary scope remains issued unpaid payslips; unissued salary accruals and driver settlement calculation are not added by this change.
+- Verified defect and added cases resolved locally. This is not a claim of exhaustive application or payroll audit coverage. No deployment, payout, refund, external message or business-record mutation occurred.

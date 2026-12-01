@@ -1,0 +1,99 @@
+1
+00:00:00,103 --> 00:00:03,037
+In this tutorial we’ll find assigned cleaning
+
+2
+00:00:03,116 --> 00:00:06,629
+work check equipment details record a handover
+
+3
+00:00:06,721 --> 00:00:10,697
+or return and report damage when needed Open
+
+4
+00:00:10,763 --> 00:00:13,079
+the cleaning or equipment work assigned to your
+
+5
+00:00:13,105 --> 00:00:16,816
+team Confirm the event and review the return
+
+6
+00:00:16,882 --> 00:00:20,276
+or collection plan shown in the product Check
+
+7
+00:00:20,342 --> 00:00:23,066
+the equipment details and handover notes before
+
+8
+00:00:23,132 --> 00:00:26,500
+you begin If the plan has separate sittings
+
+9
+00:00:26,553 --> 00:00:29,237
+or collections follow the relevant time and
+
+10
+00:00:29,263 --> 00:00:32,750
+allocation When equipment is handed over or
+
+11
+00:00:32,789 --> 00:00:35,579
+returned record the action using the available
+
+12
+00:00:35,645 --> 00:00:38,895
+product controls Check the quantity and
+
+13
+00:00:38,987 --> 00:00:42,592
+condition against what was actually received Do
+
+14
+00:00:42,605 --> 00:00:45,118
+not treat equipment listed on an event as
+
+15
+00:00:45,171 --> 00:00:47,566
+owned stock or as returned until the product
+
+16
+00:00:47,658 --> 00:00:51,092
+records that state Complete the cleaning task
+
+17
+00:00:51,145 --> 00:00:53,250
+after the work has been done and record
+
+18
+00:00:53,303 --> 00:00:55,329
+any damage or missing items through the
+
+19
+00:00:55,408 --> 00:00:59,868
+available process Add clear factual details so
+
+20
+00:00:59,934 --> 00:01:03,210
+the team can follow up Review the event
+
+21
+00:01:03,249 --> 00:01:07,381
+again to confirm the handover return cleaning or
+
+22
+00:01:07,460 --> 00:01:11,211
+damage status is saved correctly That completes
+
+23
+00:01:11,250 --> 00:01:15,118
+the close-out workflow Next we’ll look at what
+
+24
+00:01:15,132 --> 00:01:17,171
+a client can find in the portal after
+
+25
+00:01:17,237 --> 00:01:17,671
+booking

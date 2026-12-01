@@ -1,0 +1,107 @@
+1
+00:00:00,103 --> 00:00:04,553
+Welcome to CateringMS In this tutorial we’ll
+
+2
+00:00:04,618 --> 00:00:06,934
+prepare a workspace so the team is ready
+
+3
+00:00:07,000 --> 00:00:10,013
+to build accurate quotes We’re using the
+
+4
+00:00:10,013 --> 00:00:12,474
+fictional Juniper & Ember Catering preview
+
+5
+00:00:12,474 --> 00:00:15,539
+account the example details are illustrative
+
+6
+00:00:16,434 --> 00:00:20,250
+Start by reviewing the menu catalogue Check that
+
+7
+00:00:20,303 --> 00:00:23,671
+each item has a clear name useful description
+
+8
+00:00:24,118 --> 00:00:26,382
+and the current price your business intends to
+
+9
+00:00:26,447 --> 00:00:30,736
+quote Review packages as well and confirm that
+
+10
+00:00:30,789 --> 00:00:33,512
+the included items and package prices match your
+
+11
+00:00:33,591 --> 00:00:37,092
+current offering Keep the catalogue focused on
+
+12
+00:00:37,184 --> 00:00:41,211
+what the team actually sells Next review the
+
+13
+00:00:41,289 --> 00:00:44,908
+team access area Invite the people who need
+
+14
+00:00:44,908 --> 00:00:47,868
+to work in this workspace using their correct
+
+15
+00:00:47,921 --> 00:00:51,737
+work details Choose each person’s role from the
+
+16
+00:00:51,803 --> 00:00:55,211
+options available in your account Give them the
+
+17
+00:00:55,316 --> 00:00:57,895
+access they need for their work and check
+
+18
+00:00:57,974 --> 00:01:00,461
+that administrative access is limited to the
+
+19
+00:01:00,539 --> 00:01:04,026
+people responsible for workspace setup Before
+
+20
+00:01:04,039 --> 00:01:07,132
+finishing review the saved catalogue and team
+
+21
+00:01:07,250 --> 00:01:12,250
+list Check spelling prices package contents and
+
+22
+00:01:12,276 --> 00:01:15,960
+access The workspace is ready for quotes when
+
+23
+00:01:16,039 --> 00:01:18,197
+the team can select the right offering and
+
+24
+00:01:18,250 --> 00:01:21,737
+each teammate has suitable access That’s the
+
+25
+00:01:21,803 --> 00:01:25,724
+setup step In the next tutorial we’ll use
+
+26
+00:01:25,763 --> 00:01:28,211
+the prepared workspace to create and send a
+
+27
+00:01:28,237 --> 00:01:29,013
+first quote

@@ -1,0 +1,9 @@
+This tutorial covers invoices and payment status for a booked event. We’ll use the product’s recorded information and avoid treating a pending payment as received.
+
+Open the correct booking and review its invoice area. Check the client, event, amount, due date, and invoice type before sending. If your team uses a deposit followed by a balance invoice, confirm the amount and schedule against the booking terms. Use the available invoice action and check the product’s status afterward.
+
+To track a payment, review the status labels and transaction details shown on the event. A due or pending state means the payment is not recorded as received. Treat a payment as recorded only when the product shows a completed payment or a matching transaction entry.
+
+Where online payments are connected, the client may have an online payment option displayed. Follow only the options enabled in your account. If payment is made by EFT, record or reconcile it using the process available to your staff, then verify the product shows the resulting status. Do not mark an invoice paid based on a promise or an unverified receipt.
+
+You’ve now seen how to issue an invoice and read its payment state. Next, we’ll plan the day from the manager dashboard.

@@ -1,0 +1,95 @@
+1
+00:00:00,103 --> 00:00:02,510
+This tutorial shows a waiter how to check
+
+2
+00:00:02,589 --> 00:00:06,050
+the service schedule open an assigned job review
+
+3
+00:00:06,076 --> 00:00:10,303
+instructions and keep progress current Open the
+
+4
+00:00:10,355 --> 00:00:12,724
+service schedule in your staff view and find
+
+5
+00:00:12,750 --> 00:00:17,408
+your assigned event Confirm the date venue start
+
+6
+00:00:17,434 --> 00:00:20,000
+time and the service work assigned to you
+
+7
+00:00:20,961 --> 00:00:23,908
+If the event has multiple sittings check the
+
+8
+00:00:23,961 --> 00:00:26,224
+time and guest allocation for the sitting you’re
+
+9
+00:00:26,289 --> 00:00:29,526
+covering Open the event job and read the
+
+10
+00:00:29,632 --> 00:00:33,381
+service instructions Review the menu or service
+
+11
+00:00:33,434 --> 00:00:35,894
+details and any setup notes shown for your
+
+12
+00:00:36,012 --> 00:00:39,697
+role If an instruction is unclear or something
+
+13
+00:00:39,711 --> 00:00:42,605
+important is missing contact the event lead
+
+14
+00:00:42,671 --> 00:00:45,882
+before proceeding As you complete the work
+
+15
+00:00:46,158 --> 00:00:48,684
+update progress using the states available in
+
+16
+00:00:48,763 --> 00:00:52,118
+the product Keep each update aligned with the
+
+17
+00:00:52,184 --> 00:00:55,053
+work actually done so the manager and other
+
+18
+00:00:55,092 --> 00:00:58,434
+teams can rely on the schedule Recheck the
+
+19
+00:00:58,486 --> 00:01:01,565
+job after updating to confirm the current status
+
+20
+00:01:01,605 --> 00:01:04,539
+is visible When your part of the service
+
+21
+00:01:04,539 --> 00:01:07,553
+is complete follow the handover process shown by
+
+22
+00:01:07,618 --> 00:01:12,184
+your team This concludes the waiter workflow The
+
+23
+00:01:12,211 --> 00:01:14,658
+next tutorial covers cleaning and equipment
+
+24
+00:01:14,724 --> 00:01:15,408
+close-out

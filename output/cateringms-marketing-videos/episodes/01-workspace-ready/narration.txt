@@ -1,0 +1,9 @@
+Welcome to CateringMS. In this tutorial, we’ll prepare a workspace so the team is ready to build accurate quotes. We’re using the fictional Juniper & Ember Catering preview account; the example details are illustrative.
+
+Start by reviewing the menu catalogue. Check that each item has a clear name, useful description, and the current price your business intends to quote. Review packages as well, and confirm that the included items and package prices match your current offering. Keep the catalogue focused on what the team actually sells.
+
+Next, review the team access area. Invite the people who need to work in this workspace, using their correct work details. Choose each person’s role from the options available in your account. Give them the access they need for their work, and check that administrative access is limited to the people responsible for workspace setup.
+
+Before finishing, review the saved catalogue and team list. Check spelling, prices, package contents, and access. The workspace is ready for quotes when the team can select the right offering and each teammate has suitable access.
+
+That’s the setup step. In the next tutorial, we’ll use the prepared workspace to create and send a first quote.

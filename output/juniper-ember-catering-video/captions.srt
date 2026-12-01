@@ -1,0 +1,54 @@
+1
+00:00:00,000 --> 00:00:05,016
+Behind every smooth event is a team keeping many
+details in step.
+
+2
+00:00:05,316 --> 00:00:10,980
+A fictional Juniper and Ember Catering booking, from
+enquiry to event day.
+
+3
+00:00:11,280 --> 00:00:17,928
+The enquiry brings together the client, event date,
+guest count and the next follow-up.
+
+4
+00:00:18,228 --> 00:00:23,724
+From there, the team can shape a clear quote around
+the event and the menu.
+
+5
+00:00:24,024 --> 00:00:30,312
+When the client accepts, the booking moves forward as
+an order with its details intact.
+
+6
+00:00:30,612 --> 00:00:37,140
+Invoices show the deposit and balance beside the
+booking, so payment status stays clear.
+
+7
+00:00:37,440 --> 00:00:44,376
+Client replies stay in context, and configured email
+follow-ups keep communication moving.
+
+8
+00:00:44,676 --> 00:00:49,308
+The kitchen sees its schedule and prep work in one
+place.
+
+9
+00:00:49,608 --> 00:00:54,744
+The dispatch view helps drivers see the deliveries
+assigned to their route.
+
+10
+00:00:55,044 --> 00:01:00,708
+Kitchen, delivery and cleaning teams each have a view
+shaped around their work.
+
+11
+00:01:01,008 --> 00:01:09,432
+Catering M S. Less admin. More catering. Book a demo
+at cateringms.com.

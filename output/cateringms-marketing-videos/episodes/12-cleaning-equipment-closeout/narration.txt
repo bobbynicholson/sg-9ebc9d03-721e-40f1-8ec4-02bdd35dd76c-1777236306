@@ -1,0 +1,9 @@
+In this tutorial, we’ll find assigned cleaning work, check equipment details, record a handover or return, and report damage when needed.
+
+Open the cleaning or equipment work assigned to your team. Confirm the event and review the return or collection plan shown in the product. Check the equipment details and handover notes before you begin. If the plan has separate sittings or collections, follow the relevant time and allocation.
+
+When equipment is handed over or returned, record the action using the available product controls. Check the quantity and condition against what was actually received. Do not treat equipment listed on an event as owned stock or as returned until the product records that state.
+
+Complete the cleaning task after the work has been done and record any damage or missing items through the available process. Add clear, factual details so the team can follow up. Review the event again to confirm the handover, return, cleaning, or damage status is saved correctly.
+
+That completes the close-out workflow. Next, we’ll look at what a client can find in the portal after booking.

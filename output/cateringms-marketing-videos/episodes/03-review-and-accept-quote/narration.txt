@@ -1,0 +1,9 @@
+This tutorial shows the client side of a CateringMS quote. We’ll review the event and price details, then look at the choices available before confirming.
+
+Open the quote using the link or client access provided to you. Check that the event date, venue, guest count, and service details match what you requested. Read the menu or package information and review the prices and any notes carefully. If something does not look right, pause and contact the catering team through the option shown.
+
+If you need a change, use the request-change option available on the quote and explain what should be updated. Keep the request specific, such as the detail that needs attention. The catering team can then review it and provide an updated quote if needed.
+
+If the details are correct and you’re ready to proceed, choose the accept action shown on the quote. Read any confirmation before submitting. Then check the page for the product’s confirmation state so you know the response was recorded.
+
+You’ve now seen how to review a quote and choose the next step. The team’s next tutorial covers managing the booking after acceptance.

@@ -1,0 +1,99 @@
+1
+00:00:00,103 --> 00:00:03,313
+In this tutorial we’ll follow a driver opening
+
+2
+00:00:03,353 --> 00:00:06,668
+assigned work checking the delivery details and
+
+3
+00:00:06,721 --> 00:00:10,697
+updating progress Open your driver view and find
+
+4
+00:00:10,789 --> 00:00:14,316
+the delivery assigned to you Confirm the event
+
+5
+00:00:14,368 --> 00:00:17,907
+and delivery time before you set out Review
+
+6
+00:00:17,973 --> 00:00:20,420
+the destination and instructions shown in the
+
+7
+00:00:20,486 --> 00:00:24,026
+product If you see conflicting or incomplete
+
+8
+00:00:24,066 --> 00:00:27,026
+information contact the dispatch team using your
+
+9
+00:00:27,092 --> 00:00:31,079
+organization’s normal process Check the items
+
+10
+00:00:31,132 --> 00:00:34,658
+and handoff notes relevant to your delivery Keep
+
+11
+00:00:34,724 --> 00:00:37,447
+the booking’s event and sitting details in mind
+
+12
+00:00:37,539 --> 00:00:39,842
+when the product shows more than one delivery
+
+13
+00:00:39,908 --> 00:00:43,342
+or service time Use only the information
+
+14
+00:00:43,382 --> 00:00:46,789
+available to your driver role As the delivery
+
+15
+00:00:46,855 --> 00:00:49,724
+progresses update the status at the stage you
+
+16
+00:00:49,763 --> 00:00:52,671
+actually reached using the options shown in your
+
+17
+00:00:52,684 --> 00:00:56,421
+view At the destination follow the handoff
+
+18
+00:00:56,434 --> 00:00:58,947
+instructions and record the final delivery or
+
+19
+00:00:59,013 --> 00:01:02,395
+tracking state supported by the product Do not
+
+20
+00:01:02,447 --> 00:01:04,974
+mark the delivery complete before the handoff is
+
+21
+00:01:05,026 --> 00:01:08,605
+done Review the event afterward to confirm your
+
+22
+00:01:08,670 --> 00:01:12,592
+progress update was recorded That keeps dispatch
+
+23
+00:01:12,671 --> 00:01:16,053
+and the rest of the team informed Next
+
+24
+00:01:16,329 --> 00:01:18,276
+we’ll look at the waiter’s event-service
+
+25
+00:01:18,316 --> 00:01:18,868
+workflow

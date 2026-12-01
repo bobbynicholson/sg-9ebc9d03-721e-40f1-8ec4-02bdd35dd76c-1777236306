@@ -1,0 +1,99 @@
+1
+00:00:00,103 --> 00:00:02,958
+In this tutorial we’ll take an enquiry and
+
+2
+00:00:03,011 --> 00:00:05,155
+prepare a quote to send to the client
+
+3
+00:00:06,092 --> 00:00:08,618
+We’re using an illustrative Juniper & Ember
+
+4
+00:00:08,684 --> 00:00:11,368
+Catering event in the fictional preview account
+
+5
+00:00:12,329 --> 00:00:14,789
+Open the enquiry you’re working on and confirm
+
+6
+00:00:14,842 --> 00:00:18,053
+you have the right client and event Enter
+
+7
+00:00:18,118 --> 00:00:21,132
+the event details shown in the account including
+
+8
+00:00:21,211 --> 00:00:25,158
+the date venue guest count and any requirements
+
+9
+00:00:25,197 --> 00:00:28,553
+the client has shared Check the details against
+
+10
+00:00:28,605 --> 00:00:32,250
+the original enquiry before moving on Build the
+
+11
+00:00:32,316 --> 00:00:34,855
+quote from the relevant menu items or package
+
+12
+00:00:34,908 --> 00:00:38,486
+in your workspace catalogue Review quantities
+
+13
+00:00:38,539 --> 00:00:42,132
+and pricing carefully If the event includes
+
+14
+00:00:42,132 --> 00:00:45,329
+multiple sittings check the agreed schedule and
+
+15
+00:00:45,447 --> 00:00:48,132
+guest allocation shown for each sitting and
+
+16
+00:00:48,211 --> 00:00:51,579
+confirm the total matches the booking Before
+
+17
+00:00:51,658 --> 00:00:54,039
+sending read the quote as the client will
+
+18
+00:00:54,171 --> 00:00:58,645
+see it Check the event details selected offering
+
+19
+00:00:58,921 --> 00:01:03,750
+quantities prices and any notes Correct anything
+
+20
+00:01:03,829 --> 00:01:07,658
+that is incomplete or unclear When everything is
+
+21
+00:01:07,658 --> 00:01:10,579
+ready use the available send action and check
+
+22
+00:01:10,658 --> 00:01:12,579
+that the product shows the quote in its
+
+23
+00:01:12,579 --> 00:01:15,855
+sent state The quote has now been prepared
+
+24
+00:01:15,895 --> 00:01:19,250
+and sent The next tutorial covers what the
+
+25
+00:01:19,316 --> 00:01:21,158
+client sees when they review it

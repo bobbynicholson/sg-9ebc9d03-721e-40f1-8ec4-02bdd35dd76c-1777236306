@@ -1,0 +1,111 @@
+1
+00:00:00,103 --> 00:00:02,945
+In this tutorial we’ll follow an accepted
+
+2
+00:00:03,037 --> 00:00:06,182
+booking record a verified update and keep
+
+3
+00:00:06,261 --> 00:00:10,039
+communication with the event The Juniper & Ember
+
+4
+00:00:10,105 --> 00:00:13,487
+Catering details are illustrative Find the
+
+5
+00:00:13,553 --> 00:00:16,461
+accepted booking in the staff workspace and open
+
+6
+00:00:16,487 --> 00:00:20,553
+it First confirm you have the right event
+
+7
+00:00:21,512 --> 00:00:25,762
+Review the client event date venue guest count
+
+8
+00:00:26,091 --> 00:00:30,210
+selected offering and current booking status If
+
+9
+00:00:30,276 --> 00:00:33,145
+the event has multiple sittings check each
+
+10
+00:00:33,184 --> 00:00:35,447
+sitting’s service time and guest allocation
+
+11
+00:00:35,461 --> 00:00:38,829
+against the agreed plan When new information
+
+12
+00:00:38,842 --> 00:00:42,355
+arrives identify which booking detail it affects
+
+13
+00:00:43,289 --> 00:00:46,118
+Use the product’s available update controls and
+
+14
+00:00:46,171 --> 00:00:48,882
+enter only information confirmed by the client
+
+15
+00:00:48,947 --> 00:00:53,500
+or team Review the change before saving If
+
+16
+00:00:53,579 --> 00:00:55,803
+the product asks you to confirm whether the
+
+17
+00:00:55,868 --> 00:00:58,434
+client should be notified read that choice
+
+18
+00:00:58,487 --> 00:01:01,908
+carefully and follow your team’s process Keep
+
+19
+00:01:01,921 --> 00:01:04,263
+event-related communication with the booking
+
+20
+00:01:04,342 --> 00:01:06,842
+using the communication history available in the
+
+21
+00:01:06,908 --> 00:01:10,855
+product Check the context before replying and
+
+22
+00:01:10,855 --> 00:01:12,987
+make sure any message is accurate and
+
+23
+00:01:12,987 --> 00:01:16,618
+appropriate for the client After an update or
+
+24
+00:01:16,645 --> 00:01:19,829
+message review the booking again to confirm what
+
+25
+00:01:19,895 --> 00:01:22,947
+was saved and what the product shows That
+
+26
+00:01:23,039 --> 00:01:25,447
+keeps the accepted event and its updates
+
+27
+00:01:25,499 --> 00:01:29,382
+together Next we’ll look at invoices and
+
+28
+00:01:29,447 --> 00:01:31,026
+recorded payment status

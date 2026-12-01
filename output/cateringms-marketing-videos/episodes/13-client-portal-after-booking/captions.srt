@@ -1,0 +1,107 @@
+1
+00:00:00,103 --> 00:00:02,432
+This tutorial shows a client where to find
+
+2
+00:00:02,524 --> 00:00:05,037
+booking updates and post-booking information in
+
+3
+00:00:05,116 --> 00:00:08,842
+the CateringMS portal We’re using illustrative
+
+4
+00:00:08,895 --> 00:00:13,026
+Juniper & Ember Catering details Open the client
+
+5
+00:00:13,079 --> 00:00:15,303
+portal using the access provided by your
+
+6
+00:00:15,368 --> 00:00:18,908
+catering team Find your accepted booking and
+
+7
+00:00:18,908 --> 00:00:22,868
+check the event date venue service details and
+
+8
+00:00:22,961 --> 00:00:26,868
+current status If the event includes multiple
+
+9
+00:00:26,961 --> 00:00:29,895
+sittings review the agreed schedule shown for
+
+10
+00:00:29,961 --> 00:00:33,013
+your booking Open the booking information
+
+11
+00:00:33,053 --> 00:00:35,263
+available to you and look for updates from
+
+12
+00:00:35,342 --> 00:00:39,039
+the catering team Check the notifications area
+
+13
+00:00:39,053 --> 00:00:42,329
+for new messages or changes If you need
+
+14
+00:00:42,382 --> 00:00:45,250
+clarification use the client communication
+
+15
+00:00:45,316 --> 00:00:47,513
+option shown in the portal and include the
+
+16
+00:00:47,539 --> 00:00:51,382
+event detail you’re asking about If invoices are
+
+17
+00:00:51,382 --> 00:00:54,013
+available in your portal open the relevant
+
+18
+00:00:54,079 --> 00:00:56,197
+document and review its amount and due
+
+19
+00:00:56,224 --> 00:01:00,026
+information The portal’s payment status reflects
+
+20
+00:01:00,066 --> 00:01:02,684
+what is recorded by the business contact the
+
+21
+00:01:02,750 --> 00:01:04,487
+team if you have made a payment that
+
+22
+00:01:04,526 --> 00:01:07,868
+is not yet reflected If the portal offers
+
+23
+00:01:07,882 --> 00:01:10,408
+a feedback option for this booking you can
+
+24
+00:01:10,513 --> 00:01:14,013
+use it to share your experience Only submit
+
+25
+00:01:14,013 --> 00:01:16,961
+feedback when you are ready You now know
+
+26
+00:01:17,039 --> 00:01:19,421
+where to find the main post-booking information
+
+27
+00:01:19,461 --> 00:01:20,592
+in the client portal

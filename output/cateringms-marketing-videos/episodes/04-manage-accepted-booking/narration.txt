@@ -1,0 +1,9 @@
+In this tutorial, we’ll follow an accepted booking, record a verified update, and keep communication with the event. The Juniper & Ember Catering details are illustrative.
+
+Find the accepted booking in the staff workspace and open it. First, confirm you have the right event. Review the client, event date, venue, guest count, selected offering, and current booking status. If the event has multiple sittings, check each sitting’s service time and guest allocation against the agreed plan.
+
+When new information arrives, identify which booking detail it affects. Use the product’s available update controls and enter only information confirmed by the client or team. Review the change before saving. If the product asks you to confirm whether the client should be notified, read that choice carefully and follow your team’s process.
+
+Keep event-related communication with the booking using the communication history available in the product. Check the context before replying, and make sure any message is accurate and appropriate for the client. After an update or message, review the booking again to confirm what was saved and what the product shows.
+
+That keeps the accepted event and its updates together. Next, we’ll look at invoices and recorded payment status.

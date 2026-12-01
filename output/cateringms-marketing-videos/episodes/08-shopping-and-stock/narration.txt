@@ -1,0 +1,9 @@
+In this tutorial, we’ll review upcoming kitchen demand, prepare a buy list, work with supplier information, and record stock when it arrives.
+
+Open the shopping or demand view available to your team and choose the period you’re preparing for. Review the required ingredients and quantities across the upcoming work. Check the event dates and any sitting-specific packing or timing instructions that affect what must be ready.
+
+Prepare or review the buy list using the product’s available controls. Compare each required quantity with stock your team has actually recorded. An ingredient appearing on a recipe or order does not mean it is already in stock. Check the item and quantity before using supplier details to plan a purchase.
+
+Review the supplier associated with each item using the information available in your workspace. Follow your organization’s purchasing process to place the order. Keep the distinction clear between items planned for purchase, items ordered, and items physically received.
+
+When stock arrives, check it against the purchase and record the received quantity using the product’s receiving workflow. Verify the updated record afterward. This keeps kitchen demand and recorded stock aligned. Next, we’ll prepare dispatch for an event.

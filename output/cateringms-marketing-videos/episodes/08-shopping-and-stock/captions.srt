@@ -1,0 +1,111 @@
+1
+00:00:00,103 --> 00:00:03,247
+In this tutorial we’ll review upcoming kitchen
+
+2
+00:00:03,261 --> 00:00:06,589
+demand prepare a buy list work with supplier
+
+3
+00:00:06,616 --> 00:00:09,603
+information and record stock when it arrives
+
+4
+00:00:10,526 --> 00:00:13,013
+Open the shopping or demand view available to
+
+5
+00:00:13,079 --> 00:00:15,184
+your team and choose the period you’re preparing
+
+6
+00:00:15,237 --> 00:00:18,420
+for Review the required ingredients and
+
+7
+00:00:18,499 --> 00:00:21,987
+quantities across the upcoming work Check the
+
+8
+00:00:22,013 --> 00:00:24,776
+event dates and any sitting-specific packing or
+
+9
+00:00:24,829 --> 00:00:27,184
+timing instructions that affect what must be
+
+10
+00:00:27,224 --> 00:00:30,579
+ready Prepare or review the buy list using
+
+11
+00:00:30,645 --> 00:00:34,132
+the product’s available controls Compare each
+
+12
+00:00:34,171 --> 00:00:36,487
+required quantity with stock your team has
+
+13
+00:00:36,539 --> 00:00:40,026
+actually recorded An ingredient appearing on a
+
+14
+00:00:40,105 --> 00:00:41,987
+recipe or order does not mean it is
+
+15
+00:00:42,026 --> 00:00:45,697
+already in stock Check the item and quantity
+
+16
+00:00:45,750 --> 00:00:48,737
+before using supplier details to plan a purchase
+
+17
+00:00:49,644 --> 00:00:52,355
+Review the supplier associated with each item
+
+18
+00:00:52,473 --> 00:00:54,420
+using the information available in your
+
+19
+00:00:54,499 --> 00:00:58,210
+workspace Follow your organization’s purchasing
+
+20
+00:00:58,250 --> 00:01:01,776
+process to place the order Keep the distinction
+
+21
+00:01:01,829 --> 00:01:05,105
+clear between items planned for purchase items
+
+22
+00:01:05,171 --> 00:01:09,355
+ordered and items physically received When stock
+
+23
+00:01:09,355 --> 00:01:12,289
+arrives check it against the purchase and record
+
+24
+00:01:12,355 --> 00:01:14,539
+the received quantity using the product’s
+
+25
+00:01:14,566 --> 00:01:18,276
+receiving workflow Verify the updated record
+
+26
+00:01:18,342 --> 00:01:22,053
+afterward This keeps kitchen demand and recorded
+
+27
+00:01:22,171 --> 00:01:26,197
+stock aligned Next we’ll prepare dispatch for an
+
+28
+00:01:26,224 --> 00:01:26,789
+event

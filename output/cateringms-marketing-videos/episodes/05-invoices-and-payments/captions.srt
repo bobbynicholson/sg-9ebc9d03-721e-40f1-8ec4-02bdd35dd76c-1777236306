@@ -1,0 +1,107 @@
+1
+00:00:00,103 --> 00:00:03,182
+This tutorial covers invoices and payment status
+
+2
+00:00:03,195 --> 00:00:06,421
+for a booked event We’ll use the product’s
+
+3
+00:00:06,447 --> 00:00:08,671
+recorded information and avoid treating a
+
+4
+00:00:08,737 --> 00:00:12,158
+pending payment as received Open the correct
+
+5
+00:00:12,250 --> 00:00:15,763
+booking and review its invoice area Check the
+
+6
+00:00:15,829 --> 00:00:20,250
+client event amount due date and invoice type
+
+7
+00:00:20,329 --> 00:00:23,671
+before sending If your team uses a deposit
+
+8
+00:00:23,697 --> 00:00:26,934
+followed by a balance invoice confirm the amount
+
+9
+00:00:26,987 --> 00:00:30,513
+and schedule against the booking terms Use the
+
+10
+00:00:30,566 --> 00:00:33,237
+available invoice action and check the product’s
+
+11
+00:00:33,237 --> 00:00:37,197
+status afterward To track a payment review the
+
+12
+00:00:37,276 --> 00:00:40,026
+status labels and transaction details shown on
+
+13
+00:00:40,105 --> 00:00:43,382
+the event A due or pending state means
+
+14
+00:00:43,421 --> 00:00:46,947
+the payment is not recorded as received Treat
+
+15
+00:00:46,947 --> 00:00:49,303
+a payment as recorded only when the product
+
+16
+00:00:49,408 --> 00:00:51,421
+shows a completed payment or a matching
+
+17
+00:00:51,447 --> 00:00:54,881
+transaction entry Where online payments are
+
+18
+00:00:54,960 --> 00:00:57,789
+connected the client may have an online payment
+
+19
+00:00:57,855 --> 00:01:01,684
+option displayed Follow only the options enabled
+
+20
+00:01:01,737 --> 00:01:04,947
+in your account If payment is made by
+
+21
+00:01:04,974 --> 00:01:08,461
+EFT record or reconcile it using the process
+
+22
+00:01:08,513 --> 00:01:11,447
+available to your staff then verify the product
+
+23
+00:01:11,539 --> 00:01:14,868
+shows the resulting status Do not mark an
+
+24
+00:01:14,908 --> 00:01:17,000
+invoice paid based on a promise or an
+
+25
+00:01:17,053 --> 00:01:21,000
+unverified receipt You’ve now seen how to issue
+
+26
+00:01:21,026 --> 00:01:24,868
+an invoice and read its payment state Next
+
+27
+00:01:25,105 --> 00:01:27,566
+we’ll plan the day from the manager dashboard

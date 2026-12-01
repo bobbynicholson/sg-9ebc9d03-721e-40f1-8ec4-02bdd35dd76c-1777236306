@@ -1,0 +1,9 @@
+This tutorial shows a client where to find booking updates and post-booking information in the CateringMS portal. We’re using illustrative Juniper & Ember Catering details.
+
+Open the client portal using the access provided by your catering team. Find your accepted booking and check the event date, venue, service details, and current status. If the event includes multiple sittings, review the agreed schedule shown for your booking.
+
+Open the booking information available to you and look for updates from the catering team. Check the notifications area for new messages or changes. If you need clarification, use the client communication option shown in the portal and include the event detail you’re asking about.
+
+If invoices are available in your portal, open the relevant document and review its amount and due information. The portal’s payment status reflects what is recorded by the business; contact the team if you have made a payment that is not yet reflected.
+
+If the portal offers a feedback option for this booking, you can use it to share your experience. Only submit feedback when you are ready. You now know where to find the main post-booking information in the client portal.

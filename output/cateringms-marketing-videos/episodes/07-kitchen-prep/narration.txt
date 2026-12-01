@@ -1,0 +1,9 @@
+This tutorial follows a kitchen team member from the schedule to a preparation update. The event details in this Juniper & Ember preview are illustrative.
+
+Open the kitchen schedule and find the assigned event. Check the event date and service time, and confirm you have the correct booking. If the booking has multiple sittings or batches, review the timing and allocation for the work assigned to you.
+
+Open the relevant kitchen ticket. Read the items, quantities, preparation instructions, and packing notes shown there. Check any dietary or timing details carefully, and raise unclear instructions with the team before production. Use the product information as the source of truth for this job.
+
+As work progresses, update the production status using the state available in your view. Make the update at the stage your team actually reached. Review the ticket afterward to confirm the change appears. If an item is incomplete or blocked, use the product’s available process to flag it rather than marking it finished.
+
+Before leaving the ticket, check the instructions and status once more so the next team member can see the current progress. That completes the kitchen overview. Next, we’ll turn upcoming demand into a shopping and stock workflow.

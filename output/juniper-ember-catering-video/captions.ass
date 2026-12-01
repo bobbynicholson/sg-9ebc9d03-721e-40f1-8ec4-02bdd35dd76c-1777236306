@@ -1,0 +1,24 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,38,&H00FFFFFF,&H000000FF,&H0013191A,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,330,50,34,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:05.02,Default,,0,0,0,,Behind every smooth event is a team keeping many\Ndetails in step.
+Dialogue: 0,0:00:05.32,0:00:10.98,Default,,0,0,0,,A fictional Juniper and Ember Catering booking, from\Nenquiry to event day.
+Dialogue: 0,0:00:11.28,0:00:17.93,Default,,0,0,0,,The enquiry brings together the client, event date,\Nguest count and the next follow-up.
+Dialogue: 0,0:00:18.23,0:00:23.72,Default,,0,0,0,,From there, the team can shape a clear quote around\Nthe event and the menu.
+Dialogue: 0,0:00:24.02,0:00:30.31,Default,,0,0,0,,When the client accepts, the booking moves forward as\Nan order with its details intact.
+Dialogue: 0,0:00:30.61,0:00:37.14,Default,,0,0,0,,Invoices show the deposit and balance beside the\Nbooking, so payment status stays clear.
+Dialogue: 0,0:00:37.44,0:00:44.38,Default,,0,0,0,,Client replies stay in context, and configured email\Nfollow-ups keep communication moving.
+Dialogue: 0,0:00:44.68,0:00:49.31,Default,,0,0,0,,The kitchen sees its schedule and prep work in one\Nplace.
+Dialogue: 0,0:00:49.61,0:00:54.74,Default,,0,0,0,,The dispatch view helps drivers see the deliveries\Nassigned to their route.
+Dialogue: 0,0:00:55.04,0:01:00.71,Default,,0,0,0,,Kitchen, delivery and cleaning teams each have a view\Nshaped around their work.
+Dialogue: 0,0:01:01.01,0:01:09.43,Default,,0,0,0,,Catering M S. Less admin. More catering. Book a demo\Nat cateringms.com.

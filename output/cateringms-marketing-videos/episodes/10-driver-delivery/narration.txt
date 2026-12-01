@@ -1,0 +1,9 @@
+In this tutorial, we’ll follow a driver opening assigned work, checking the delivery details, and updating progress.
+
+Open your driver view and find the delivery assigned to you. Confirm the event and delivery time before you set out. Review the destination and instructions shown in the product. If you see conflicting or incomplete information, contact the dispatch team using your organization’s normal process.
+
+Check the items and handoff notes relevant to your delivery. Keep the booking’s event and sitting details in mind when the product shows more than one delivery or service time. Use only the information available to your driver role.
+
+As the delivery progresses, update the status at the stage you actually reached, using the options shown in your view. At the destination, follow the handoff instructions and record the final delivery or tracking state supported by the product. Do not mark the delivery complete before the handoff is done.
+
+Review the event afterward to confirm your progress update was recorded. That keeps dispatch and the rest of the team informed. Next, we’ll look at the waiter’s event-service workflow.

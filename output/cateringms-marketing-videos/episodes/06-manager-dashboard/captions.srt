@@ -1,0 +1,107 @@
+1
+00:00:00,103 --> 00:00:02,774
+In this tutorial we’ll use the manager’s
+
+2
+00:00:02,839 --> 00:00:05,563
+dashboard and calendar to review today’s work
+
+3
+00:00:05,905 --> 00:00:10,184
+find follow-ups and act on an exception Open
+
+4
+00:00:10,263 --> 00:00:12,184
+the manager view and set the date to
+
+5
+00:00:12,224 --> 00:00:15,460
+the day you’re planning Review the events and
+
+6
+00:00:15,539 --> 00:00:18,737
+work shown for that day Check the time
+
+7
+00:00:19,000 --> 00:00:22,500
+venue client and current status for each item
+
+8
+00:00:22,605 --> 00:00:26,289
+you need to coordinate For events with multiple
+
+9
+00:00:26,382 --> 00:00:29,460
+sittings review the sitting schedule as well as
+
+10
+00:00:29,513 --> 00:00:33,526
+the overall booking Next look for follow-ups
+
+11
+00:00:33,566 --> 00:00:37,171
+that need attention Open one item and read
+
+12
+00:00:37,171 --> 00:00:40,855
+its context before choosing an action Decide
+
+13
+00:00:40,908 --> 00:00:44,171
+whether it needs a response an assignment or
+
+14
+00:00:44,171 --> 00:00:47,684
+another next step supported by the product Make
+
+15
+00:00:47,762 --> 00:00:49,881
+the update and check that it appears in
+
+16
+00:00:49,960 --> 00:00:53,118
+the correct place afterward Now review an
+
+17
+00:00:53,118 --> 00:00:55,947
+exception such as a missing detail or an
+
+18
+00:00:56,013 --> 00:00:58,539
+item flagged for attention in the current view
+
+19
+00:00:59,513 --> 00:01:02,540
+Open the underlying event confirm what is
+
+20
+00:01:02,566 --> 00:01:05,395
+actually missing and assign or take the next
+
+21
+00:01:05,434 --> 00:01:08,947
+action using the available controls Avoid
+
+22
+00:01:08,974 --> 00:01:11,763
+treating an alert as resolved until the product
+
+23
+00:01:11,855 --> 00:01:15,566
+shows the updated state Finish by scanning the
+
+24
+00:01:15,632 --> 00:01:18,644
+day again You should know which work is
+
+25
+00:01:18,644 --> 00:01:22,342
+on track and what still needs attention Next
+
+26
+00:01:22,553 --> 00:01:24,763
+we’ll focus on the kitchen’s preparation
+
+27
+00:01:24,842 --> 00:01:25,342
+workflow
