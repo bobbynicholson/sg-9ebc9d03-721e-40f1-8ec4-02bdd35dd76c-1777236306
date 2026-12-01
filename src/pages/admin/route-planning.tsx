@@ -18,6 +18,10 @@ import { UserRole } from "@/types/app";
 import { toLocalISO } from "@/lib/localDate";
 import { formatLocalDate } from "@/lib/localFormat";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
+import { AddressAutocomplete, type AddressPick } from "@/components/admin/AddressAutocomplete";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 import { Footer } from "@/components/Footer";
 import { NoIndexMeta } from "@/components/NoIndexMeta";
 import { LazyChatBot as ChatBot } from "@/components/chatbot/LazyChatBot";
@@ -36,7 +40,7 @@ import {
   RefreshCw,
   Save,
 } from "lucide-react";
-import { routeOptimizationService, DeliveryStop, OptimizedRoute } from "@/services/routeOptimizationService";
+import { routeOptimizationService, hasValidVenueCoordinates, OptimizedRoute, UnassignedQueueOrder } from "@/services/routeOptimizationService";
 import dynamic from "next/dynamic";
 import driverService from "@/services/driverService";
 import { dispatchService, formatMinutesAsCountdown, minutesUntilSlaBreach } from "@/services/dispatchService";
@@ -80,11 +84,19 @@ function RoutePlanningInner() {
   // silently-empty queue (the zeros looked identical to "nothing to do").
   const [loadError, setLoadError] = useState<string | null>(null);
   const [optimising, setOptimising] = useState(false);
-  const [unassignedOrders, setUnassignedOrders] = useState<DeliveryStop[]>([]);
+  const [unassignedOrders, setUnassignedOrders] = useState<UnassignedQueueOrder[]>([]);
+  const [planningWindow, setPlanningWindow] = useState<{ fromDate: string; toDate: string } | null>(null);
   const [drivers, setDrivers] = useState<DriverProfile[]>([]);
   const [optimizedRoutes, setOptimizedRoutes] = useState<OptimizedRoute[]>([]);
   const [selectedRoute, setSelectedRoute] = useState<OptimizedRoute | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [dateRangePreset, setDateRangePreset] = useState<14 | 30 | 90 | "custom">(30);
+  const [customPlanningRange, setCustomPlanningRange] = useState<{ fromDate: string; toDate: string } | null>(null);
+  const daysAhead = dateRangePreset === "custom" ? 30 : dateRangePreset;
+  const activeCustomDateRange = dateRangePreset === "custom" ? customPlanningRange : null;
+  const [pinEditOrder, setPinEditOrder] = useState<UnassignedQueueOrder | null>(null);
+  const [venuePinDraft, setVenuePinDraft] = useState<AddressPick | null>(null);
+  const [savingVenuePin, setSavingVenuePin] = useState(false);
   const [driverFilter, setDriverFilter] = useState<string>("all");
   const [autoAssigning, setAutoAssigning] = useState(false);
   const [slaMinutes, setSlaMinutes] = useState(720);
@@ -104,7 +116,7 @@ function RoutePlanningInner() {
   const loadBatchPairs = useCallback(async () => {
     if (!user?.company_id) return;
     try {
-      const pairs = await dispatchService.findBatchableOrders(user.company_id);
+      const pairs = await dispatchService.findBatchableOrders(user.company_id, daysAhead, activeCustomDateRange ?? undefined);
       setBatchPairs(pairs);
     } catch (err) {
       // Batch suggestions are an optimisation aid, not core queue data.
@@ -113,7 +125,7 @@ function RoutePlanningInner() {
       console.warn("[route-planning] batch suggestions failed:", err);
       setBatchPairs([]);
     }
-  }, [user?.company_id]);
+  }, [user?.company_id, daysAhead, activeCustomDateRange?.fromDate, activeCustomDateRange?.toDate]);
 
   useEffect(() => { loadBatchPairs(); }, [loadBatchPairs]);
 
@@ -197,8 +209,8 @@ function RoutePlanningInner() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [orders, driverList] = await Promise.all([
-        routeOptimizationService.getUnassignedOrders(user.company_id),
+      const [queue, driverList] = await Promise.all([
+        routeOptimizationService.getUnassignedOrderQueue(user.company_id, daysAhead, activeCustomDateRange ?? undefined),
         driverService.getAllDrivers(user.company_id),
       ]);
 
@@ -209,12 +221,13 @@ function RoutePlanningInner() {
       );
 
       // Sort by event_date ascending so the most urgent unassigned orders sit at the top.
-      const sortedOrders = [...orders].sort((a: any, b: any) => {
+      const sortedOrders = [...queue.orders].sort((a: any, b: any) => {
         const da = a.event_date ? new Date(a.event_date).getTime() : Infinity;
         const db = b.event_date ? new Date(b.event_date).getTime() : Infinity;
         return da - db;
       });
       setUnassignedOrders(sortedOrders);
+      setPlanningWindow({ fromDate: queue.fromDate, toDate: queue.toDate });
       setDrivers(activeDrivers);
     } catch (error: any) {
       console.error("Error loading dispatch data:", error);
@@ -227,11 +240,109 @@ function RoutePlanningInner() {
     } finally {
       setLoading(false);
     }
-  }, [user?.company_id, toast]);
+  }, [user?.company_id, toast, daysAhead, activeCustomDateRange?.fromDate, activeCustomDateRange?.toDate]);
 
   useEffect(() => {
     loadDispatchData();
   }, [loadDispatchData]);
+
+  const handleDateRangePresetChange = (value: string) => {
+    if (value === "custom") {
+      if (planningWindow) {
+        setCustomPlanningRange(planningWindow);
+      } else {
+        const fromDate = toLocalISO(new Date());
+        const toDateValue = new Date(`${fromDate}T12:00:00`);
+        toDateValue.setDate(toDateValue.getDate() + 30);
+        setCustomPlanningRange({ fromDate, toDate: toLocalISO(toDateValue) });
+      }
+      setDateRangePreset("custom");
+      return;
+    }
+    setDateRangePreset(Number(value) as 14 | 30 | 90);
+  };
+
+  const handleCustomDateChange = (field: "fromDate" | "toDate", value: string) => {
+    if (!value) return;
+    const current = customPlanningRange || planningWindow;
+    if (!current) return;
+    if (field === "fromDate") {
+      setCustomPlanningRange({
+        fromDate: value,
+        toDate: current.toDate < value ? value : current.toDate,
+      });
+    } else {
+      setCustomPlanningRange({
+        fromDate: current.fromDate > value ? value : current.fromDate,
+        toDate: value,
+      });
+    }
+  };
+
+  const openVenuePinEditor = (order: UnassignedQueueOrder) => {
+    setPinEditOrder(order);
+    setVenuePinDraft({
+      address: order.venue_address || "",
+      lat: null,
+      lng: null,
+      placeId: null,
+      components: {},
+    });
+  };
+
+  const closeVenuePinEditor = () => {
+    if (savingVenuePin) return;
+    setPinEditOrder(null);
+    setVenuePinDraft(null);
+  };
+
+  const saveVenuePin = async () => {
+    if (!user?.company_id || !pinEditOrder || !venuePinDraft) return;
+    const { address, lat, lng } = venuePinDraft;
+    const validPin = address.trim().length > 0
+      && lat != null && lng != null
+      && Number.isFinite(lat) && Number.isFinite(lng)
+      && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+    if (!validPin) {
+      toast({
+        title: "Choose a map result first",
+        description: "Select the correct delivery venue from the address suggestions to save its map pin.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setSavingVenuePin(true);
+    try {
+      const { data, error } = await supabase
+        .from("orders")
+        .update({ venue_address: address.trim(), venue_lat: lat, venue_lng: lng })
+        .eq("id", pinEditOrder.id)
+        .eq("company_id", user.company_id)
+        .select("id")
+        .single();
+      if (error) throw error;
+      if (!data) throw new Error("The order was not updated. Refresh and try again.");
+
+      toast({
+        title: "Venue pin saved",
+        description: `${pinEditOrder.client_name}'s order is now ready for route planning.`,
+      });
+      emitOrderUpdated([pinEditOrder.id], "venue-pin-update");
+      setPinEditOrder(null);
+      setVenuePinDraft(null);
+      await Promise.all([loadDispatchData(), loadBatchPairs()]);
+    } catch (error: any) {
+      console.error("Could not save venue pin:", error);
+      toast({
+        title: "Could not save venue pin",
+        description: error?.message || "Check the venue address and try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setSavingVenuePin(false);
+    }
+  };
 
   // RP-B (route-planning audit, RP-5): realtime channel scoped to the
   // caller's company so two ops admins planning routes in parallel
@@ -272,12 +383,13 @@ function RoutePlanningInner() {
    */
   const autoAssignAll = async () => {
     if (!user?.company_id) return;
+    const routeableOrders = unassignedOrders.filter(hasValidVenueCoordinates);
     if (drivers.length === 0) {
       toast({ title: "No active drivers", variant: "destructive" });
       return;
     }
-    if (unassignedOrders.length === 0) {
-      toast({ title: "Nothing to assign" });
+    if (routeableOrders.length === 0) {
+      toast({ title: "No route-ready orders", description: "Add valid venue pins before auto-assigning these orders." });
       return;
     }
     setAutoAssigning(true);
@@ -285,7 +397,7 @@ function RoutePlanningInner() {
     let skipped = 0;
     const assignedIds: string[] = [];
     try {
-      for (const order of unassignedOrders) {
+      for (const order of routeableOrders) {
         const o: any = order;
         const suggestions = await dispatchService.suggestDriversForOrder(user.company_id, {
           id: o.order_id || o.id,
@@ -316,7 +428,10 @@ function RoutePlanningInner() {
       }
       toast({
         title: `Auto-assigned ${assigned} order${assigned === 1 ? "" : "s"}`,
-        description: skipped > 0 ? `${skipped} skipped (no eligible driver).` : "All confirmed orders now have a driver.",
+        description: [
+          skipped > 0 ? `${skipped} skipped (no eligible driver).` : null,
+          missingLocationOrders.length > 0 ? `${missingLocationOrders.length} still need venue pins before routing.` : null,
+        ].filter(Boolean).join(" ") || "All route-ready orders now have a driver.",
       });
       emitOrderUpdated(assignedIds, "auto-assign");
       loadDispatchData();
@@ -345,17 +460,18 @@ function RoutePlanningInner() {
       });
       return;
     }
-    if (unassignedOrders.length === 0) {
+    const routeableOrders = unassignedOrders.filter(hasValidVenueCoordinates);
+    if (routeableOrders.length === 0) {
       toast({
-        title: "Nothing to optimise",
-        description: "No unassigned orders are waiting for a route.",
+        title: "No route-ready orders",
+        description: "Add valid venue pins to the unassigned orders before optimising routes.",
       });
       return;
     }
 
     setOptimising(true);
     try {
-      const routes = await routeOptimizationService.optimizeAllDriverRoutes(user.company_id);
+      const routes = await routeOptimizationService.optimizeAllDriverRoutes(user.company_id, daysAhead, activeCustomDateRange ?? undefined);
 
       // The service returns routes keyed by driver_id only; weave the
       // driver name in so the UI can label cards correctly.
@@ -369,7 +485,7 @@ function RoutePlanningInner() {
         setSelectedRoute(named[0]);
         toast({
           title: "Routes optimised",
-          description: `Built ${named.length} route${named.length === 1 ? "" : "s"} across ${named.reduce((sum, r) => sum + r.stops.length, 0)} stops.`,
+          description: `Built ${named.length} route${named.length === 1 ? "" : "s"} across ${named.reduce((sum, r) => sum + r.stops.length, 0)} stops.${unassignedOrders.length > routeableOrders.length ? ` ${unassignedOrders.length - routeableOrders.length} order${unassignedOrders.length - routeableOrders.length === 1 ? " needs" : "s need"} a venue pin and were left out.` : ""}`,
         });
       } else {
         toast({
@@ -424,6 +540,14 @@ function RoutePlanningInner() {
     if (statusFilter !== "all" && order.status !== statusFilter) return false;
     return true;
   });
+  const routeableOrders = unassignedOrders.filter(hasValidVenueCoordinates);
+  const missingLocationOrders = unassignedOrders.filter((order) => !hasValidVenueCoordinates(order));
+  const venuePinIsReady = !!venuePinDraft
+    && venuePinDraft.address.trim().length > 0
+    && venuePinDraft.lat != null && venuePinDraft.lng != null
+    && Number.isFinite(venuePinDraft.lat) && Number.isFinite(venuePinDraft.lng)
+    && venuePinDraft.lat >= -90 && venuePinDraft.lat <= 90
+    && venuePinDraft.lng >= -180 && venuePinDraft.lng <= 180;
 
   const filteredRoutes = optimizedRoutes.filter((route) => {
     if (driverFilter !== "all" && route.driver_id !== driverFilter) return false;
@@ -470,7 +594,7 @@ function RoutePlanningInner() {
                 <>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
                     <span className={`h-1.5 w-1.5 rounded-full ${unassignedOrders.length === 0 ? "bg-emerald-400" : "bg-amber-400"}`} />
-                    {unassignedOrders.length} unassigned order{unassignedOrders.length === 1 ? "" : "s"}
+                    {unassignedOrders.length} awaiting a driver
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
                     {drivers.length} active driver{drivers.length === 1 ? "" : "s"}
@@ -488,11 +612,11 @@ function RoutePlanningInner() {
                 <Button
                   type="button"
                   onClick={autoAssignAll}
-                  disabled={autoAssigning || unassignedOrders.length === 0 || drivers.length === 0}
+                  disabled={autoAssigning || routeableOrders.length === 0 || drivers.length === 0}
                   size="sm"
                   variant="outline"
                   className="h-10 w-10 shrink-0 border-brand-primary/80 p-0 text-brand-primary hover:bg-brand-primary/10 md:w-auto md:px-3"
-                  title="Score every unassigned order and assign the top-matched driver"
+                  title="Score route-ready orders and assign the top-matched driver"
                   aria-label="Auto-assign drivers"
                 >
                   {autoAssigning ? (
@@ -505,7 +629,7 @@ function RoutePlanningInner() {
                 <Button
                   type="button"
                   onClick={optimizeAllRoutes}
-                  disabled={optimising || unassignedOrders.length === 0 || drivers.length === 0}
+                  disabled={optimising || routeableOrders.length === 0 || drivers.length === 0}
                   size="sm"
                   className="h-10 w-10 shrink-0 bg-brand-primary p-0 hover:opacity-90 md:w-auto md:px-3"
                   title="Optimise routes"
@@ -540,7 +664,7 @@ function RoutePlanningInner() {
               while orders wait on a driver. */}
           <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <StatTile
-              label={<span className="inline-flex items-center gap-1">Unassigned orders <InfoTooltip content={"Confirmed orders that still need a driver assigned. Pulled live from the orders table for your company."} /></span>}
+              label={<span className="inline-flex items-center gap-1">Awaiting a driver <InfoTooltip content={`Upcoming orders without an active delivery assignment in the ${dateRangePreset === "custom" ? "selected date range" : `next ${daysAhead} days`}. Orders with missing venue pins are included but cannot be routed yet.`} /></span>}
               value={
                 loading ? "-" : (
                   <span className={unassignedOrders.length > 0 ? "text-amber-600 dark:text-amber-400" : undefined}>
@@ -548,7 +672,9 @@ function RoutePlanningInner() {
                   </span>
                 )
               }
-              hint={unassignedOrders.length > 0 ? "Waiting on a driver" : "Queue is clear"}
+              hint={unassignedOrders.length > 0 && planningWindow
+                ? `${formatLocalDate(tenantDateTime(planningWindow.fromDate, "12:00"))} – ${formatLocalDate(tenantDateTime(planningWindow.toDate, "12:00"))}`
+                : "Queue is clear"}
               icon={AlertCircle}
               compact
               className="px-3 py-3 sm:px-4 sm:py-3.5"
@@ -585,9 +711,9 @@ function RoutePlanningInner() {
             <Card className="mb-6 border-dashed">
               <CardContent className="py-12 text-center">
                 <CheckCircle className="h-12 w-12 text-brand-primary mx-auto mb-3" />
-                <h3 className="text-lg font-semibold text-slate-900">Nothing waiting on dispatch</h3>
+                <h3 className="text-lg font-semibold text-slate-900">No orders awaiting a driver</h3>
                 <p className="text-sm text-slate-600 mt-1 max-w-md mx-auto">
-                  No confirmed orders need a driver right now. Once a quote is converted and confirmed, the order will land here for routing.
+                  There are no unassigned confirmed orders in the {dateRangePreset === "custom" ? "selected date range" : `next ${daysAhead} days`}.
                 </p>
                 <Button asChild size="sm" variant="outline" className="mt-4">
                   <Link href={withSlug("/admin/orders")}>View orders</Link>
@@ -645,19 +771,24 @@ function RoutePlanningInner() {
                 </Card>
               )}
 
-              {/* Unassigned orders queue */}
-              <Card id="route-planning-unassigned" data-chat-section="admin.route-planning.unassigned" data-chat-section-label="Unassigned delivery orders">
+              {/* Orders awaiting a driver */}
+              <Card id="route-planning-unassigned" data-chat-section="admin.route-planning.unassigned" data-chat-section-label="Orders awaiting a driver">
                 <CardHeader>
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <CardTitle className="flex items-center gap-2">
                         <AlertCircle className="h-5 w-5 text-orange-500" />
-                        Unassigned Orders
-                        <InfoTooltip content={"Confirmed orders waiting on a driver. Run the optimiser to distribute these across your team."} />
+                        Orders awaiting a driver
+                        <InfoTooltip content={`Confirmed orders with no active delivery assignment in the ${dateRangePreset === "custom" ? "selected date range" : `next ${daysAhead} days`}. Orders missing map pins remain visible but are excluded from route optimisation.`} />
                       </CardTitle>
-                      <CardDescription>
-                        {filteredOrders.length} of {unassignedOrders.length} order{unassignedOrders.length === 1 ? "" : "s"}
-                      </CardDescription>
+                  <CardDescription>
+                    {filteredOrders.length} shown · {unassignedOrders.length} awaiting a driver
+                    {planningWindow && (
+                      <span className="mt-0.5 block">
+                        {formatLocalDate(tenantDateTime(planningWindow.fromDate, "12:00"))} – {formatLocalDate(tenantDateTime(planningWindow.toDate, "12:00"))}
+                      </span>
+                    )}
+                  </CardDescription>
                     </div>
                     {/* Phase 22 #3: unassigned queue CSV. Dispatch
                         leads working from a phone or handing the
@@ -665,8 +796,8 @@ function RoutePlanningInner() {
                     <Button
                       variant="outline"
                       size="sm"
-                      title="Export unassigned orders to CSV"
-                      aria-label="Export unassigned orders to CSV"
+                      title="Export orders awaiting a driver to CSV"
+                      aria-label="Export orders awaiting a driver to CSV"
                       disabled={filteredOrders.length === 0}
                       onClick={() => {
                         const esc = (v: any) => {
@@ -676,7 +807,7 @@ function RoutePlanningInner() {
                         };
                         const headers = [
                           "Client", "Event date", "Event time", "Venue",
-                          "Guests", "Status",
+                          "Guests", "Status", "Venue pin",
                         ];
                         const lines = [headers.join(",")];
                         for (const o of filteredOrders as any[]) {
@@ -687,6 +818,7 @@ function RoutePlanningInner() {
                             esc(o.venue_address || o.venue_name || ""),
                             esc(o.guest_count ?? ""),
                             esc(o.status || ""),
+                            hasValidVenueCoordinates(o) ? "Ready to route" : "Missing venue pin",
                           ].join(","));
                         }
                         // RP-B (route-planning audit, RP-4): leading
@@ -697,7 +829,7 @@ function RoutePlanningInner() {
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement("a");
                         a.href = url;
-                        a.download = `unassigned-orders-${toLocalISO(new Date())}.csv`;
+                        a.download = `awaiting-driver-${toLocalISO(new Date())}.csv`;
                         document.body.appendChild(a);
                         a.click();
                         document.body.removeChild(a);
@@ -711,17 +843,68 @@ function RoutePlanningInner() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-2">
-                  <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger className="h-9 w-full text-xs sm:h-10 sm:text-sm">
-                      <SelectValue placeholder="Filter by status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All statuses</SelectItem>
-                      <SelectItem value="confirmed">Confirmed</SelectItem>
-                      <SelectItem value="preparing">Preparing</SelectItem>
-                      <SelectItem value="ready">Ready</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                    <div className="min-w-0 space-y-1.5">
+                      <label id="route-planning-window-label" htmlFor="route-planning-window" className="block text-xs font-semibold text-slate-700">Planning date range</label>
+                      <Select value={String(dateRangePreset)} onValueChange={handleDateRangePresetChange}>
+                        <SelectTrigger id="route-planning-window" aria-labelledby="route-planning-window-label" className="h-10 w-full bg-white text-sm">
+                          <SelectValue placeholder="Next 30 days" />
+                        </SelectTrigger>
+                        <SelectContent align="start" className="w-[min(24rem,calc(100vw-2rem))]">
+                          <SelectItem value="14">Next 14 days</SelectItem>
+                          <SelectItem value="30">Next 30 days</SelectItem>
+                          <SelectItem value="90">Next 90 days</SelectItem>
+                          <SelectItem value="custom">Custom dates</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {dateRangePreset === "custom" && customPlanningRange && (
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                          <label className="min-w-0 space-y-1 text-xs font-medium text-slate-600">
+                            <span className="block">From</span>
+                            <input
+                              type="date"
+                              aria-label="Planning start date"
+                              value={customPlanningRange.fromDate}
+                              onChange={(event) => handleCustomDateChange("fromDate", event.target.value)}
+                              className="h-10 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 text-sm font-normal text-slate-900 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
+                            />
+                          </label>
+                          <label className="min-w-0 space-y-1 text-xs font-medium text-slate-600">
+                            <span className="block">To</span>
+                            <input
+                              type="date"
+                              aria-label="Planning end date"
+                              min={customPlanningRange.fromDate}
+                              value={customPlanningRange.toDate}
+                              onChange={(event) => handleCustomDateChange("toDate", event.target.value)}
+                              className="h-10 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 text-sm font-normal text-slate-900 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <label id="unassigned-status-filter-label" htmlFor="unassigned-status-filter" className="block text-xs font-semibold text-slate-700">Order status</label>
+                      <Select value={statusFilter} onValueChange={setStatusFilter}>
+                        <SelectTrigger id="unassigned-status-filter" aria-labelledby="unassigned-status-filter-label" className="h-10 w-full bg-white text-sm">
+                          <SelectValue placeholder="All statuses" />
+                        </SelectTrigger>
+                        <SelectContent align="start" className="w-[min(24rem,calc(100vw-2rem))]">
+                          <SelectItem value="all">All statuses</SelectItem>
+                          <SelectItem value="confirmed">Confirmed</SelectItem>
+                          <SelectItem value="preparing">Preparing</SelectItem>
+                          <SelectItem value="ready">Ready</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {missingLocationOrders.length > 0 && (
+                    <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900" role="status">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                      <p><strong>{missingLocationOrders.length} order{missingLocationOrders.length === 1 ? " needs" : "s need"} a venue pin.</strong> Choose <strong>Set pin</strong> beside an order, search for its delivery venue, select the matching address, then save the pin. Route optimisation will include it after the location is saved.</p>
+                    </div>
+                  )}
 
                   {loading ? (
                     /* Skeleton renders inside the shell so the nav +
@@ -732,13 +915,25 @@ function RoutePlanningInner() {
                       ))}
                     </div>
                   ) : filteredOrders.length === 0 ? (
-                    <p className="text-xs text-slate-500 text-center py-6">
-                      Queue is empty. Confirmed orders without a driver appear here.
-                    </p>
+                    unassignedOrders.length > 0 ? (
+                      <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center">
+                        <p className="text-sm font-medium text-slate-800">No orders match this status.</p>
+                        <p className="mt-1 text-xs text-slate-500">There are {unassignedOrders.length} orders awaiting a driver with other statuses.</p>
+                        <Button type="button" variant="outline" size="sm" className="mt-3 h-9" onClick={() => setStatusFilter("all")}>
+                          Show all statuses
+                        </Button>
+                      </div>
+                    ) : (
+                      <p className="py-6 text-center text-sm text-slate-500">
+                        No unassigned orders are in this planning window.
+                      </p>
+                    )
                   ) : (
                     <div className="space-y-2 max-h-[400px] overflow-y-auto">
                       {filteredOrders.map((order) => {
                         const o: any = order;
+                        const clientName = order.client_name;
+                        const hasVenuePin = hasValidVenueCoordinates(order);
                         const slack = o.event_date
                           ? minutesUntilSlaBreach(o.event_date, o.event_time, slaMinutes)
                           : Number.POSITIVE_INFINITY;
@@ -778,9 +973,23 @@ function RoutePlanningInner() {
                                   )}
                                 </p>
                               </div>
-                              <Badge variant="outline" className="text-xs capitalize flex-shrink-0">
-                                {order.status}
-                              </Badge>
+                              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                                <Badge variant="outline" className="text-xs capitalize">{order.status}</Badge>
+                                {!hasVenuePin && <Badge className="border-0 bg-amber-100 text-[10px] text-amber-900">Needs venue pin</Badge>}
+                                {!hasVenuePin && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 gap-1 border-amber-300 px-2 text-xs text-amber-900 hover:bg-amber-50"
+                                    aria-label={`Set venue pin for ${clientName}`}
+                                    onClick={() => openVenuePinEditor(order)}
+                                  >
+                                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Set pin
+                                  </Button>
+                                )}
+                              </div>
                             </div>
                           </div>
                         );
@@ -803,26 +1012,51 @@ function RoutePlanningInner() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {drivers.length > 0 && (
-                    <Select value={driverFilter} onValueChange={setDriverFilter}>
-                      <SelectTrigger className="h-9 w-full text-xs sm:h-10 sm:text-sm">
-                        <SelectValue placeholder="Filter by driver" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All drivers</SelectItem>
-                        {drivers.map((d) => (
-                          <SelectItem key={d.id} value={d.id}>
-                            {d.full_name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  {optimizedRoutes.length > 0 && (
+                    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <label id="driver-route-filter-label" htmlFor="driver-route-filter" className="text-xs font-semibold text-slate-700">Filter routes by driver</label>
+                        <p className="text-xs text-slate-500">The selected driver&apos;s stops and map will stay in sync.</p>
+                      </div>
+                      <Select value={driverFilter} onValueChange={(value) => {
+                        setDriverFilter(value);
+                        if (value !== "all" && selectedRoute?.driver_id !== value) setSelectedRoute(null);
+                      }}>
+                        <SelectTrigger id="driver-route-filter" aria-labelledby="driver-route-filter-label" className="h-10 w-full bg-white text-sm sm:max-w-xs">
+                          <SelectValue placeholder="All drivers" />
+                        </SelectTrigger>
+                        <SelectContent align="start" className="w-[min(24rem,calc(100vw-2rem))]">
+                          <SelectItem value="all">All drivers</SelectItem>
+                          {drivers.map((d) => (
+                            <SelectItem key={d.id} value={d.id}>
+                              {d.full_name || "Driver"}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   )}
 
                   {filteredRoutes.length === 0 ? (
-                    <p className="text-sm text-slate-500 text-center py-8">
-                      Click &quot;Optimise routes&quot; to generate efficient delivery sequences
-                    </p>
+                    optimizedRoutes.length > 0 ? (
+                      <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+                        <p className="text-sm font-medium text-slate-800">No routes for this driver.</p>
+                        <p className="mt-1 text-xs text-slate-500">Choose another driver or show every optimised route.</p>
+                        <Button type="button" variant="outline" size="sm" className="mt-3 h-9" onClick={() => { setDriverFilter("all"); setSelectedRoute(null); }}>
+                          Show all routes
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+                        <Route className="mx-auto h-8 w-8 text-slate-400" aria-hidden="true" />
+                        <p className="mt-2 text-sm font-medium text-slate-800">No routes generated yet.</p>
+                        <p className="mt-1 text-xs text-slate-500">Optimise the unassigned orders to preview routes by driver.</p>
+                        <Button type="button" variant="outline" size="sm" className="mt-3 h-9" onClick={optimizeAllRoutes} disabled={optimising || routeableOrders.length === 0 || drivers.length === 0}>
+                          {optimising ? <RefreshCw className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Route className="mr-1.5 h-3.5 w-3.5" />}
+                          {optimising ? "Optimising…" : "Optimise routes"}
+                        </Button>
+                      </div>
+                    )
                   ) : (
                     filteredRoutes.map((route, index) => {
                       const stats = getRouteStats(route);
@@ -1033,6 +1267,72 @@ function RoutePlanningInner() {
           </div>
         </PortalShell>
       </div>
+
+      <Dialog
+        open={!!pinEditOrder}
+        onOpenChange={(open) => { if (!open) closeVenuePinEditor(); }}
+      >
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Set venue pin</DialogTitle>
+            <DialogDescription>
+              Search for the exact delivery venue and select the matching address. The saved map location is used to build the driver route.
+            </DialogDescription>
+          </DialogHeader>
+
+          {pinEditOrder && (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <p className="font-medium text-slate-900">{pinEditOrder.client_name}</p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {pinEditOrder.event_date} · {pinEditOrder.venue_address || "No venue address saved"}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="route-planning-venue-pin-address" className="text-sm font-medium text-slate-800">
+                  Delivery venue address
+                </label>
+                <AddressAutocomplete
+                  id="route-planning-venue-pin-address"
+                  value={venuePinDraft?.address || ""}
+                  onChange={setVenuePinDraft}
+                  countryCode="za"
+                  disabled={savingVenuePin}
+                  hint="Select the correct address suggestion to save its map coordinates."
+                  className="w-full"
+                />
+              </div>
+
+              {venuePinIsReady ? (
+                <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900" role="status">
+                  <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Map pin selected: {venuePinDraft!.lat!.toFixed(5)}, {venuePinDraft!.lng!.toFixed(5)}</span>
+                </div>
+              ) : (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900" role="status">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Typing an address alone will not set a pin. Choose a result from the suggestions before saving.</span>
+                </div>
+              )}
+
+              <DialogFooter className="gap-2 sm:gap-2">
+                <Button type="button" variant="outline" onClick={closeVenuePinEditor} disabled={savingVenuePin}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={saveVenuePin}
+                  disabled={!venuePinIsReady || savingVenuePin}
+                  className="bg-brand-primary hover:bg-brand-primary/90"
+                >
+                  {savingVenuePin ? "Saving pin…" : "Save venue pin"}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Footer />
       <ChatBot userRole="admin" companyId={user?.company_id} />

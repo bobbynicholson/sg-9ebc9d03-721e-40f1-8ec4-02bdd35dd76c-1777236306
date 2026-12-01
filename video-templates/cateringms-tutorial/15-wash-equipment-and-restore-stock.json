@@ -1,0 +1,157 @@
+{
+  "title": "Wash equipment and restore stock",
+  "subtitle": "Finish the washing job before treating equipment as available.",
+  "section": "EQUIPMENT WASHING",
+  "workflow": "EQUIPMENT WASHING",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\15-wash-equipment-and-restore-stock",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/15-wash-equipment-and-restore-stock.mp4",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Cleaning team",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Check the details",
+    "Save actual progress",
+    "Verify the outcome"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Wash equipment and restore stock",
+      "detail": "Finish the washing job before treating equipment as available.",
+      "narration": "This chapter is for the cleaning team. Finish the washing job before treating equipment as available. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The washing queue controls cleaning progress",
+      "detail": "Returned equipment is not ready simply because it is back.",
+      "kicker": "CHAPTER 15 / CLEANING TEAM",
+      "lessonPoints": [
+        {
+          "label": "Job details",
+          "body": "Review the equipment line, quantity and cleaning method."
+        },
+        {
+          "label": "In progress",
+          "body": "Start the job when cleaning begins."
+        },
+        {
+          "label": "Available stock",
+          "body": "Finish the job and check the resulting quantity in Equipment."
+        }
+      ],
+      "narration": "A returned item can still be waiting for washing. Review the job quantity and cleaning method, then start the job when cleaning begins. After the work and condition checks, complete the job and verify the available quantity in the equipment record."
+    },
+    {
+      "id": "queue",
+      "heading": "Review the washing job",
+      "narration": "Open the cleaning queue. Check the equipment, quantity and cleaning method. These two carriers belong to the training rehearsal.",
+      "route": "Cleaning / Today / Cleaning queue",
+      "hint": "Match the items and quantity.",
+      "source": "tmp/cateringms-video-work/episode-15/screen-main.webm",
+      "start": 41.92,
+      "end": 51.903,
+      "previewAt": 51.403
+    },
+    {
+      "id": "start",
+      "heading": "Start washing",
+      "narration": "Choose Start when cleaning begins, then check that the job is In progress. This is a simulated training task.",
+      "route": "Cleaning queue / Start",
+      "hint": "Record the actual start of cleaning.",
+      "source": "tmp/cateringms-video-work/episode-15/screen-main.webm",
+      "start": 52.4,
+      "end": 60.672999999999995,
+      "previewAt": 60.172999999999995
+    },
+    {
+      "id": "inspect",
+      "heading": "Inspect before completion",
+      "narration": "Check cleanliness and condition before completing the job. Use the damage control only when a real problem is found.",
+      "route": "Cleaning queue / Equipment condition",
+      "hint": "Inspect items before returning them to stock.",
+      "source": "tmp/cateringms-video-work/episode-15/screen.webm",
+      "start": 4.36,
+      "end": 12.722000000000001,
+      "previewAt": 12.222000000000001
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Inspect before holding Complete",
+      "detail": "The completion action changes the equipment availability.",
+      "kicker": "CHAPTER 15 / CLEANING TEAM",
+      "lessonPoints": [
+        {
+          "label": "Cleanliness",
+          "body": "Check the actual cleaning work before marking it finished."
+        },
+        {
+          "label": "Condition",
+          "body": "Use Flag only for real damage or loss."
+        },
+        {
+          "label": "Hold to confirm",
+          "body": "Hold Complete until the completion action saves."
+        }
+      ],
+      "narration": "Inspect cleanliness and condition before completing the job. Use the damage control only for an actual problem. Hold Complete to confirm the finished work, then wait for the saved result. This chapter simulates cleaning the two training carriers; no physical equipment was washed."
+    },
+    {
+      "id": "complete",
+      "heading": "Complete the washing job",
+      "narration": "Hold Complete after the work and inspection are finished. Wait for the saved completion message.",
+      "route": "Cleaning queue / Hold Complete",
+      "hint": "Hold the button until completion saves.",
+      "source": "tmp/cateringms-video-work/episode-15/screen.webm",
+      "start": 13.16,
+      "end": 20.429,
+      "previewAt": 19.929
+    },
+    {
+      "id": "result",
+      "heading": "Verify available stock",
+      "narration": "Open Equipment and check the available quantity. This training item shows two of two available after washing.",
+      "route": "Cleaning / Equipment / Availability",
+      "hint": "Check the available count after completion.",
+      "source": "tmp/cateringms-video-work/episode-15-final/screen.webm",
+      "start": 23.36,
+      "end": 31.421,
+      "previewAt": 30.921
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Washing is complete and stock is checked",
+      "detail": "Next: see the customer side of the journey.",
+      "kicker": "CHAPTER 15 / CLEANING TEAM",
+      "lessonPoints": [
+        {
+          "label": "Completed job",
+          "body": "The washing job is recorded as complete."
+        },
+        {
+          "label": "Available quantity",
+          "body": "Equipment shows both training carriers available: two of two."
+        },
+        {
+          "label": "Next",
+          "body": "The client portal brings together booking, updates and billing."
+        }
+      ],
+      "narration": "The washing job is complete, and the equipment record shows two of two training carriers available. Check that record instead of relying on a dashboard tile that has not refreshed. Finally, see how the client uses the portal to follow the booking and billing."
+    }
+  ],
+  "chapterLabel": "15 / Wash equipment and restore stock",
+  "audience": "Cleaning team",
+  "originalChapter": 15
+}

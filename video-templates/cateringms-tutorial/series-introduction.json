@@ -1,0 +1,151 @@
+{
+  "title": "Learn CateringMS from enquiry to close-out",
+  "subtitle": "A guided path through sixteen product workflows",
+  "chapterLabel": "START HERE / The product learning journey",
+  "section": "CATERINGMS LEARNING PATH",
+  "workflow": "SERIES INTRODUCTION",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\introduction",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/INTRODUCTION.mp4",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Follow the journey",
+    "02 Learn your role",
+    "03 Verify each result"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Learn CateringMS from enquiry to close-out",
+      "detail": "Sixteen chapters. Clear roles. Connected handoffs.",
+      "narration": "Welcome to Catering M S. These sixteen chapters show how a customer request becomes a quote, a booking, team work and a checked close out."
+    },
+    {
+      "id": "sales-map",
+      "type": "card",
+      "layout": "lesson",
+      "kicker": "START HERE / YOUR LEARNING PATH",
+      "heading": "Start with the customer and agree the booking",
+      "detail": "Chapters 01 to 07 / Setup, sales, client changes and accounts",
+      "lessonPoints": [
+        {
+          "label": "01-02 / Prepare",
+          "body": "Set up the menu and access, then capture the event brief."
+        },
+        {
+          "label": "03-05 / Agree and adjust",
+          "body": "Quote, acceptance and client-requested booking changes."
+        },
+        {
+          "label": "06-07 / Manage",
+          "body": "Review the booking, invoice and recorded payments."
+        }
+      ],
+      "narration": "Begin with workspace setup and the customer enquiry. Build and send the quote, then see the client review and accept it. If booking details need changing, the client submits a request for catering review. Staff then manage the booking, invoice and recorded payments."
+    },
+    {
+      "id": "quote-example",
+      "heading": "A clear sales handoff",
+      "route": "Chapters 03-04 / Quote to acceptance",
+      "hint": "Watch the numbered chapter for the complete workflow.",
+      "narration": "The quote chapter ends with the saved Sent result. Client acceptance is the next step, and payment is checked separately.",
+      "source": "tmp/cateringms-video-work/episode-02-complete/status-final.webm",
+      "start": 7.594,
+      "end": 14.017,
+      "playbackRate": 0.8079245283018867
+    },
+    {
+      "id": "operations-map",
+      "type": "card",
+      "layout": "lesson",
+      "kicker": "START HERE / YOUR LEARNING PATH",
+      "heading": "Plan the work and hand it to the right team",
+      "detail": "Chapters 08 to 13 / From planning to event service",
+      "lessonPoints": [
+        {
+          "label": "08-10 / Prepare",
+          "body": "Manager priorities, kitchen preparation, shopping and stock."
+        },
+        {
+          "label": "11-12 / Deliver",
+          "body": "Dispatch assigns the driver; the driver records milestones and proof."
+        },
+        {
+          "label": "13 / Serve",
+          "body": "The waiter records service milestones and leaves a handover."
+        }
+      ],
+      "narration": "The manager reviews priorities and capacity. Kitchen and shopping staff prepare what the event needs. Dispatch assigns the delivery, and the driver records progress and proof. The waiter then records event service and leaves useful handover details for the next team."
+    },
+    {
+      "id": "delivery-example",
+      "heading": "Delivery evidence belongs to the job",
+      "route": "Chapter 12 / Driver delivery and proof",
+      "hint": "Watch the numbered chapter for the complete workflow.",
+      "narration": "The delivery walkthrough uses clearly labelled training evidence. It shows where the driver records the recipient and the proof required by the product.",
+      "source": "tmp/cateringms-video-work/episode-10/screen-main.webm",
+      "start": 70.08,
+      "end": 79.471,
+      "playbackRate": 0.9
+    },
+    {
+      "id": "closeout-map",
+      "type": "card",
+      "layout": "lesson",
+      "kicker": "START HERE / YOUR LEARNING PATH",
+      "heading": "Finish the return work and keep the client informed",
+      "detail": "Chapters 14 to 16 / Returns, washing and the client portal",
+      "lessonPoints": [
+        {
+          "label": "14 / Receive",
+          "body": "Count returned equipment and close the assigned checklist."
+        },
+        {
+          "label": "15 / Wash",
+          "body": "Finish washing and verify the available equipment quantity."
+        },
+        {
+          "label": "16 / Follow",
+          "body": "The client reviews booking updates, tracking and billing."
+        }
+      ],
+      "narration": "After the event, check what equipment came back and finish the assigned cleaning tasks. Complete the separate washing job and verify available stock. The final chapter brings together the client view of booking progress, live tracking and billing."
+    },
+    {
+      "id": "client-example",
+      "heading": "The client can check the invoice",
+      "route": "Chapter 16 / Client bookings and billing",
+      "hint": "Watch the numbered chapter for the complete workflow.",
+      "narration": "Delivery progress and payment progress can differ. The client uses Billing to check the invoice, recorded payments and any remaining balance.",
+      "source": "tmp/cateringms-video-work/episode-13/screen.webm",
+      "start": 7.16,
+      "end": 16.755,
+      "playbackRate": 0.9
+    },
+    {
+      "id": "watching-guide",
+      "type": "card",
+      "layout": "lesson",
+      "kicker": "START HERE / YOUR LEARNING PATH",
+      "heading": "Use the series as a learning path or a role guide",
+      "detail": "Each chapter explains the purpose, action and result.",
+      "lessonPoints": [
+        {
+          "label": "Watch in order",
+          "body": "Follow chapters 01-16 to learn the overall product journey."
+        },
+        {
+          "label": "Return by role",
+          "body": "Use the chapter title and guide to revisit a specific team task."
+        },
+        {
+          "label": "Training examples",
+          "body": "Sales and operations use separate demo bookings; simulated actions are labelled."
+        }
+      ],
+      "narration": "Watch the chapters in order for the full product journey, or return to the task for your role. Sales and operations use separate training bookings. Simulated payments, delivery evidence and equipment work are labelled, and the chapters show the recorded or displayed result."
+    }
+  ]
+}

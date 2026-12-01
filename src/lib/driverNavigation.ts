@@ -3,12 +3,16 @@
  *
  * Builds a Google Maps directions URL with origin + destination so the
  * driver lands inside Google Maps with a real route already drawn from
- * the kitchen to the venue. Falls back gracefully when one or the other
- * is missing.
+ * the kitchen to the venue. It requires an explicit origin so the phone's
+ * current location cannot be substituted silently.
  *
- * Origin preference: lat/lng > address > device GPS (Google's default).
- * Destination preference: lat/lng > address.
+ * Prefer exact coordinates so Google cannot resolve a same-named address
+ * in another country. Never rely on device GPS as the route origin.
+ * Both points require exact coordinates; address labels are not used to
+ * resolve directions because that can select a same-named place elsewhere.
  */
+
+import { formatMapCoordinates } from "@/lib/mapCoordinates";
 
 export interface NavOrigin {
   lat?: number | null;
@@ -23,35 +27,27 @@ export interface NavDestination {
 }
 
 function formatPoint(p: { lat?: number | null; lng?: number | null; address?: string | null }): string | null {
-  // Prefer the human-readable address when present so Google Maps
-  // labels the start / end points with their real names instead of
-  // reverse-geocoding lat/lng to whatever business happens to sit
-  // closest to those coords. Bobby's bug report: the kitchen HQ
-  // coords were resolving to a neighbouring electrical supplies
-  // shop because Google reverse-looked up the lat/lng to a nearby
-  // listed business. Passing the actual address string forces
-  // Google to use the catering company's own location label.
-  // Lat/lng is the precise fallback when no address is on file.
-  if (p.address && p.address.trim().length > 0) {
-    return p.address.trim();
-  }
-  if (p.lat != null && p.lng != null && !isNaN(Number(p.lat)) && !isNaN(Number(p.lng))) {
-    return `${p.lat},${p.lng}`;
-  }
-  return null;
+  // Do not send ambiguous address-only directions. Exact pins prevent
+  // Google Maps from choosing a same-named place in another country.
+  return formatMapCoordinates(p.lat, p.lng);
 }
 
-export function buildNavigationUrl(destination: NavDestination, origin?: NavOrigin): string {
+export function buildNavigationUrl(destination: NavDestination, origin?: NavOrigin): string | null {
   const dest = formatPoint(destination);
   const orig = origin ? formatPoint(origin) : null;
+  // Omitting origin makes Google Maps silently start from the phone's
+  // current location. Require the kitchen/dispatch point instead.
+  if (!dest || !orig) return null;
   const params = new URLSearchParams({ api: "1", travelmode: "driving" });
   if (dest) params.set("destination", dest);
   if (orig) params.set("origin", orig);
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
-export function openNavigation(destination: NavDestination, origin?: NavOrigin): void {
-  if (typeof window === "undefined") return;
+export function openNavigation(destination: NavDestination, origin?: NavOrigin): boolean {
+  if (typeof window === "undefined") return false;
   const url = buildNavigationUrl(destination, origin);
+  if (!url) return false;
   window.open(url, "_blank", "noopener,noreferrer");
+  return true;
 }

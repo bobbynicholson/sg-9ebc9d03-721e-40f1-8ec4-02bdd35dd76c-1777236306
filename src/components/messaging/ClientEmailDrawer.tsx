@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { COUNTRIES } from "@/lib/regionGeography";
+import { fillOptionalServiceAreaNotice } from "@/lib/messageTemplates/serviceArea";
 
 export interface ClientEmailOption {
   id: string;
@@ -167,6 +168,9 @@ export function ClientEmailDrawer(props: ClientEmailDrawerProps) {
       : areas[0];
     const serviceAreaText = servedAreas.length ? areaList(servedAreas) : "our current service area";
     const unavailableAreaText = areaList(unavailableAreas);
+    const futureNotice = unavailableAreas.length
+      ? `Alternatively, we will notify you once we are up and running in ${unavailableAreaText}.\n\n`
+      : "";
     let cancelled = false;
     void resolveTemplate({
       companyId,
@@ -190,14 +194,12 @@ export function ClientEmailDrawer(props: ClientEmailDrawerProps) {
         service_area_limit_sentence: unavailableAreas.length
           ? `as we have not managed to get to ${unavailableAreaText} yet.`
           : "and cannot yet service events outside these areas.",
-        future_service_areas_sentence: unavailableAreas.length
-          ? `Alternatively, we will notify you once we are up and running in ${unavailableAreaText}.\n\n`
-          : "",
+        future_service_areas_sentence: futureNotice,
       },
     }).then((resolved) => {
       if (cancelled) return;
       setOutsideServiceArea(resolved
-        ? { id: "outside_service_area", label: "Outside our area", subject: resolved.subject, body: resolved.body }
+        ? { id: "outside_service_area", label: "Outside our area", subject: resolved.subject, body: fillOptionalServiceAreaNotice(resolved.body, futureNotice) }
         : fallbackOutsideArea());
     }).catch((error) => {
       console.warn("[client-email] outside-area email could not be resolved:", error);

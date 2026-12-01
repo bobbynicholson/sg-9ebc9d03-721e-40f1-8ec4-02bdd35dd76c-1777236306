@@ -1,0 +1,138 @@
+{
+  "title": "Build your first quote",
+  "subtitle": "Match client, add event and menu",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/02-first-quote-guided.mp4",
+  "work": "tmp/cateringms-video-work/first-quote-final",
+  "finalStateVerified": true,
+  "section": "QUOTES",
+  "workflow": "LEADS  /  QUOTES  /  SAVED DRAFT",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "openingSteps": [
+    "01  Match the client",
+    "02  Add event details",
+    "03  Save the quote"
+  ],
+  "closingSteps": [
+    "Matched client",
+    "Menu and total",
+    "Saved draft"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Build your first quote",
+      "detail": "From enquiry to saved draft",
+      "narration": "Use CateringMS to match the client, enter the event, and build a clear quote. This walkthrough uses the Training Kitchen demo."
+    },
+    {
+      "id": "leads",
+      "source": "tmp/cateringms-video-work/quote-success/screen.webm",
+      "start": 6.0,
+      "end": 6.8,
+      "heading": "Find the enquiry",
+      "route": "Enquiries & Quotes  /  Leads",
+      "hint": "Review the correct lead before starting.",
+      "focus": [
+        365,
+        245,
+        1040,
+        600
+      ],
+      "narration": "Open Leads to review the enquiry and confirm you are working with the right client.",
+      "previewAt": 6.2
+    },
+    {
+      "id": "new-quote",
+      "source": "tmp/cateringms-video-work/quote-success/screen.webm",
+      "start": 8,
+      "end": 10.5,
+      "heading": "Open Create Quote",
+      "route": "Enquiries & Quotes  /  Quotes",
+      "hint": "Start a new quote.",
+      "focus": [
+        350,
+        88,
+        1050,
+        125
+      ],
+      "narration": "Open a new quote. The client and event section is where the quote starts.",
+      "previewAt": 10
+    },
+    {
+      "id": "match-client",
+      "source": "tmp/cateringms-video-work/quote-success/screen.webm",
+      "start": 11,
+      "end": 14.1,
+      "heading": "Match the client",
+      "route": "Quotes  /  New",
+      "hint": "Choose the existing training client.",
+      "focus": [
+        375,
+        360,
+        670,
+        195
+      ],
+      "narration": "Search for the existing training client and select the matching record. The contact details are filled from that record.",
+      "previewAt": 12.5
+    },
+    {
+      "id": "event-details",
+      "source": "tmp/cateringms-video-work/quote-success/screen.webm",
+      "start": 14.2,
+      "end": 17.1,
+      "heading": "Enter the event",
+      "route": "Quotes  /  New",
+      "hint": "Check the date and guest count.",
+      "focus": [
+        370,
+        285,
+        670,
+        550
+      ],
+      "narration": "Enter the event name, date, and guest count. Check the venue and the allocation for forty guests.",
+      "previewAt": 16.5
+    },
+    {
+      "id": "menu-item",
+      "source": "tmp/cateringms-video-work/quote-menu-save/screen.webm",
+      "start": 6.7,
+      "end": 10.9,
+      "heading": "Choose a menu item",
+      "route": "Quotes  /  Menu items",
+      "hint": "Review the item, quantity and price.",
+      "focus": [
+        375,
+        390,
+        670,
+        415
+      ],
+      "narration": "Add a menu line and choose Herb-roasted chicken from the catalogue. At forty guests and one hundred eighty-five rand each, the total is seven thousand four hundred rand.",
+      "previewAt": 10.2
+    },
+    {
+      "id": "saved-draft",
+      "source": "tmp/cateringms-video-work/quote-menu-save/screen.webm",
+      "start": 12.1,
+      "end": 15.5,
+      "heading": "Confirm the draft",
+      "route": "Quotes  /  Save draft",
+      "hint": "Check the saved confirmation.",
+      "focus": [
+        1040,
+        770,
+        370,
+        95
+      ],
+      "narration": "Select Save draft and check the confirmation. CateringMS shows Saved as draft. Review the full quote and the allergen details before you use Save and Send.",
+      "previewAt": 14.7
+    },
+    {
+      "id": "closing",
+      "type": "card",
+      "heading": "Quote saved as draft",
+      "detail": "Ready for final review before sending.",
+      "narration": "The client, event, menu item, quantity, and total are now on a saved draft. Review the quote and allergen details, then send when your team is ready."
+    }
+  ]
+}

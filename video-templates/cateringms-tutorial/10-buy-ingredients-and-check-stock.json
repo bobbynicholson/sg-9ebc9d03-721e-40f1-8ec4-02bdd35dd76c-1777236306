@@ -1,0 +1,157 @@
+{
+  "title": "Buy ingredients and check stock",
+  "subtitle": "Follow the kitchen shortfall through to recorded stock.",
+  "section": "SHOPPING & STOCK",
+  "workflow": "SHOPPING & STOCK",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/10-buy-ingredients-and-check-stock.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\10-buy-ingredients-and-check-stock",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Shopping team",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Record actual progress",
+    "Check the result"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Buy ingredients and check stock",
+      "detail": "Follow the kitchen shortfall through to recorded stock.",
+      "narration": "This chapter is for the shopping team. Follow the kitchen shortfall through to recorded stock. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Buying and stock availability are separate checks",
+      "detail": "Follow the quantity and unit through the workflow.",
+      "kicker": "CHAPTER 10 / SHOPPING TEAM",
+      "lessonPoints": [
+        {
+          "label": "Buy list",
+          "body": "The list identifies the missing ingredient and required quantity."
+        },
+        {
+          "label": "Purchase",
+          "body": "Record an item as bought after the purchase is made."
+        },
+        {
+          "label": "Stock",
+          "body": "Check Inventory to confirm what is recorded as available."
+        }
+      ],
+      "narration": "A buy list describes what needs purchasing. Keep the quantity and unit clear as you work. Recording a purchase is one step; checking the resulting stock is another. This training example simulates the purchase, so no real goods or money moved."
+    },
+    {
+      "id": "shortfall",
+      "heading": "Review the buy list",
+      "narration": "Open Buy list and review the shortfall category, required quantity and available stock.",
+      "hint": "Check why the item needs buying.",
+      "route": "Shopping / Buy list",
+      "source": "tmp/cateringms-video-work/episode-08/screen.webm",
+      "start": 5.448,
+      "end": 12.187,
+      "previewAt": 11.687
+    },
+    {
+      "id": "list",
+      "heading": "Open the active list",
+      "narration": "Open the active shopping list. Check the item, quantity and unit before buying.",
+      "hint": "Confirm the shopping quantities.",
+      "route": "Shopping / Active shop",
+      "source": "tmp/cateringms-video-work/episode-08/screen.webm",
+      "start": 23.257,
+      "end": 30.274,
+      "previewAt": 29.774
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Confirm the item before marking it bought",
+      "detail": "Keep a real receipt with a real purchase.",
+      "kicker": "CHAPTER 10 / SHOPPING TEAM",
+      "lessonPoints": [
+        {
+          "label": "Quantity and unit",
+          "body": "Check that the list matches the ingredient and amount needed."
+        },
+        {
+          "label": "Purchase control",
+          "body": "Use the item action after buying the goods."
+        },
+        {
+          "label": "Receipt",
+          "body": "Use the supplier slip for a real purchase; do not invent evidence."
+        }
+      ],
+      "narration": "Before marking an item bought, check its name, quantity and unit against the shopping list. For a real purchase, retain the supplier receipt and review its details. This chapter shows the receipt capture area but does not upload a fabricated supplier receipt."
+    },
+    {
+      "id": "purchase",
+      "heading": "Record a training purchase",
+      "narration": "Use the item controls to record a purchase only after it is bought. This is a simulated training purchase.",
+      "hint": "Training demonstration; no real purchase.",
+      "route": "Active shop / Purchase item",
+      "source": "tmp/cateringms-video-work/episode-08/screen.webm",
+      "start": 30.341,
+      "end": 38.244,
+      "previewAt": 37.744
+    },
+    {
+      "id": "receipt",
+      "heading": "Review receipt capture",
+      "narration": "Open Receipts to attach the supplier slip and check its details. Keep the receipt linked to the purchase.",
+      "hint": "Use a real receipt for real purchases.",
+      "route": "Shopping / Receipts",
+      "source": "tmp/cateringms-video-work/episode-08/screen.webm",
+      "start": 49.136,
+      "end": 57.034,
+      "previewAt": 56.534
+    },
+    {
+      "id": "stock",
+      "heading": "Check inventory",
+      "narration": "Open Inventory and confirm the stock quantity after receiving the goods. Investigate any remaining shortage.",
+      "hint": "Verify received stock and remaining demand.",
+      "route": "Shopping / Inventory",
+      "source": "tmp/cateringms-video-work/episode-08/screen.webm",
+      "start": 75.012,
+      "end": 83.317,
+      "previewAt": 82.817
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Verify the recorded stock after purchasing",
+      "detail": "Next: dispatch assigns the delivery.",
+      "kicker": "CHAPTER 10 / SHOPPING TEAM",
+      "lessonPoints": [
+        {
+          "label": "Recorded purchase",
+          "body": "The training item is marked bought in the active list."
+        },
+        {
+          "label": "Inventory",
+          "body": "Check Inventory, then return to any kitchen task waiting for the goods."
+        },
+        {
+          "label": "Next",
+          "body": "Dispatch reviews the delivery booking and assigns its driver."
+        }
+      ],
+      "narration": "The training item is marked bought, and the resulting quantity is checked in Inventory. If kitchen work was waiting for these goods, return to its prep task before dispatch. Next, dispatch reviews readiness and assigns the delivery to a driver."
+    }
+  ],
+  "chapterLabel": "10 / Buy ingredients and check stock",
+  "audience": "Shopping team",
+  "originalChapter": 8
+}

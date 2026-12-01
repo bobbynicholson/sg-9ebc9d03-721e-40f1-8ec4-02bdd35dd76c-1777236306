@@ -56,10 +56,11 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
   // Wave 11 #11: collection trip is a separate driver_assignment row
   // scheduled at event end. Surface it here as a third stage block
   // so the driver has one button to start the collection (autoClockIn
-  // + flips assignment to in_progress) and one to mark it complete
+  // + flips assignment to en_route) and one to mark it complete
   // (returns equipment + autoClockOut). Only renders when there's an
   // active collection assignment for this driver on this order.
   const [collectionAssignment, setCollectionAssignment] = useState<any | null>(null);
+  const [collectionError, setCollectionError] = useState("");
   // Local-only: the "arrived to collect" ping is notify-only (no DB
   // checkpoint - confirmation_type has a CHECK constraint), so track the
   // tapped state here to flip the button to a badge. Client-side dedup on
@@ -110,7 +111,7 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
     getCurrentLocation();
     loadCollectionAssignment();
     loadVenueCoords();
-  }, [orderId]);
+  }, [orderId, user?.id, user?.company_id]);
 
   const loadVenueCoords = async () => {
     try {
@@ -130,30 +131,38 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
   };
 
   const loadCollectionAssignment = async () => {
-    if (!user?.id) return;
+    if (!user?.id || !user?.company_id) return;
     try {
-      const { data } = await (supabase as any)
+      const { data, error } = await (supabase as any)
         .from("driver_assignments")
         .select("id, status, scheduled_for, driver_id, en_route_at, picked_up_at, completed_at")
         .eq("order_id", orderId)
-        .eq("assignment_type", "collection").neq("status", "cancelled")
+        .eq("assignment_type", "collection").not("status", "in", "(cancelled,rejected)")
         .eq("driver_id", user.id)
+        .eq("company_id", user.company_id)
+        .is("service_sitting_id", null)
         .maybeSingle();
-      setCollectionAssignment(data || null);
+      if (error) throw error;
+      setCollectionAssignment(data && !["cancelled", "rejected"].includes(data.status) ? data : null);
+      setCollectionError("");
     } catch (e) {
       console.warn("[DriverConfirmationPanel] collection assignment lookup failed:", e);
+      setCollectionError(dbErrorMessage(e, { entity: "collection", fallback: "Your collection trip could not be loaded. Refresh and try again." }));
     }
   };
 
   const startCollectionTrip = async () => {
     if (!user) return;
     setLoading(true);
+    setCollectionError("");
     try {
-      await (driverConfirmationService as any).startCollection(orderId, user.id);
-      toast({ title: "Collection started", description: "Collection clock-in recorded. Drive safely to the venue." });
-      await loadCollectionAssignment();
+      const result = await driverConfirmationService.startCollection(orderId, user.id, collectionAssignment?.id);
+      setCollectionAssignment(result.assignment);
+      toast({ title: result.alreadyStarted ? "Collection already started" : "Collection started", description: "The saved collection step is up to date." });
     } catch (e: any) {
-      toast({ title: "Could not start collection", description: dbErrorMessage(e, { entity: "collection", fallback: "Try again" }), variant: "destructive" });
+      const message = dbErrorMessage(e, { entity: "collection", fallback: "Refresh and try again, or contact dispatch." });
+      setCollectionError(message);
+      toast({ title: "Could not start collection", description: message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -298,13 +307,14 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
       <CardHeader className="min-w-0">
         <CardTitle className="flex min-w-0 items-center gap-2">
           <Truck className="h-5 w-5 text-brand-primary" />
-          <span className="min-w-0 break-words">Delivery Checklist - Order #{orderNumber}</span>
+          <span className="min-w-0 break-words">{collectionOnly ? "Collection Checklist" : "Delivery Checklist"} - Order #{orderNumber}</span>
         </CardTitle>
         <CardDescription className="break-words">
           Event Time: {formatClock(eventTime)} | Venue: {venueAddress}
         </CardDescription>
       </CardHeader>
       <CardContent className="min-w-0 space-y-4 overflow-x-hidden">
+        {collectionError && <p role="alert" className="text-sm text-destructive">{collectionError}</p>}
         {collectionOnly && (
           <p className="text-xs text-muted-foreground">
             You're doing the equipment collection for this order. The delivery was done by another driver.
@@ -554,7 +564,7 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
             a collection assignment for the order. The two buttons
             mirror the delivery-leg pattern so the UX is familiar.
             Wave 11 #11. */}
-        {collectionAssignment && isConfirmed('returned_to_base') && (
+        {collectionAssignment && (collectionOnly || isConfirmed('returned_to_base')) && (
           <div className="rounded-lg border border-brand-primary/20 bg-brand-primary/5 p-4 space-y-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Package className="h-5 w-5 text-brand-primary" />
@@ -574,7 +584,7 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
                   </p>
                 )}
               </div>
-              {collectionAssignment.en_route_at || collectionAssignment.status === "in_progress" || collectionAssignment.status === "completed" ? (
+              {["en_route", "picked_up", "completed"].includes(collectionAssignment.status) ? (
                 <Badge variant="default" className="bg-brand-primary">
                   <CheckCircle className="h-3 w-3 mr-1" />
                   Started
@@ -613,12 +623,16 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
                   onClick={async () => {
                     if (!user) return;
                     setLoading(true);
+                    setCollectionError("");
                     try {
-                      await (driverConfirmationService as any).notifyCollectionArrival(orderId, user.id);
+                      const notified = await (driverConfirmationService as any).notifyCollectionArrival(orderId, user.id);
+                      if (!notified) throw new Error("Arrival could not be confirmed. Please try again.");
                       setCollectionArrived(true);
                       toast({ title: "Client notified", description: "We've told the client you've arrived to collect." });
                     } catch (e: any) {
-                      toast({ title: "Could not notify", description: dbErrorMessage(e, { entity: "collection", fallback: "Try again" }), variant: "destructive" });
+                      const message = dbErrorMessage(e, { entity: "collection", fallback: "Try again" });
+                      setCollectionError(message);
+                      toast({ title: "Could not notify", description: message, variant: "destructive" });
                     } finally {
                       setLoading(false);
                     }
@@ -654,12 +668,22 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
                   onClick={async () => {
                     if (!user) return;
                     setLoading(true);
+                    setCollectionError("");
                     try {
-                      await (driverConfirmationService as any).markEquipmentCollected(orderId, user.id);
-                      toast({ title: "Equipment collected", description: "Client notified it's all done. Head back to base and mark it returned there." });
-                      await loadCollectionAssignment();
+                      const result = await driverConfirmationService.markEquipmentCollected(
+                        orderId,
+                        user.id,
+                        collectionAssignment.id,
+                      );
+                      setCollectionAssignment(result.assignment);
+                      toast({
+                        title: result.alreadyCollected ? "Equipment already marked collected" : "Equipment collected",
+                        description: "Head back to base and mark it returned there.",
+                      });
                     } catch (e: any) {
-                      toast({ title: "Could not mark collected", description: dbErrorMessage(e, { entity: "collection", fallback: "Try again" }), variant: "destructive" });
+                      const message = dbErrorMessage(e, { entity: "collection", fallback: "Try again" });
+                      setCollectionError(message);
+                      toast({ title: "Could not mark collected", description: message, variant: "destructive" });
                     } finally {
                       setLoading(false);
                     }
@@ -720,7 +744,7 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
           onConfirm={async (damages) => {
             setLoading(true);
             try {
-              await (driverConfirmationService as any).completeCollection(orderId, user.id, { damages });
+              await driverConfirmationService.completeCollection(orderId, user.id, { damages }, collectionAssignment.id);
               toast({
                 title: "Collection complete",
                 description: damages.length
@@ -729,7 +753,9 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
               });
               await loadCollectionAssignment();
             } catch (e: any) {
-              throw new Error(dbErrorMessage(e, { entity: "collection", fallback: "Could not complete collection. Try again." }));
+              const message = dbErrorMessage(e, { entity: "collection", fallback: "Could not complete collection. Try again." });
+              setCollectionError(message);
+              throw new Error(message);
             } finally {
               setLoading(false);
             }

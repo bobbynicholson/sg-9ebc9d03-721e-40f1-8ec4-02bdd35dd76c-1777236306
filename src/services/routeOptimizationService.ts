@@ -7,6 +7,18 @@ import { DEFAULT_TENANT_TIMEZONE, tenantToday, toLocalISO } from "@/lib/localDat
 import { tenantDateTime } from "@/lib/portalTime";
 import { isAutomatedTestOrder } from "@/lib/testDataDetection";
 
+const ACTIVE_DELIVERY_ASSIGNMENT_STATUSES = [
+  "assigned",
+  "accepted",
+  "en_route",
+  "picked_up",
+  "at_venue",
+  "delivered",
+  "completed",
+];
+
+const DELIVERY_ASSIGNMENT_OR_LEGACY_FILTER = "assignment_type.eq.delivery,assignment_type.is.null";
+
 function resolveDeliveryInstant(order: any, timezone: string): string | null {
   const raw = String(order?.delivery_time || "").trim();
   if (raw && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
@@ -30,6 +42,9 @@ export interface DeliveryStop {
   event_date?: string | null;
   event_time?: string | null;
   region_id?: string | null;
+  dispatch_origin_address?: string | null;
+  dispatch_origin_lat?: number | null;
+  dispatch_origin_lng?: number | null;
   requires_refrigeration?: boolean | null;
   venue_address: string;
   venue_lat: number;
@@ -50,6 +65,22 @@ export interface DeliveryStop {
   time_window_breach?: boolean;
   /** Phase 2B: filled by the optimiser. Slack in minutes; negative means breach. */
   slack_minutes?: number;
+}
+
+export type UnassignedQueueOrder = Omit<DeliveryStop, "venue_lat" | "venue_lng"> & {
+  venue_lat: number | null;
+  venue_lng: number | null;
+};
+
+export function hasValidVenueCoordinates(
+  order: Pick<UnassignedQueueOrder, "venue_lat" | "venue_lng">,
+): order is { venue_lat: number; venue_lng: number } {
+  return Number.isFinite(order.venue_lat)
+    && Number.isFinite(order.venue_lng)
+    && order.venue_lat! >= -90
+    && order.venue_lat! <= 90
+    && order.venue_lng! >= -180
+    && order.venue_lng! <= 180;
 }
 
 export interface OptimizedRoute {
@@ -470,6 +501,9 @@ export const routeOptimizationService = {
         event_date: order.event_date ?? null,
         event_time: order.event_time ?? null,
         region_id: order.region_id ?? null,
+        dispatch_origin_address: order.dispatch_origin_address ?? null,
+        dispatch_origin_lat: order.dispatch_origin_lat == null ? null : Number(order.dispatch_origin_lat),
+        dispatch_origin_lng: order.dispatch_origin_lng == null ? null : Number(order.dispatch_origin_lng),
         requires_refrigeration: !!order.requires_refrigeration,
         venue_address: order.venue_address,
         venue_lat: order.venue_lat,
@@ -483,9 +517,19 @@ export const routeOptimizationService = {
   },
 
   /**
-   * Get all unassigned orders that need routing
+   * Get unassigned orders in the same selectable date window as Dispatch.
+   * Keep orders without coordinates in the queue so they are visible, but
+   * let the route optimiser use only orders with valid venue pins.
    */
-  async getUnassignedOrders(companyId: string): Promise<DeliveryStop[]> {
+  async getUnassignedOrderQueue(
+    companyId: string,
+    daysAhead: 14 | 30 | 90 = 30,
+    customDateRange?: { fromDate: string; toDate: string },
+  ): Promise<{
+    orders: UnassignedQueueOrder[];
+    fromDate: string;
+    toDate: string;
+  }> {
     // An order is unassigned only when both legacy `driver_id` and the
     // canonical `assigned_driver_id` are empty.
     const { data: company, error: companyErr } = await supabase
@@ -495,7 +539,12 @@ export const routeOptimizationService = {
       .maybeSingle();
     if (companyErr) console.error("[routeOptimizationService] company route settings lookup failed:", companyErr);
     const timezone = (company as any)?.timezone || DEFAULT_TENANT_TIMEZONE;
-    const today = toLocalISO(tenantToday(timezone));
+    const todayLocal = tenantToday(timezone);
+    const today = customDateRange?.fromDate || toLocalISO(todayLocal);
+    const horizonLocal = new Date(todayLocal);
+    horizonLocal.setDate(horizonLocal.getDate() + daysAhead);
+    const horizon = customDateRange?.toDate || toLocalISO(horizonLocal);
+    if (today > horizon) throw new Error("The end date must be on or after the start date.");
     const { data, error } = await supabase
       .from("orders")
       .select("*")
@@ -506,8 +555,7 @@ export const routeOptimizationService = {
       .is("assigned_driver_id", null)
       .in("status", ["confirmed", "preparing", "ready"])
       .gte("event_date", today)
-      .not("venue_lat", "is", null)
-      .not("venue_lng", "is", null);
+      .lte("event_date", horizon);
 
     if (error) {
       console.error("Error fetching unassigned orders:", error);
@@ -522,31 +570,79 @@ export const routeOptimizationService = {
     const arrivalBufferMinutes = Number.isFinite(configuredBuffer) ? Math.max(0, configuredBuffer) : 30;
 
     const now = Date.now();
-    return ((data as any[]) || [])
+    const scheduledOrders = ((data as any[]) || [])
       .filter((order) => !isAutomatedTestOrder(order))
       .map((order) => ({ order, deliveryTime: resolveDeliveryInstant(order, timezone) }))
       // Same-day jobs whose service deadline has passed need operational
       // follow-up; they must not be offered as an upcoming delivery route.
-      .filter(({ deliveryTime }) => !!deliveryTime && new Date(deliveryTime).getTime() >= now)
+      .filter(({ deliveryTime }) => !!deliveryTime && new Date(deliveryTime).getTime() >= now);
+
+    const candidateOrderIds = scheduledOrders.map(({ order }) => order.id);
+    if (candidateOrderIds.length === 0) return { orders: [], fromDate: today, toDate: horizon };
+
+    // Multi-sitting dispatch writes the canonical driver assignment against
+    // each sitting. Those assignments do not necessarily populate
+    // orders.assigned_driver_id / orders.driver_id, so the order-only query
+    // above can otherwise count an already-dispatched booking as unassigned.
+    // Keep legacy rows with a null assignment_type in scope as deliveries.
+    const { data: activeDeliveryAssignments, error: assignmentError } = await (supabase as any)
+      .from("driver_assignments")
+      .select("order_id")
+      .eq("company_id", companyId)
+      .in("order_id", candidateOrderIds)
+      .in("status", ACTIVE_DELIVERY_ASSIGNMENT_STATUSES)
+      .or(DELIVERY_ASSIGNMENT_OR_LEGACY_FILTER);
+
+    if (assignmentError) {
+      console.error("Error checking active delivery assignments:", assignmentError);
+      throw assignmentError;
+    }
+
+    const assignedOrderIds = new Set(
+      ((activeDeliveryAssignments as Array<{ order_id: string }> | null) || []).map((assignment) => assignment.order_id),
+    );
+
+    const orders = scheduledOrders
+      .filter(({ order }) => !assignedOrderIds.has(order.id))
       .map(({ order, deliveryTime }) => {
-      return {
-        id: order.id,
-        order_id: order.id,
-        client_name: order.client_name,
-        event_date: order.event_date ?? null,
-        event_time: order.event_time ?? null,
-        region_id: order.region_id ?? null,
-        requires_refrigeration: !!order.requires_refrigeration,
-        venue_address: order.venue_address,
-        venue_lat: order.venue_lat,
-        venue_lng: order.venue_lng,
-        delivery_time: deliveryTime,
-        pickup_time: order.pickup_time ?? null,
-        priority: order.priority || 2,
-        status: order.status,
-        arrival_buffer_minutes: arrivalBufferMinutes,
-      };
-    });
+        const venueLat = order.venue_lat == null ? null : Number(order.venue_lat);
+        const venueLng = order.venue_lng == null ? null : Number(order.venue_lng);
+        const hasCoordinates = venueLat !== null && venueLng !== null
+          && Number.isFinite(venueLat) && Number.isFinite(venueLng)
+          && venueLat >= -90 && venueLat <= 90
+          && venueLng >= -180 && venueLng <= 180;
+        return {
+          id: order.id,
+          order_id: order.id,
+          client_name: order.client_name,
+          event_date: order.event_date ?? null,
+          event_time: order.event_time ?? null,
+          region_id: order.region_id ?? null,
+          dispatch_origin_address: order.dispatch_origin_address ?? null,
+          dispatch_origin_lat: order.dispatch_origin_lat == null ? null : Number(order.dispatch_origin_lat),
+          dispatch_origin_lng: order.dispatch_origin_lng == null ? null : Number(order.dispatch_origin_lng),
+          requires_refrigeration: !!order.requires_refrigeration,
+          venue_address: order.venue_address,
+          venue_lat: hasCoordinates ? venueLat : null,
+          venue_lng: hasCoordinates ? venueLng : null,
+          delivery_time: deliveryTime,
+          pickup_time: order.pickup_time ?? null,
+          priority: order.priority || 2,
+          status: order.status,
+          arrival_buffer_minutes: arrivalBufferMinutes,
+        };
+      });
+    return { orders, fromDate: today, toDate: horizon };
+  },
+
+  /** Route-ready subset of the dispatch queue for optimisation. */
+  async getUnassignedOrders(
+    companyId: string,
+    daysAhead: 14 | 30 | 90 = 30,
+    customDateRange?: { fromDate: string; toDate: string },
+  ): Promise<DeliveryStop[]> {
+    return (await this.getUnassignedOrderQueue(companyId, daysAhead, customDateRange)).orders
+      .filter(hasValidVenueCoordinates);
   },
 
   /**
@@ -564,7 +660,11 @@ export const routeOptimizationService = {
    * tolerated (drivers without a recent ping are still included; the
    * optimiser falls back to the first stop's location as the anchor).
    */
-  async optimizeAllDriverRoutes(companyId: string): Promise<OptimizedRoute[]> {
+  async optimizeAllDriverRoutes(
+    companyId: string,
+    daysAhead: 14 | 30 | 90 = 30,
+    customDateRange?: { fromDate: string; toDate: string },
+  ): Promise<OptimizedRoute[]> {
     // Active drivers on the company. is_active is the live flag;
     // missing values are treated as active to match the page's own
     // loadDispatchData filter.
@@ -601,7 +701,7 @@ export const routeOptimizationService = {
     }
 
     // Get all orders that need delivery
-    const orders = await this.getUnassignedOrders(companyId);
+    const orders = await this.getUnassignedOrders(companyId, daysAhead, customDateRange);
     const driverOrders: Map<string, { driver: any; routeDate: string; stops: DeliveryStop[] }> = new Map();
 
     // Simple distribution: assign orders to nearest driver with a
@@ -717,6 +817,25 @@ export const routeOptimizationService = {
       });
       if (conflicts.length > 0) {
         throw new Error(`${conflicts.length} stop${conflicts.length === 1 ? " was" : "s were"} already assigned. Refresh route planning.`);
+      }
+
+      // Recheck canonical trip assignments at save time as well as load time.
+      // A sitting-level assignment can be created after this route was built
+      // without updating the legacy driver columns on its parent order.
+      const { data: activeDeliveryAssignments, error: assignmentError } = await (supabase as any)
+        .from("driver_assignments")
+        .select("order_id")
+        .eq("company_id", companyId)
+        .in("order_id", orderIds)
+        .in("status", ACTIVE_DELIVERY_ASSIGNMENT_STATUSES)
+        .or(DELIVERY_ASSIGNMENT_OR_LEGACY_FILTER);
+      if (assignmentError) throw assignmentError;
+
+      const alreadyAssignedOrderIds = new Set(
+        ((activeDeliveryAssignments as Array<{ order_id: string }> | null) || []).map((assignment) => assignment.order_id),
+      );
+      if (alreadyAssignedOrderIds.size > 0) {
+        throw new Error(`${alreadyAssignedOrderIds.size} stop${alreadyAssignedOrderIds.size === 1 ? " has" : "s have"} an active delivery assignment. Refresh route planning.`);
       }
 
       const { error: deleteErr } = await (supabase as any)

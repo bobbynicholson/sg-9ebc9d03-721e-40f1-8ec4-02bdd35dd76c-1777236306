@@ -42,6 +42,7 @@ const UNPAID_SESSIONS = SESSION_IDS.map((id, i) => ({
   total_hours: 4,
   total_earnings: 200,
   clock_in: new Date(Date.UTC(2026, 0, 1 + i, 8, 0)).toISOString(),
+  clock_out: new Date(Date.UTC(2026, 0, 1 + i, 12, 0)).toISOString(),
 }));
 
 /**
@@ -52,7 +53,7 @@ function buildQuery(result: any) {
   const proxy: any = {};
   for (const k of [
     "select", "update", "insert", "upsert", "eq", "neq", "in", "is",
-    "gt", "lt", "gte", "lte", "order", "limit",
+    "gt", "lt", "gte", "lte", "order", "limit", "not",
   ]) {
     proxy[k] = jest.fn().mockReturnValue(proxy);
   }
@@ -229,6 +230,6 @@ describe("processStaffPayment atomic claim (TIGHTEN I.104)", () => {
 
     await expect(
       paymentLedgerService.processStaffPayment(STAFF_ID, SESSION_IDS, "cash"),
-    ).rejects.toThrow(/No unpaid sessions/);
+    ).rejects.toThrow(/No completed unpaid sessions/);
   });
 });

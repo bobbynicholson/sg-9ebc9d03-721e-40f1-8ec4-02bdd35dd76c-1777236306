@@ -1,0 +1,31 @@
+{
+    "logo":  "public/cateringms-full-logo.png",
+    "logoCrop":  "1600:450:50:250",
+    "voice":  "en-US-JennyNeural",
+    "rate":  "+0%",
+    "pitch":  "+0Hz",
+    "volume":  "+0%",
+    "highlightMode":  "outline",
+    "logoMotion":  {
+                       "enabled":  true,
+                       "duration":  4,
+                       "width":  1120,
+                       "symbolWidth":  360,
+                       "output":  "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/00-cateringms-logo-reveal.mp4"
+                   },
+    "colors":  {
+                   "background":  "082d2e",
+                   "accent":  "4bb102",
+                   "ink":  "ffffff",
+                   "brandInk":  "01191d",
+                   "brandYellow":  "fbd301",
+                   "brandOrange":  "fd5000",
+                   "panel":  "f6faef",
+                   "panelInk":  "01191d",
+                   "panelMuted":  "53674c",
+                   "panelAccent":  "347c02",
+                   "panelBorder":  "d5e4c7",
+                   "callout":  "fff5d4",
+                   "calloutLabel":  "735200"
+               }
+}

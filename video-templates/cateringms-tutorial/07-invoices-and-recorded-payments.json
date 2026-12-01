@@ -1,0 +1,168 @@
+{
+  "title": "Invoice a booking and record payments",
+  "subtitle": "Check what is due and what has actually been received.",
+  "section": "INVOICES & PAYMENTS",
+  "workflow": "INVOICES / & / PAYMENTS",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/07-invoices-and-recorded-payments.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\07-invoices-and-recorded-payments",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Accounts team",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Use the right controls",
+    "Verify the outcome"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Invoice a booking and record payments",
+      "detail": "Check what is due and what has actually been received.",
+      "narration": "This chapter is for the accounts team. Check what is due and what has actually been received. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Read the three payment figures separately",
+      "detail": "Invoice total, paid amount and balance answer different questions.",
+      "kicker": "CHAPTER 07 / ACCOUNTS TEAM",
+      "lessonPoints": [
+        {
+          "label": "Total",
+          "body": "The invoice total is the amount charged for the booking."
+        },
+        {
+          "label": "Paid",
+          "body": "Recorded payments show funds entered as received."
+        },
+        {
+          "label": "Balance",
+          "body": "A partial payment leaves an amount still outstanding."
+        }
+      ],
+      "narration": "Start by separating the invoice total, the amount recorded as paid, and the remaining balance. An invoice being sent does not mean it is paid. A partial payment reduces the balance, but it does not settle the full invoice."
+    },
+    {
+      "id": "invoice",
+      "heading": "Find the invoice",
+      "narration": "Open Invoices. Select the booking invoice and check its client, total, due date and outstanding balance.",
+      "hint": "Match the invoice to the booking.",
+      "route": "Sidebar / Invoices",
+      "source": "tmp/cateringms-video-work/episode-05/screen.webm",
+      "start": 8.239,
+      "end": 16.903,
+      "previewAt": 16.403
+    },
+    {
+      "id": "email",
+      "heading": "Review invoice delivery",
+      "narration": "Use Send invoice to review the recipient and message. This booking invoice has already been sent.",
+      "hint": "Review delivery before sending again.",
+      "route": "Invoices / Send invoice",
+      "source": "tmp/cateringms-video-work/episode-05/screen.webm",
+      "start": 16.974,
+      "end": 24.412,
+      "previewAt": 23.912
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Record a payment from evidence",
+      "detail": "Use the actual received amount and a traceable reference.",
+      "kicker": "CHAPTER 07 / ACCOUNTS TEAM",
+      "lessonPoints": [
+        {
+          "label": "Received funds",
+          "body": "Use Record payment after funds have actually arrived."
+        },
+        {
+          "label": "Details",
+          "body": "Check amount, method, received date and reference."
+        },
+        {
+          "label": "Training example",
+          "body": "The manual entry shown here is explicitly simulated."
+        }
+      ],
+      "narration": "Before recording a payment, check evidence that the funds were received. Enter the actual amount, method, received date and reference so the record can be traced. This chapter uses an explicitly labelled simulated training entry. No real funds were moved."
+    },
+    {
+      "id": "form",
+      "heading": "Record cleared funds",
+      "narration": "Choose Record payment only after funds are received. This demonstration uses a simulated payment in the training company.",
+      "hint": "Training entry only; no money is moved.",
+      "route": "Invoices / Record payment",
+      "source": "tmp/cateringms-video-work/episode-05/screen.webm",
+      "start": 24.674,
+      "end": 33.443,
+      "previewAt": 32.943
+    },
+    {
+      "id": "details",
+      "heading": "Enter payment details",
+      "narration": "Enter the amount, method, reference and received date. Add a note that identifies this as a training entry.",
+      "hint": "Record accurate payment details.",
+      "route": "Record payment / Details",
+      "source": "tmp/cateringms-video-work/episode-05/screen.webm",
+      "start": 33.576,
+      "end": 41.785,
+      "previewAt": 41.285
+    },
+    {
+      "id": "save",
+      "heading": "Save the training entry",
+      "narration": "Record the training payment once, then wait for confirmation.",
+      "hint": "Submit once and check the result.",
+      "route": "Record payment / Confirm",
+      "source": "tmp/cateringms-video-work/episode-05/screen.webm",
+      "start": 41.915,
+      "end": 59.248,
+      "previewAt": 58.748
+    },
+    {
+      "id": "result",
+      "heading": "Check the balance",
+      "narration": "Check the updated paid amount and remaining balance. A partial payment does not settle the full invoice.",
+      "hint": "Verify payment status and amount owed.",
+      "route": "Invoices / Payment status",
+      "source": "tmp/cateringms-video-work/episode-05/screen.webm",
+      "start": 59.333,
+      "end": 67.012,
+      "previewAt": 66.512
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Check the balance after saving",
+      "detail": "Next: plan the day from the manager view.",
+      "kicker": "CHAPTER 07 / ACCOUNTS TEAM",
+      "lessonPoints": [
+        {
+          "label": "Recorded",
+          "body": "The training payment is saved once and reflected in the invoice."
+        },
+        {
+          "label": "Still due",
+          "body": "The remaining balance stays visible after the partial payment."
+        },
+        {
+          "label": "Next",
+          "body": "The manager reviews priorities and operational coverage."
+        }
+      ],
+      "narration": "The simulated payment is saved, and the invoice shows the updated paid amount and remaining balance. Keep the outstanding amount separate from the payment already recorded. Next, the manager uses the dashboard to decide which work needs attention across the day."
+    }
+  ],
+  "chapterLabel": "07 / Invoice a booking and record payments",
+  "audience": "Accounts team",
+  "originalChapter": 5
+}

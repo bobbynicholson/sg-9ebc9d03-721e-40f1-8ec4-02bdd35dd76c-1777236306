@@ -1,0 +1,181 @@
+{
+  "title": "Get ready for quotes",
+  "subtitle": "Menu, teammates and roles",
+  "logo": "public/cateringms-full-logo.png",
+  "logoCrop": "1600:450:50:250",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/01-menu-and-roles-guided.mp4",
+  "finalStateVerified": false,
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Get ready for quotes",
+      "detail": "Menu, teammates and roles",
+      "narration": "Welcome to CateringMS. This guide shows where to find your menu and how to prepare a new teammate's access."
+    },
+    {
+      "id": "menu-navigation",
+      "source": "tmp/cateringms-video-work/full-setup/screen.webm",
+      "start": 29.2,
+      "end": 30.1,
+      "heading": "Find the menu",
+      "route": "Catalogue  /  Menu",
+      "hint": "Use the left sidebar to open your catalogue.",
+      "focus": [
+        12,
+        395,
+        292,
+        232
+      ],
+      "narration": "Start in the left sidebar. Open Catalogue, then select Menu. The highlighted area shows the path to your items and recipes."
+    },
+    {
+      "id": "menu-action",
+      "source": "tmp/cateringms-video-work/full-setup/screen.webm",
+      "start": 42.0,
+      "end": 42.5,
+      "heading": "Open the item form",
+      "route": "Catalogue  /  Menu",
+      "hint": "Select Add menu item in the top right.",
+      "focus": [
+        1228,
+        62,
+        160,
+        48
+      ],
+      "narration": "On the Menu page, choose Add menu item in the top right. This opens the form for a new dish or offering."
+    },
+    {
+      "id": "menu-fields",
+      "source": "tmp/cateringms-video-work/full-setup/screen.webm",
+      "start": 43.5,
+      "end": 51.7,
+      "heading": "Describe the offering",
+      "route": "Menu  /  Add menu item",
+      "hint": "Review the name, category, price and description.",
+      "focus": [
+        350,
+        185,
+        740,
+        370
+      ],
+      "narration": "Give the item a clear name, choose its category, and enter the price and description. Review the tax label beside the price. We close this example without saving."
+    },
+    {
+      "id": "team-navigation",
+      "source": "tmp/cateringms-video-work/full-setup/screen.webm",
+      "start": 54.5,
+      "end": 57.0,
+      "heading": "Find team access",
+      "route": "Team  /  Users & roles",
+      "hint": "Open Team. In Team setup, select Users & roles.",
+      "focus": [
+        12,
+        575,
+        292,
+        160
+      ],
+      "narration": "Next, open Team in the left sidebar. In Team setup, scroll if needed and select Users and roles to manage your staff and their access."
+    },
+    {
+      "id": "invite-action",
+      "source": "tmp/cateringms-video-work/fixed-role/screen.webm",
+      "start": 4.5,
+      "end": 8.8,
+      "heading": "Add a teammate",
+      "route": "People & access  /  Invite staff",
+      "hint": "Select Invite staff to start.",
+      "focus": [
+        1285,
+        80,
+        125,
+        48
+      ],
+      "narration": "The People and access page lists your team and their roles. Select Invite staff in the top right to add a teammate."
+    },
+    {
+      "id": "staff-details",
+      "source": "tmp/cateringms-video-work/fixed-role/screen.webm",
+      "start": 9.5,
+      "end": 15.7,
+      "heading": "Enter their details",
+      "route": "Add new user  /  Contact details",
+      "hint": "Use the teammate's correct email address and name.",
+      "focus": [
+        515,
+        275,
+        410,
+        155
+      ],
+      "narration": "Enter the person's email address and name. Check the spelling carefully. Their email is used for the password setup invitation."
+    },
+    {
+      "id": "role-options",
+      "source": "tmp/cateringms-video-work/fixed-role/screen.webm",
+      "start": 17.4,
+      "end": 18.4,
+      "heading": "Choose the right role",
+      "route": "Add new user  /  Role",
+      "hint": "Read the role description before selecting.",
+      "focus": [
+        515,
+        8,
+        420,
+        570
+      ],
+      "narration": "Open the role list and read the descriptions. Choose the role that matches the person's responsibilities, so they receive suitable access."
+    },
+    {
+      "id": "role-review",
+      "source": "tmp/cateringms-video-work/fixed-role/screen.webm",
+      "start": 20.9,
+      "end": 22.0,
+      "heading": "Review their access",
+      "route": "Add new user  /  Driver",
+      "hint": "The description explains the selected role.",
+      "focus": [
+        515,
+        450,
+        410,
+        135
+      ],
+      "narration": "Here we choose Driver. The description confirms access to assigned routes and delivery work. Review these details before adding the user."
+    },
+    {
+      "id": "submit",
+      "source": "tmp/cateringms-video-work/fixed-role/screen.webm",
+      "start": 22.0,
+      "end": 25.0,
+      "heading": "Submit and confirm",
+      "route": "Add new user  /  Add user",
+      "hint": "Wait for confirmation and check invitation delivery.",
+      "focus": [
+        805,
+        665,
+        120,
+        50
+      ],
+      "narration": "Select Add user, then wait for the result. Check both the account confirmation and the invitation delivery message. An Adding message means the request is still processing."
+    },
+    {
+      "id": "closing",
+      "type": "card",
+      "heading": "Menu. Team. The right access.",
+      "detail": "Recording status: final account confirmation is pending.",
+      "narration": "You now know the navigation and fields for this workflow. The final confirmation is still pending in this recording. CateringMS, always in the loop."
+    }
+  ],
+  "section": "WORKSPACE SETUP",
+  "workflow": "MENU  /  TEAM  /  ROLES",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "openingSteps": [
+    "01  Find your menu",
+    "02  Add a teammate",
+    "03  Choose their access"
+  ],
+  "closingSteps": [
+    "Menu navigation",
+    "Contact details",
+    "Role permissions"
+  ]
+}

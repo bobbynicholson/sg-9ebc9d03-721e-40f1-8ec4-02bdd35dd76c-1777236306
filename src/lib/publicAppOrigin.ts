@@ -77,7 +77,8 @@ export function customerLinkOrigin(...candidates: Array<string | null | undefine
     if (!value) continue;
     const origin = asOrigin(/^https?:\/\//i.test(value) ? value : `https://${value}`, false);
     if (!origin) continue;
-    if (/\.vercel\.app$/i.test(new URL(origin).hostname)) continue;
+    const hostname = new URL(origin).hostname;
+    if (/\.vercel\.app$/i.test(hostname) || hostname === "localhost" || hostname === "127.0.0.1") continue;
     return origin;
   }
   return DEFAULT_APP_ORIGIN;

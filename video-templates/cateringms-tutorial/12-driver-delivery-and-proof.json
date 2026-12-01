@@ -1,0 +1,201 @@
+{
+  "title": "Complete a delivery with proof",
+  "subtitle": "Follow the assigned job through collection and delivery.",
+  "section": "DRIVER DELIVERY",
+  "workflow": "DRIVER DELIVERY",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/12-driver-delivery-and-proof.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\12-driver-delivery-and-proof",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Driver",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Record actual progress",
+    "Check the result"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Complete a delivery with proof",
+      "detail": "Follow the assigned job through collection and delivery.",
+      "narration": "This chapter is for the driver. Follow the assigned job through collection and delivery. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Record delivery milestones when they happen",
+      "detail": "The brief and checklist serve different purposes.",
+      "kicker": "CHAPTER 12 / DRIVER",
+      "lessonPoints": [
+        {
+          "label": "Brief",
+          "body": "Read destination, contact details and handover instructions first."
+        },
+        {
+          "label": "Milestones",
+          "body": "Confirm collection and arrival at the appropriate stage."
+        },
+        {
+          "label": "Proof",
+          "body": "Capture recipient and required evidence after delivery and setup."
+        }
+      ],
+      "narration": "Read the delivery brief before travelling. Use the checklist to record milestones when they happen, then capture proof after the delivery and setup. The proof image and recipient in this chapter are labelled training evidence. No real goods were handed over."
+    },
+    {
+      "id": "jobs",
+      "heading": "Find your delivery",
+      "narration": "Open your assigned deliveries. Check the booking, collection time, venue and guest count.",
+      "hint": "Open the correct assigned job.",
+      "route": "Driver / All deliveries",
+      "source": "tmp/cateringms-video-work/episode-10/screen-main.webm",
+      "start": 13.92,
+      "end": 21.414,
+      "previewAt": 20.914
+    },
+    {
+      "id": "brief",
+      "heading": "Read the delivery brief",
+      "narration": "Open the delivery brief and review the address, contact details and handover instructions.",
+      "hint": "Review the brief before collection.",
+      "route": "Driver / Delivery details",
+      "source": "tmp/cateringms-video-work/episode-10/screen-main.webm",
+      "start": 26.12,
+      "end": 32.932,
+      "previewAt": 32.432
+    },
+    {
+      "id": "to-kitchen",
+      "heading": "Start the collection trip",
+      "narration": "Confirm En route to kitchen when the collection trip starts. This is a training rehearsal.",
+      "hint": "Record the start of the trip.",
+      "route": "Driver / Delivery checklist",
+      "source": "tmp/cateringms-video-work/episode-10/screen-main.webm",
+      "start": 36.32,
+      "end": 43.152,
+      "previewAt": 42.652
+    },
+    {
+      "id": "at-kitchen",
+      "heading": "Confirm kitchen arrival",
+      "narration": "Confirm arrival at the kitchen. Check the kitchen handover before leaving.",
+      "hint": "Check collection and handover.",
+      "route": "Driver / Delivery checklist",
+      "source": "tmp/cateringms-video-work/episode-10/screen-main.webm",
+      "start": 43.52,
+      "end": 49.599000000000004,
+      "previewAt": 49.099000000000004
+    },
+    {
+      "id": "depart",
+      "heading": "Record departure",
+      "narration": "After handover, confirm Departed kitchen when leaving with the order.",
+      "hint": "Confirm departure after loading.",
+      "route": "Driver / Delivery checklist",
+      "source": "tmp/cateringms-video-work/episode-10/screen-main.webm",
+      "start": 50.04,
+      "end": 55.141,
+      "previewAt": 54.641
+    },
+    {
+      "id": "arrive",
+      "heading": "Record venue arrival",
+      "narration": "Confirm arrival at the venue. Capture proof only after delivery and setup.",
+      "hint": "Confirm arrival before proof capture.",
+      "route": "Driver / Delivery checklist",
+      "source": "tmp/cateringms-video-work/episode-10/screen-main.webm",
+      "start": 55.72,
+      "end": 69.37199999999999,
+      "previewAt": 68.87199999999999
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Check the proof before submitting",
+      "detail": "Evidence should describe the delivery you actually made.",
+      "kicker": "CHAPTER 12 / DRIVER",
+      "lessonPoints": [
+        {
+          "label": "Recipient",
+          "body": "Record who received the delivery."
+        },
+        {
+          "label": "Required evidence",
+          "body": "Attach the evidence requested by the product."
+        },
+        {
+          "label": "Save once",
+          "body": "Choose Confirm delivered once and wait for the result."
+        }
+      ],
+      "narration": "Check the recipient and required evidence before confirming delivery. Evidence should match the delivery you actually made. This rehearsal uses a clearly labelled demo image rather than pretending a real customer received goods. Submit once, then check the recorded result."
+    },
+    {
+      "id": "proof",
+      "heading": "Capture delivery proof",
+      "narration": "Open proof of delivery. Record the recipient and attach the required evidence. Demo evidence is clearly labelled.",
+      "hint": "Capture recipient and required proof.",
+      "route": "Driver / Proof of delivery",
+      "source": "tmp/cateringms-video-work/episode-10/screen-main.webm",
+      "start": 70.08,
+      "end": 79.471,
+      "previewAt": 78.971
+    },
+    {
+      "id": "confirm",
+      "heading": "Save the delivery proof",
+      "narration": "Choose Confirm delivered once, then wait for the saved result.",
+      "hint": "Submit proof once and wait.",
+      "route": "Driver / Delivery checklist",
+      "source": "tmp/cateringms-video-work/episode-10/screen-main.webm",
+      "start": 80.32,
+      "end": 85.26799999999999,
+      "previewAt": 84.76799999999999
+    },
+    {
+      "id": "result",
+      "heading": "Check the result",
+      "narration": "Confirm the delivery result and check its recorded status. Report exceptions instead of marking an unfinished delivery complete.",
+      "hint": "Verify the saved delivery outcome.",
+      "route": "Driver / Delivery status",
+      "source": "tmp/cateringms-video-work/episode-10-final/screen.webm",
+      "start": 4.6,
+      "end": 13.790999999999999,
+      "previewAt": 13.290999999999999
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The delivery result is saved",
+      "detail": "Next: record the event service.",
+      "kicker": "CHAPTER 12 / DRIVER",
+      "lessonPoints": [
+        {
+          "label": "Delivered",
+          "body": "The rehearsal booking shows its saved delivery outcome."
+        },
+        {
+          "label": "Exceptions",
+          "body": "Report incomplete work rather than treating it as delivered."
+        },
+        {
+          "label": "Next",
+          "body": "The waiter records service milestones and the event handover."
+        }
+      ],
+      "narration": "The rehearsal delivery has a saved Delivered result. For a real job, review the recorded outcome and report any unfinished work or exception. Delivery and event service are different activities. Next, the waiter portal records the service milestones and a useful handover note."
+    }
+  ],
+  "chapterLabel": "12 / Complete a delivery with proof",
+  "audience": "Driver",
+  "originalChapter": 10
+}

@@ -4,7 +4,7 @@
  * POST /api/admin/whatsapp/activity                          { action: "retry", id }
  *
  * Paged on the server. Totals use count queries and the per-message report is
- * summed in the database, so nothing here reads the whole message history.
+ * summed in the database, with a paged compatibility fallback if its RPC is missing.
  */
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getServiceSupabase } from "@/lib/supabase/service";
@@ -14,6 +14,7 @@ import { ACTIVITY_PAGE_SIZE, ACTIVITY_STATUSES, messageSource, readPeriod } from
 import { companyForAdmin } from "@/lib/whatsapp/adminAccess";
 import { WHATSAPP_AUTOMATIONS, readAutomationSettings } from "@/lib/whatsapp/automations";
 import { cleanSearch } from "@/lib/whatsapp/conversations";
+import { loadTemplateReport } from "@/lib/whatsapp/templateReport";
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   const access = await companyForAdmin(req, res);
@@ -45,7 +46,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const [logResult, integration, report, replies, ...totals] = await Promise.all(logOnly ? [logPage, integrationRow] : [
       logPage,
       integrationRow,
-      sb.rpc("whatsapp_template_report", { p_company_id: companyId, p_since: since }),
+      loadTemplateReport(sb, companyId, since),
       sb.from("whatsapp_inbound_messages").select("id", { count: "exact", head: true }).eq("company_id", companyId).neq("message_type", "reaction").gte("received_at", since),
       ...Object.values(ACTIVITY_STATUSES).map(statusCount),
     ]);

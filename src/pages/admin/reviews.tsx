@@ -144,7 +144,7 @@ function AdminReviewsInner() {
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return reviews.filter((r) => {
-      if (follow === "open" && !r.requires_follow_up) return false;
+      if (follow === "open" && (!r.requires_follow_up || r.followed_up_at)) return false;
       if (follow === "done" && (!r.requires_follow_up || !r.followed_up_at)) return false;
       if (!term) return true;
       const hay = [

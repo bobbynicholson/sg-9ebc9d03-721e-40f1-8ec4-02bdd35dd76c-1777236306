@@ -207,7 +207,7 @@ function DriverDeliveriesInner() {
         .select("order_id")
         .eq("driver_id", user.id)
         .eq("assignment_type", "collection").is("service_sitting_id", null)
-        .not("status", "in", "(completed,cancelled)");
+        .not("status", "in", "(completed,cancelled,rejected)");
       const collectionOrderIds = Array.from(new Set(((collectionRows || []) as any[]).map((r) => r.order_id).filter(Boolean)));
       const idFilter = collectionOrderIds.length ? `,id.in.(${collectionOrderIds.join(",")})` : "";
       const { data, error: fetchError } = await supabase

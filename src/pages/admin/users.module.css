@@ -732,9 +732,38 @@
 .cancelInvite { border-color: #fecdd3 !important; color: #9f1239 !important; }
 
 .dialog {
-  border-color: var(--directory-line) !important;
+  border-color: var(--directory-line, #e2e8f0) !important;
   border-radius: 12px !important;
-  background: var(--directory-paper) !important;
+  background: var(--directory-paper, #ffffff) !important;
+}
+
+.inviteHeader {
+  margin: -4px -4px 2px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgb(var(--brand-primary-rgb) / 8%);
+  text-align: left;
+}
+
+.inviteTitleRow { display: flex; align-items: flex-start; gap: 12px; }
+.inviteIcon {
+  display: flex;
+  flex: 0 0 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--brand-primary);
+  color: white;
+}
+.inviteRoleHint {
+  border: 1px solid rgb(var(--brand-primary-rgb) / 22%);
+  border-radius: 8px;
+  background: rgb(var(--brand-primary-rgb) / 7%);
+  padding: 10px 12px;
+  color: var(--directory-ink, #0f172a);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .pendingPanel {

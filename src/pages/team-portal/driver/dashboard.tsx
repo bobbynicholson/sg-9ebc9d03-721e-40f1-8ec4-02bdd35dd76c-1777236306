@@ -82,6 +82,10 @@ interface Job {
   event_time: string;
   status: string;
   event_date: string;
+  region_id?: string | null;
+  dispatch_origin_address?: string | null;
+  dispatch_origin_lat?: number | null;
+  dispatch_origin_lng?: number | null;
   pickup_time?: string;
   delivery_distance_km?: number | null;
   special_instructions?: string | null;
@@ -102,10 +106,10 @@ function DriverDashboardSummary({
 }) {
   const leftToDo = Math.max(today - completed, 0);
   const cards = [
-    { label: "Assigned", value: assigned, helper: "Your active deliveries", icon: Truck, className: "border-l-slate-300" },
-    { label: "Today", value: today, helper: "Scheduled for today", icon: CalendarDays, className: "border-l-slate-300" },
-    { label: "Left to do", value: leftToDo, helper: "Still to complete", icon: Clock, className: leftToDo > 0 ? "border-l-amber-400" : "border-l-slate-300" },
-    { label: "Alerts", value: alerts, helper: alerts > 0 ? "Needs your attention" : "All clear", icon: Bell, className: alerts > 0 ? "border-l-rose-400" : "border-l-slate-300" },
+    { label: "Assigned", value: assigned, helper: "Your active deliveries", icon: Truck, iconClassName: "text-slate-500" },
+    { label: "Today", value: today, helper: "Scheduled for today", icon: CalendarDays, iconClassName: "text-slate-500" },
+    { label: "Left to do", value: leftToDo, helper: "Still to complete", icon: Clock, iconClassName: leftToDo > 0 ? "text-amber-600" : "text-slate-500" },
+    { label: "Alerts", value: alerts, helper: alerts > 0 ? "Needs your attention" : "All clear", icon: Bell, iconClassName: alerts > 0 ? "text-rose-600" : "text-slate-500" },
   ];
   return (
     <>
@@ -124,10 +128,10 @@ function DriverDashboardSummary({
       </PortalCard>
       <PortalCard className="mb-4 sm:mb-6">
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {cards.map(({ label, value, helper, icon: Icon, className }) => (
-            <div key={label} className={`min-w-0 rounded-lg border border-l-2 bg-slate-50 px-3 py-3 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 ${className}`}>
+          {cards.map(({ label, value, helper, icon: Icon, iconClassName }) => (
+            <div key={label} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
               <div className="flex items-center gap-2">
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Icon className={`h-4 w-4 shrink-0 ${iconClassName}`} aria-hidden="true" />
                 <p className="truncate text-xs font-semibold">{label}</p>
               </div>
               <p className="mt-2 truncate text-xl font-semibold leading-none tabular-nums">{value}</p>
@@ -277,7 +281,7 @@ function DriverDashboardInner() {
   const [dispatchChatJob, setDispatchChatJob] = useState<Job | null>(null);
   const [chatUnreadByOrder, setChatUnreadByOrder] = useState<Record<string, number>>({});
   // Kitchen origin: driver's region kitchen if set, otherwise company HQ
-  const { origin: kitchenOrigin } = useKitchenOrigin(user?.id, user?.company_id);
+  const { originForOrder } = useKitchenOrigin(user?.id, user?.company_id);
 
   const driverName = user?.full_name || user?.email?.split("@")[0] || "Driver";
 
@@ -345,6 +349,10 @@ function DriverDashboardInner() {
             guest_count,
             event_time,
             event_date,
+            region_id,
+            dispatch_origin_address,
+            dispatch_origin_lat,
+            dispatch_origin_lng,
             status,
             pickup_time,
             delivery_distance_km,
@@ -368,7 +376,7 @@ function DriverDashboardInner() {
       // to every driver dashboard load (including realtime refreshes).
       const directOrdersQuery = supabase
         .from("orders")
-        .select("id, order_number, client_name, client_phone, venue_address, venue_lat, venue_lng, guest_count, event_time, event_date, status, pickup_time, delivery_distance_km, special_instructions, driver_acknowledged_at")
+        .select("id, order_number, client_name, client_phone, venue_address, venue_lat, venue_lng, guest_count, event_time, event_date, region_id, dispatch_origin_address, dispatch_origin_lat, dispatch_origin_lng, status, pickup_time, delivery_distance_km, special_instructions, driver_acknowledged_at")
         .eq("company_id", user.company_id)
         .is("deleted_at", null)
         .or(`assigned_driver_id.eq.${user.id},driver_id.eq.${user.id},secondary_driver_id.eq.${user.id}`)
@@ -428,6 +436,10 @@ function DriverDashboardInner() {
           event_time: a.orders.event_time || "TBD",
           status: a.status,
           event_date: a.orders.event_date,
+          region_id: a.orders.region_id ?? null,
+          dispatch_origin_address: a.orders.dispatch_origin_address ?? null,
+          dispatch_origin_lat: a.orders.dispatch_origin_lat ?? null,
+          dispatch_origin_lng: a.orders.dispatch_origin_lng ?? null,
           pickup_time: a.orders.pickup_time,
           delivery_distance_km: a.orders.delivery_distance_km ?? null,
           // Wave 46 T5
@@ -446,6 +458,10 @@ function DriverDashboardInner() {
         event_time: o.event_time || "TBD",
         status: o.status || "pending",
         event_date: o.event_date,
+        region_id: o.region_id ?? null,
+        dispatch_origin_address: o.dispatch_origin_address ?? null,
+        dispatch_origin_lat: o.dispatch_origin_lat ?? null,
+        dispatch_origin_lng: o.dispatch_origin_lng ?? null,
         pickup_time: o.pickup_time,
         delivery_distance_km: o.delivery_distance_km ?? null,
         // Wave 46 T5
@@ -744,14 +760,19 @@ function DriverDashboardInner() {
 
   /**
    * Open Google Maps with kitchen as origin and the venue as destination.
-   * Falls back to address-only origin if HQ coords are missing, and to
-   * device GPS if no kitchen address is set on the company at all.
+   * Uses the kitchen region saved on this delivery, then company HQ.
+   * If neither exists, stop instead of silently routing from phone GPS.
    */
   const openNavigation = (job: Job) => {
-    openMapsNavigation(
+    const opened = openMapsNavigation(
       { lat: job.venue_lat, lng: job.venue_lng, address: job.venue_address },
-      kitchenOrigin ?? undefined,
+      originForOrder(job),
     );
+    if (!opened) toast({
+      title: "Kitchen location missing",
+      description: "Set kitchen and delivery map coordinates before opening directions. The phone location is not used as a fallback.",
+      variant: "destructive",
+    });
   };
 
   // Semantic status tints: brand = delivered/ready (success),

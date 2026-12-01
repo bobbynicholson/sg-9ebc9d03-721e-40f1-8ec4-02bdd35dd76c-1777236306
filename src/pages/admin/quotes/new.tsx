@@ -82,6 +82,8 @@ import { useCompanyKitchens, type KitchenOption } from "@/hooks/useCompanyKitche
 import { dispatchService } from "@/services/dispatchService";
 import { googleMapsService } from "@/services/googleMapsService";
 import { resolveDefaultRegionId } from "@/lib/defaultRegion";
+import { formatMapCoordinates } from "@/lib/mapCoordinates";
+import { needsDeliveryDistanceReview } from "@/lib/deliveryDistanceReview";
 import {
   DEFAULT_EQUIPMENT_RETURN, EQUIPMENT_RETURN_METHODS, EQUIPMENT_RETURN_OPTIONS,
   isDriverCollection, resolveEquipmentReturn, type EquipmentReturnMethod,
@@ -322,6 +324,10 @@ function quoteContentSignatureFromPayload(payload: any): string {
     setup_time: text(payload.setup_time).slice(0, 5),
     guest_count: safeNum(payload.guest_count),
     venue_address: text(payload.venue_address),
+    dispatch_origin_is_custom: payload.dispatch_origin_is_custom === true,
+    dispatch_origin_address: text(payload.dispatch_origin_address),
+    dispatch_origin_lat: payload.dispatch_origin_lat == null ? null : Number(payload.dispatch_origin_lat),
+    dispatch_origin_lng: payload.dispatch_origin_lng == null ? null : Number(payload.dispatch_origin_lng),
     menu_items: asArray(payload.menu_items)
       .filter((m: any) => text(m.item_name ?? m.name))
       .map((m: any) => ({
@@ -455,8 +461,13 @@ function NewQuotePage() {
   const [venueAddress, setVenueAddress] = useState("");
   const [venueLat, setVenueLat] = useState<number | null>(null);
   const [venueLng, setVenueLng] = useState<number | null>(null);
+  const [driverPickupMode, setDriverPickupMode] = useState<"kitchen" | "custom">("kitchen");
+  const [driverPickupAddress, setDriverPickupAddress] = useState("");
+  const [driverPickupLat, setDriverPickupLat] = useState<number | null>(null);
+  const [driverPickupLng, setDriverPickupLng] = useState<number | null>(null);
+  const [hydratedKitchenOrigin, setHydratedKitchenOrigin] = useState<{ lat: number; lng: number } | null>(null);
   const [leadRequestedLocations, setLeadRequestedLocations] = useState<RequestedDeliveryLocation[]>([]);
-  const [distanceStatus, setDistanceStatus] = useState<"idle" | "loading" | "ready" | "manual" | "error">("idle");
+  const [distanceStatus, setDistanceStatus] = useState<"idle" | "loading" | "ready" | "manual" | "error" | "review">("idle");
 
   const [menuItems, setMenuItems] = useState<LineItem[]>([
     {
@@ -582,6 +593,23 @@ function NewQuotePage() {
   const kitchenManualRef = useRef(false);
   const selectedKitchen: KitchenOption | null =
     kitchens.find((k) => k.id === kitchenId) || kitchens[0] || null;
+  const pickupOrigin = driverPickupMode === "custom"
+    ? { address: driverPickupAddress.trim(), lat: driverPickupLat, lng: driverPickupLng }
+    : { address: selectedKitchen?.address || selectedKitchen?.name || "", lat: selectedKitchen?.lat ?? null, lng: selectedKitchen?.lng ?? null };
+  const pickupOriginCoordinates = formatMapCoordinates(pickupOrigin.lat, pickupOrigin.lng);
+  const customPickupReady = driverPickupMode !== "custom"
+    || (!!driverPickupAddress.trim() && !!formatMapCoordinates(driverPickupLat, driverPickupLng));
+
+  // quotes.region_id remains required for legacy constraints. Restore the
+  // kitchen selected on an HQ-based quote from its saved pickup pin instead
+  // of showing the fallback region as the original kitchen.
+  useEffect(() => {
+    if (!hydratedKitchenOrigin || kitchens.length === 0) return;
+    const match = kitchens.find((k) => Math.abs(k.lat - hydratedKitchenOrigin.lat) < 0.0001
+      && Math.abs(k.lng - hydratedKitchenOrigin.lng) < 0.0001);
+    if (match) setKitchenId(match.id);
+    setHydratedKitchenOrigin(null);
+  }, [hydratedKitchenOrigin, kitchens]);
 
   // Default the picker to the first kitchen once they load. Re-runs
   // if the operator's company switches (super_admin scenario).
@@ -1113,6 +1141,30 @@ function NewQuotePage() {
         });
       }
 
+      // Quote snapshots omit the menu catalogue's review timestamp. Restore
+      // the current status after hydration (including a change-request menu)
+      // so the badge and send gate reflect the reviewed catalogue item.
+      const loadedMenu = cr?.status === "pending" && Array.isArray(cr?.requested_changes?.menu_items)
+        ? cr.requested_changes.menu_items
+        : data.menu_items;
+      const menuIds = [...new Set((Array.isArray(loadedMenu) ? loadedMenu : [])
+        .map((line: any) => line.menu_item_id)
+        .filter(Boolean))] as string[];
+      if (companyId && menuIds.length) {
+        const { data: reviews, error: reviewError } = await supabase
+          .from("menu_items")
+          .select("id, allergens_reviewed_at")
+          .eq("company_id", companyId)
+          .in("id", menuIds);
+        if (!cancelled && !reviewError) {
+          const reviewedAt = new Map((reviews ?? []).map((item) => [item.id, item.allergens_reviewed_at]));
+          setMenuItems((lines) => lines.map((line) => ({
+            ...line,
+            allergensReviewedAt: line.menu_item_id ? reviewedAt.get(line.menu_item_id) ?? null : null,
+          })));
+        }
+      }
+
       // 3) Linked-order lookup (non-critical; after the editable state is
       //    set so its await can't delay the overlay).
       const linkedId = (data as any).converted_to_order_id ?? null;
@@ -1175,6 +1227,20 @@ function NewQuotePage() {
     if (q.venue_address) setVenueAddress(q.venue_address);
     if (q.venue_lat) setVenueLat(safeNum(q.venue_lat));
     if (q.venue_lng) setVenueLng(safeNum(q.venue_lng));
+    if (q.dispatch_origin_is_custom) {
+      setDriverPickupMode("custom");
+      setDriverPickupAddress(q.dispatch_origin_address || "");
+      setDriverPickupLat(q.dispatch_origin_lat == null ? null : safeNum(q.dispatch_origin_lat));
+      setDriverPickupLng(q.dispatch_origin_lng == null ? null : safeNum(q.dispatch_origin_lng));
+    } else {
+      setDriverPickupMode("kitchen");
+      setDriverPickupAddress("");
+      setDriverPickupLat(null);
+      setDriverPickupLng(null);
+      const savedLat = q.dispatch_origin_lat == null ? null : safeNum(q.dispatch_origin_lat);
+      const savedLng = q.dispatch_origin_lng == null ? null : safeNum(q.dispatch_origin_lng);
+      if (savedLat != null && savedLng != null) setHydratedKitchenOrigin({ lat: savedLat, lng: savedLng });
+    }
     if (q.valid_until) setValidUntil(q.valid_until);
     if (q.notes) setInternalNotes(q.notes);
     // Restore the saved quote-level discount. It persists as a single
@@ -1381,7 +1447,7 @@ function NewQuotePage() {
   const havInitRef = useRef(false);
   const servicePlanVenueKey = servicePlan?.map(sitting => `${sitting.venueAddress || ""}:${sitting.venueLat ?? ""}:${sitting.venueLng ?? ""}`).join("|") || "";
   useEffect(() => {
-    if (!selectedKitchen || (!venueAddress.trim() && (typeof venueLat !== "number" || typeof venueLng !== "number"))) {
+    if (!pickupOriginCoordinates || (!venueAddress.trim() && (typeof venueLat !== "number" || typeof venueLng !== "number"))) {
       setDistanceStatus("idle");
       return;
     }
@@ -1389,7 +1455,12 @@ function NewQuotePage() {
     let cancelled = false;
     setDistanceStatus("loading");
 
-    const kitchenOrigin = selectedKitchen.address || `${selectedKitchen.lat},${selectedKitchen.lng}`;
+    // Route from the exact pickup pin (the selected kitchen by default).
+    // Keep labels out of Distance Matrix so it cannot resolve an ambiguous
+    // address to a same-named place in another country.
+    const kitchenOrigin = pickupOriginCoordinates;
+    const pickupLat = Number(pickupOrigin.lat);
+    const pickupLng = Number(pickupOrigin.lng);
     const primaryAddress = venueAddress.trim() || `${venueLat},${venueLng}`;
     const sittingRows = servicePlan?.length ? servicePlan : [{ venueAddress: null, venueLat: null, venueLng: null }];
     const routes = sittingRows.map(sitting => {
@@ -1425,16 +1496,20 @@ function NewQuotePage() {
       }
     };
 
-    const straightLineKm = (destinationLat: number, destinationLng: number) => {
-      const kitchenLat = Number(selectedKitchen.lat);
-      const kitchenLng = Number(selectedKitchen.lng);
+    const directLineKm = (destinationLat: number, destinationLng: number) => {
+      const kitchenLat = pickupLat;
+      const kitchenLng = pickupLng;
       if (![kitchenLat, kitchenLng, destinationLat, destinationLng].every(Number.isFinite)) return null;
       const toRad = (degrees: number) => (degrees * Math.PI) / 180;
       const deltaLat = toRad(destinationLat - kitchenLat);
       const deltaLng = toRad(destinationLng - kitchenLng);
       const h = Math.sin(deltaLat / 2) ** 2
         + Math.cos(toRad(kitchenLat)) * Math.cos(toRad(destinationLat)) * Math.sin(deltaLng / 2) ** 2;
-      return 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.3;
+      return 2 * 6371 * Math.asin(Math.sqrt(h));
+    };
+    const straightLineKm = (destinationLat: number, destinationLng: number) => {
+      const direct = directLineKm(destinationLat, destinationLng);
+      return direct == null ? null : direct * 1.3;
     };
 
     void (async () => {
@@ -1449,12 +1524,29 @@ function NewQuotePage() {
           setDistanceStatus("error");
           return;
         }
+        let implausibleRouteFound = false;
         const distances = await Promise.all(locatedRoutes.map(async route => {
           if (!route) return null;
-          const road = await googleMapsService.calculateDistance(kitchenOrigin, route.address || `${route.lat},${route.lng}`);
-          return road ? road.distance / 1000 : straightLineKm(Number(route.lat), Number(route.lng));
+          // route.lat/lng were selected from Places or geocoded with ZA
+          // restrictions above. Keep those exact coordinates for routing;
+          // do not ask Distance Matrix to resolve the free-text address a
+          // second time (it can choose a different place, even in India).
+          const destination = formatMapCoordinates(route.lat, route.lng);
+          if (!destination) return null;
+          const directKm = directLineKm(Number(route.lat), Number(route.lng));
+          const road = await googleMapsService.calculateDistance(kitchenOrigin, destination);
+          const roadKm = road ? road.distance / 1000 : null;
+          if (roadKm != null && directKm != null && needsDeliveryDistanceReview(roadKm * 2, directKm)) {
+            implausibleRouteFound = true;
+            return null;
+          }
+          return roadKm ?? straightLineKm(Number(route.lat), Number(route.lng));
         }));
         if (cancelled) return;
+        if (implausibleRouteFound) {
+          setDistanceStatus("review");
+          return;
+        }
         if (distances.some(distance => distance == null || !Number.isFinite(distance))) {
           setDistanceStatus("error");
           return;
@@ -1483,7 +1575,7 @@ function NewQuotePage() {
     })();
 
     return () => { cancelled = true; };
-  }, [selectedKitchen?.id, selectedKitchen?.lat, selectedKitchen?.lng, selectedKitchen?.address, venueLat, venueLng, venueAddress, servicePlanVenueKey]); // eslint-disable-line react-hooks/exhaustive-deps -- fee edits do not change delivery routes
+  }, [selectedKitchen?.id, selectedKitchen?.lat, selectedKitchen?.lng, selectedKitchen?.address, driverPickupMode, driverPickupLat, driverPickupLng, pickupOriginCoordinates, venueLat, venueLng, venueAddress, servicePlanVenueKey]); // eslint-disable-line react-hooks/exhaustive-deps -- fee edits do not change delivery routes
 
   // ── Auto-fee from distance × 2 (round-trip) × per-km, floored at
   // min fee. The ×2 covers the return leg - a venue 10km away costs
@@ -1917,6 +2009,10 @@ function NewQuotePage() {
       venue_address: venueAddress || null,
       venue_lat: venueLat,
       venue_lng: venueLng,
+      dispatch_origin_is_custom: driverPickupMode === "custom",
+      dispatch_origin_address: pickupOrigin.address || null,
+      dispatch_origin_lat: pickupOriginCoordinates ? Number(pickupOrigin.lat) : null,
+      dispatch_origin_lng: pickupOriginCoordinates ? Number(pickupOrigin.lng) : null,
       menu_items: menuJson,
       equipment_items: equipJson,
       delivery_distance_km: deliveryDistance || null,
@@ -1951,6 +2047,7 @@ function NewQuotePage() {
     menuItems, equipment, guestCount, companyId, leadId, clientId, clientName, clientCompanyName, email, phone,
     selectedKitchen, eventName, eventDate, eventTime, setupTime, suggestedSetupTime,
     venueAddress, venueLat, venueLng,
+    driverPickupMode, driverPickupAddress, driverPickupLat, driverPickupLng, pickupOriginCoordinates,
     deliveryDistance, deliveryCostPerKm, deliveryFee, depositPercent,
     firstPaymentAmount,
     collectionDistance, collectionCostPerKm, collectionFee, equipmentReturn,
@@ -1975,6 +2072,15 @@ function NewQuotePage() {
     if (!clientName) return null;          // never save an empty husk
     if (servicePlan?.some(sitting => sitting.venueAddress === "")) {
       toast({ title: "Choose a sitting address", description: "Select a delivery address for each separate location, or switch that sitting back to the primary venue.", variant: "destructive" });
+      return null;
+    }
+    if (!customPickupReady) {
+      revealSection(document.getElementById("quote-delivery-distance"), true);
+      toast({
+        title: "Choose the pickup location",
+        description: "Select a pickup address from the map suggestions so the delivery distance, driver directions and mileage review use the correct starting point.",
+        variant: "destructive",
+      });
       return null;
     }
     const invalidSittingAllocation = [...menuItems, ...equipment].some(line => {
@@ -2007,11 +2113,13 @@ function NewQuotePage() {
       return null;
     }
     const canKeepSavedDistance = Boolean(fromQuoteId) && !quoteUserEditedRef.current && deliveryDistance > 0;
-    if (distanceStatus === "loading" || (distanceStatus === "error" && !canKeepSavedDistance)) {
+    if (distanceStatus === "loading" || distanceStatus === "review" || (distanceStatus === "error" && !canKeepSavedDistance)) {
       revealSection(document.getElementById("quote-delivery-distance"), true);
       toast({
-        title: "Confirm the route distance",
-        description: "Google Maps could not return a driving distance. Add the Google Maps key or enter the distance manually before saving.",
+        title: distanceStatus === "review" ? "Review the delivery route" : "Confirm the route distance",
+        description: distanceStatus === "review"
+          ? "Google Maps returned a route far beyond the distance between the pickup and venue pins. Verify those pins or enter the correct distance manually before saving."
+          : "Google Maps could not return a driving distance. Add the Google Maps key or enter the distance manually before saving.",
         variant: "destructive",
       });
       return null;
@@ -2510,7 +2618,7 @@ function NewQuotePage() {
   // quotes.notes) was missing from the dirty deps, so a note-only edit
   // never marked the form dirty and never autosaved - the note was
   // silently lost unless the operator clicked Save explicitly.
-  useEffect(() => { dirtyRef.current = true; }, [menuItems, equipment, guestCount, surgePct, discountPct, discountFlat, deliveryFee, collectionFee, equipmentReturn, waiterServiceRequired, waiterCount, waiterDurationHours, waiterHourlyRate, validUntil, eventName, eventDate, venueAddress, clientName, clientCompanyName, email, internalNotes]);
+  useEffect(() => { dirtyRef.current = true; }, [menuItems, equipment, guestCount, surgePct, discountPct, discountFlat, deliveryFee, collectionFee, equipmentReturn, waiterServiceRequired, waiterCount, waiterDurationHours, waiterHourlyRate, validUntil, eventName, eventDate, venueAddress, driverPickupMode, driverPickupAddress, driverPickupLat, driverPickupLng, clientName, clientCompanyName, email, internalNotes]);
   useEffect(() => {
     if (status !== "draft") return;
     // Existing quotes are loaded asynchronously from ?fromQuoteId. A
@@ -2521,8 +2629,9 @@ function NewQuotePage() {
     if (fromQuoteId) return;
     if (!clientName) return;
     if (!email || !email.trim()) return;
+    if (!customPickupReady) return;
     if (!dirtyRef.current) return;
-    if (distanceStatus === "loading" || distanceStatus === "error") return;
+    if (distanceStatus === "loading" || distanceStatus === "error" || distanceStatus === "review") return;
     // Don't autosave a quote with an invalid setup/start time - the
     // inline error already flags it; persistQuote would just toast.
     if (setupTimeError) return;
@@ -2539,7 +2648,7 @@ function NewQuotePage() {
       clearTimeout(handle);
       if (autoSaveTimerRef.current === handle) autoSaveTimerRef.current = null;
     };
-  }, [status, clientName, menuItems, equipment, guestCount, surgePct, discountPct, discountFlat, deliveryFee, collectionFee, equipmentReturn, waiterServiceRequired, waiterCount, waiterDurationHours, waiterHourlyRate, validUntil, eventName, eventDate, venueAddress, clientCompanyName, email, internalNotes, servicePlan, persistQuote, setupTimeError, cancelPendingAutoSave, fromQuoteId, distanceStatus]);
+  }, [status, clientName, menuItems, equipment, guestCount, surgePct, discountPct, discountFlat, deliveryFee, collectionFee, equipmentReturn, waiterServiceRequired, waiterCount, waiterDurationHours, waiterHourlyRate, validUntil, eventName, eventDate, venueAddress, driverPickupMode, driverPickupAddress, driverPickupLat, driverPickupLng, customPickupReady, clientCompanyName, email, internalNotes, servicePlan, persistQuote, setupTimeError, cancelPendingAutoSave, fromQuoteId, distanceStatus]);
 
   const handleSaveDraft = async () => {
     // No deal without email - the follow-up engine, invoice flow,
@@ -2624,9 +2733,33 @@ function NewQuotePage() {
       toast({ title: "Add at least one priced line", variant: "destructive" });
       return;
     }
-    if (!opts.bypassAllergenGate && unreviewedAllergenLines.length > 0) {
-      setAllergenGateOpen(true);
-      return;
+    if (!opts.bypassAllergenGate) {
+      // Recheck at send time: a catalogue review can change while this form
+      // remains open, and saved quote lines do not contain that timestamp.
+      const menuIds = [...new Set(menuItems.map((line) => line.menu_item_id).filter(Boolean))] as string[];
+      if (companyId && menuIds.length) {
+        const { data: reviews, error: reviewError } = await supabase
+          .from("menu_items")
+          .select("id, allergens_reviewed_at")
+          .eq("company_id", companyId)
+          .in("id", menuIds);
+        if (reviewError) {
+          toast({ title: "Could not verify allergen reviews", variant: "destructive" });
+          return;
+        }
+        const reviewedAt = new Map((reviews ?? []).map((item) => [item.id, item.allergens_reviewed_at]));
+        setMenuItems((lines) => lines.map((line) => ({
+          ...line,
+          allergensReviewedAt: line.menu_item_id ? reviewedAt.get(line.menu_item_id) ?? null : null,
+        })));
+        if (menuItems.some((line) => line.menu_item_id && !reviewedAt.get(line.menu_item_id))) {
+          setAllergenGateOpen(true);
+          return;
+        }
+      } else if (unreviewedAllergenLines.length > 0) {
+        setAllergenGateOpen(true);
+        return;
+      }
     }
     setSending(true);
     try {
@@ -3420,15 +3553,44 @@ function NewQuotePage() {
                     <div className="rounded-lg border border-brand-primary/20 bg-brand-primary/10 p-3 space-y-2">
                       <div className="flex items-center justify-between text-xs text-brand-primary gap-2">
                         <span className="font-semibold flex-shrink-0">Delivery distance + fee</span>
-                        {selectedKitchen && kitchens.length === 1 && (
-                          // Prefer the full address over the kitchen's
-                          // display name - "From Cape Town" is too
-                          // vague when the operator wants to see the
-                          // actual departure point. Falls back to name
-                          // only if address isn't set.
-                          <span className="text-brand-primary/80 text-right">
-                            From {selectedKitchen.address || selectedKitchen.name}
-                          </span>
+                        <span className="text-brand-primary/80 text-right">
+                          From {pickupOrigin.address || (driverPickupMode === "custom" ? "Choose a pickup pin" : selectedKitchen?.name || "Kitchen pin not set")}
+                        </span>
+                      </div>
+                      <div>
+                        <Label htmlFor="quote-driver-pickup-mode" className="text-[11px] text-brand-primary">Driver pickup location</Label>
+                        <select
+                          id="quote-driver-pickup-mode"
+                          value={driverPickupMode}
+                          onChange={(e) => setDriverPickupMode(e.target.value === "custom" ? "custom" : "kitchen")}
+                          className="w-full h-9 px-2 rounded-md border border-brand-primary/20 bg-white text-sm"
+                        >
+                          <option value="kitchen">
+                            Selected kitchen: {selectedKitchen?.address || selectedKitchen?.name || "kitchen location not set up"}
+                          </option>
+                          <option value="custom">Another pickup location</option>
+                        </select>
+                        {driverPickupMode === "custom" ? (
+                          <div className="mt-2 space-y-1">
+                            <AddressAutocomplete
+                              value={driverPickupAddress}
+                              placeholder="Search for the driver's pickup address..."
+                              countryCode="za"
+                              hint="Choose a map suggestion so distance and driver directions use the exact pickup pin."
+                              onChange={(pick) => {
+                                setDriverPickupAddress(pick.address);
+                                setDriverPickupLat(pick.lat);
+                                setDriverPickupLng(pick.lng);
+                              }}
+                            />
+                            {!customPickupReady && (
+                              <p className="text-[11px] text-rose-700" role="alert">Choose a pickup address from the map suggestions before saving.</p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-brand-primary/80 mt-1">
+                            Driver starts here by default. Change this only when the delivery will leave from another pickup point.
+                          </p>
                         )}
                       </div>
                       {/* Kitchen picker only renders when there are
@@ -3542,6 +3704,7 @@ function NewQuotePage() {
                       <p className="text-[11px] text-brand-primary/80">
                         {distanceStatus === "loading" && "Finding the Google Maps driving distance… "}
                         {distanceStatus === "error" && "Google Maps could not calculate this route. Enter the distance manually. "}
+                        {distanceStatus === "review" && "Google Maps returned an implausible route for the selected kitchen and venue pins. Verify the pins or enter the correct distance manually before saving. "}
                         {deliveryFeeOverridden
                           ? `Flat fee active. ${fmtR(deliveryFee)} covers this booking. Clear the box and re-enter distance to switch back to the route estimate.`
                           : deliveryDistance > 0

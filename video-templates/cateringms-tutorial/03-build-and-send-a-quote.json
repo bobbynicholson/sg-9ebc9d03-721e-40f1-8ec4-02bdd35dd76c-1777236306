@@ -1,0 +1,261 @@
+{
+  "title": "Build, review and send a quote",
+  "subtitle": "Use the event brief to prepare a price the client can review.",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/03-build-and-send-a-quote.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\03-build-and-send-a-quote",
+  "finalStateVerified": true,
+  "section": "QUOTES",
+  "workflow": "QUOTES  /  CLIENT & EVENT  /  REVIEW  /  SEND",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "openingSteps": [
+    "01 Sales team",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Client and event checked",
+    "Prices and allergens checked",
+    "Test email sent"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Build, review and send a quote",
+      "detail": "Use the event brief to prepare a price the client can review.",
+      "narration": "This chapter is for the sales team. Use the event brief to prepare a price the client can review. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "A quote connects the brief to the price",
+      "detail": "Review what the client is being asked to accept.",
+      "kicker": "CHAPTER 03 / SALES TEAM",
+      "lessonPoints": [
+        {
+          "label": "Event",
+          "body": "The client, date, guests and venue identify the request."
+        },
+        {
+          "label": "Price",
+          "body": "Menu quantities and the price breakdown explain the total."
+        },
+        {
+          "label": "First payment",
+          "body": "The requested first payment is different from money already received."
+        }
+      ],
+      "narration": "Use the event brief to build a quote the client can understand. Check both the menu quantities and the full price breakdown. A requested first payment is an amount the client is asked to pay; it is not proof that money has arrived."
+    },
+    {
+      "id": "new-quote",
+      "source": "tmp/cateringms-video-work/episode-02-rebuild/screen.webm",
+      "start": 19.5,
+      "end": 22.3,
+      "heading": "Start the quote",
+      "route": "Quotes  /  New quote",
+      "hint": "Open Quotes, then choose New quote.",
+      "narration": "Choose New quote.",
+      "previewAt": 20.15
+    },
+    {
+      "id": "client",
+      "source": "tmp/cateringms-video-work/episode-02-complete/sync/screen.webm",
+      "start": 10.021,
+      "end": 16.483,
+      "heading": "Check the client",
+      "route": "Quotes / New quote",
+      "hint": "Select a client and check their email.",
+      "narration": "Select the client and check their email. An email is required to save and send.",
+      "previewAt": 15.983,
+      "focus": [
+        350,
+        200,
+        700,
+        650
+      ]
+    },
+    {
+      "id": "event",
+      "source": "tmp/cateringms-video-work/episode-02-complete/sync/screen.webm",
+      "start": 17.152,
+      "end": 24.35,
+      "heading": "Add event details",
+      "route": "Quotes / New quote",
+      "hint": "Add date, guests and venue.",
+      "narration": "Enter the event, date, guest count and venue. These details are needed for acceptance.",
+      "previewAt": 23.85,
+      "focus": [
+        350,
+        80,
+        700,
+        810
+      ]
+    },
+    {
+      "id": "menu",
+      "source": "tmp/cateringms-video-work/episode-02-complete/sync/screen.webm",
+      "start": 24.476,
+      "end": 30.467,
+      "heading": "Build the menu",
+      "route": "Quotes / New quote",
+      "hint": "Check pricing mode, quantity and total.",
+      "narration": "Add a menu item. Check its pricing mode, quantity and total.",
+      "previewAt": 29.967,
+      "focus": [
+        350,
+        260,
+        700,
+        560
+      ]
+    },
+    {
+      "id": "payment",
+      "source": "tmp/cateringms-video-work/episode-02-complete/sync/screen.webm",
+      "start": 30.684,
+      "end": 38.333,
+      "heading": "Check payment & charges",
+      "route": "Quotes / New quote",
+      "hint": "Review the first payment and total.",
+      "narration": "Review the first payment and price breakdown, including any tax, delivery, collection or discounts.",
+      "previewAt": 37.833,
+      "focus": [
+        320,
+        0,
+        700,
+        310
+      ]
+    },
+    {
+      "id": "allergens",
+      "source": "tmp/cateringms-video-work/episode-02-complete/screen-tail.webm",
+      "start": 18.4,
+      "end": 23.975,
+      "heading": "Check allergen review",
+      "route": "Quotes / New quote",
+      "hint": "Cancel and review unreviewed items in Menu.",
+      "narration": "If an allergen warning appears, cancel and review the item in Menu before sending.",
+      "previewAt": 22.975,
+      "focus": [
+        458,
+        315,
+        525,
+        270
+      ]
+    },
+    {
+      "id": "reviewed-item",
+      "source": "tmp/cateringms-video-work/episode-02-complete/screen-tail.webm",
+      "start": 24.077,
+      "end": 28.925,
+      "heading": "Use a reviewed item",
+      "route": "Quotes / New quote",
+      "hint": "Use an item with reviewed allergens.",
+      "narration": "Here we select an already reviewed menu item.",
+      "previewAt": 27.925
+    },
+    {
+      "id": "draft",
+      "source": "tmp/cateringms-video-work/episode-02-complete/screen-tail.webm",
+      "start": 28.989,
+      "end": 34.336,
+      "heading": "Save the draft",
+      "route": "Quotes / New quote",
+      "hint": "Choose Save draft and check confirmation.",
+      "narration": "Save the draft and check the confirmation.",
+      "previewAt": 33.336
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Saved, sent and accepted are different",
+      "detail": "Check the current step before moving on.",
+      "kicker": "CHAPTER 03 / SALES TEAM",
+      "lessonPoints": [
+        {
+          "label": "Draft",
+          "body": "Saving a draft keeps the prepared quote for review."
+        },
+        {
+          "label": "Send review",
+          "body": "Check recipient, message, link and PDF before sending."
+        },
+        {
+          "label": "Acceptance",
+          "body": "The client reviews and accepts in a separate step."
+        }
+      ],
+      "narration": "A saved draft is not the same as a quote sent to the client. Review the recipient, message, quote link and PDF before sending. If the menu has an allergen warning, resolve the review first rather than bypassing it just to send."
+    },
+    {
+      "id": "preview",
+      "source": "tmp/cateringms-video-work/episode-02-complete/screen-tail.webm",
+      "start": 34.41,
+      "end": 46.163,
+      "heading": "Review before sending",
+      "route": "Quotes / New quote",
+      "hint": "Choose Save & Send; check the email and PDF.",
+      "narration": "Choose Save and Send. Review the recipient, subject, message, quote link and attached PDF.",
+      "previewAt": 45.163,
+      "focus": [
+        375,
+        35,
+        690,
+        830
+      ],
+      "playbackRate": 1.5
+    },
+    {
+      "id": "send",
+      "source": "tmp/cateringms-video-work/episode-02-complete/screen-tail.webm",
+      "start": 46.334,
+      "end": 58.364,
+      "heading": "Send the quote",
+      "route": "Quotes / New quote",
+      "hint": "Choose Send quote once.",
+      "narration": "Choose Send quote, then wait for the confirmation.",
+      "previewAt": 57.364
+    },
+    {
+      "id": "closing",
+      "heading": "First quote sent",
+      "detail": "QUO-000004 | Test email delivered to Raj",
+      "narration": "The quote is sent. Check delivery before following up.",
+      "source": "tmp/cateringms-video-work/episode-02-complete/status-final.webm",
+      "start": 7.594,
+      "end": 14.017,
+      "previewAt": 13.017,
+      "route": "Quotes / Sent status",
+      "hint": "QUO-000004 sent; test email delivered."
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The quote was sent: check the handoff",
+      "detail": "Next: the client reviews and accepts.",
+      "kicker": "CHAPTER 03 / SALES TEAM",
+      "lessonPoints": [
+        {
+          "label": "Sent",
+          "body": "The training quote was sent once to the authorized test address."
+        },
+        {
+          "label": "Delivery",
+          "body": "Check email delivery before deciding to follow up."
+        },
+        {
+          "label": "Next",
+          "body": "The client checks the details and chooses whether to accept."
+        }
+      ],
+      "narration": "The training quote was sent once, and its delivery was checked. Sending is the handoff to the client; it does not itself mean the quote is accepted or paid. Next, see the client review the event, price and payment terms before acceptance."
+    }
+  ],
+  "minimumSceneDuration": 2.5,
+  "chapterLabel": "03 / Build, review and send a quote",
+  "audience": "Sales team",
+  "originalChapter": 2
+}

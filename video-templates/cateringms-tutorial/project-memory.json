@@ -1,0 +1,199 @@
+{
+  "project": "CateringMS tutorial video series",
+  "updatedOn": "2026-11-29",
+  "purpose": "Persistent project context requested by Raj so later work resumes with the same approved setup.",
+  "approvedPreferences": {
+    "narration": "American English female voice, clear for an international audience. Use en-US-JennyNeural. Do not switch back to South African narration.",
+    "rightPanel": "Light pale green with dark readable text and a soft yellow action box. Use colors sampled from the company logo. Avoid the earlier dark right panel.",
+    "branding": "Use the existing CateringMS logo and its green, yellow, orange and dark ink colors. Keep branding consistent across many future videos.",
+    "logoMotion": "Use the reusable four-second ring-symbol entrance and name reveal with soft logo-color glows at the opening and closing.",
+    "instructionStyle": "Explain each action clearly, show the sidebar route, highlight the named control, and synchronize narration with the visible step.",
+    "modulePresentation": "Use focused module views, prominent cursor cues, short information reveals and actual outcomes. Preserve a light, readable composition.",
+    "reuse": "Store common choices in the shared template so future videos inherit them. Make a separate episode configuration and work directory for each new topic.",
+    "highlightStyle": "Use a thin logo-yellow outline with a light 16% screen dim; keep controls readable. Avoid the earlier thick green glow.",
+    "internationalNarration": "Use clear American English and avoid country-specific currency terms in narration for an international audience. Do not invent conversions.",
+    "sceneTiming": "Keep recorded screen motion visible through the narration. Extend a real capture or shorten the spoken line; do not let voice continue over a frozen frame.",
+    "roleCoverage": "Episode 1 should explain every available role and its use case, show invitation role selection, and demonstrate additional roles and primary portal on an existing staff record.",
+    "episodeLength": "Keep future videos concise and understandable. Avoid unnecessary length and repeated explanations; give complex topics enough time.",
+    "demoRecipient": "Raj authorized rajm267745@gmail.com for the episode 2 test quote on 2026-11-29. QUO-000004 delivered; avoid resending merely to improve edits.",
+    "actionTiming": "Synchronize actions within each scene to narration word boundaries. Do not instantly fill several fields and then hold while narration explains them. Keep each named control visible at its spoken cue.",
+    "captureBranding": "Every capture must load Training Kitchen company branding before recording: company 97025951-1373-473a-a634-6173587cdb2e, primary #3B82F6, secondary #10B981. Match episode 1 blue/green sidebar and blue action buttons. Do not block the read-only get_company_branding RPC while isolating quote mutations.",
+    "storyline": "Use the chronological 16-chapter learning path, teach purpose/checks/result/next handoff, and expand short chapters with useful explanations while preserving action/voice alignment."
+  },
+  "template": {
+    "directory": "video-templates/cateringms-tutorial",
+    "sharedDefaults": "brand-defaults.json",
+    "episode": "01-set-up-menu-and-team.json",
+    "narrationGenerator": "voice.py",
+    "renderer": "render.mjs",
+    "logoAnimation": "logo-motion.mjs",
+    "references": "references.json",
+    "instructions": "README.md",
+    "nextEpisode": null
+  },
+  "references": [
+    {
+      "url": "https://dribbble.com/shots/27739737-Dig-Insights-Video",
+      "creator": "Elegant Seagulls",
+      "use": "Logo reveal, strong typography, collage composition and soft gradient glow inspiration."
+    },
+    {
+      "url": "https://dribbble.com/shots/27894187-Training-AI-Agents-with-Human-Expertise",
+      "creator": "TimeFrame",
+      "use": "Module-focused interface presentation, large hand cursor, light canvas and brief information interludes."
+    }
+  ],
+  "deliveredFiles": [
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/01-set-up-menu-and-team.mp4",
+      "durationSeconds": 261.64,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/02-capture-an-enquiry.mp4",
+      "durationSeconds": 99.08,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/03-build-and-send-a-quote.mp4",
+      "durationSeconds": 118.44,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/04-client-review-and-acceptance.mp4",
+      "durationSeconds": 100.08,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/05-client-requested-booking-changes.mp4",
+      "durationSeconds": 145.64,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/06-manage-a-confirmed-booking.mp4",
+      "durationSeconds": 117.28,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/07-invoices-and-recorded-payments.mp4",
+      "durationSeconds": 107,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/08-plan-the-day-and-priorities.mp4",
+      "durationSeconds": 102.2,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/09-kitchen-prep-and-handover.mp4",
+      "durationSeconds": 111.16,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/10-buy-ingredients-and-check-stock.mp4",
+      "durationSeconds": 101.52,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/11-assign-deliveries-and-plan-dispatch.mp4",
+      "durationSeconds": 94.88,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/12-driver-delivery-and-proof.mp4",
+      "durationSeconds": 125.72,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/13-event-service-and-handover.mp4",
+      "durationSeconds": 106.44,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/14-equipment-returns-and-cleaning-tasks.mp4",
+      "durationSeconds": 100.56,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/15-wash-equipment-and-restore-stock.mp4",
+      "durationSeconds": 106.84,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/16-client-bookings-tracking-and-billing.mp4",
+      "durationSeconds": 105.84,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/INTRODUCTION.mp4",
+      "durationSeconds": 110.24,
+      "status": "Expanded learning-journey edition; decoded, source coverage checked and rendered scenes reviewed."
+    },
+    {
+      "path": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/00-cateringms-logo-reveal.mp4",
+      "durationSeconds": 4,
+      "status": "Verified existing standalone brand asset."
+    }
+  ],
+  "currentLimitations": [
+    "Footage uses the dedicated CateringMS Training Kitchen demo company.",
+    "On-screen money uses the demo tenant configured ZAR currency; narration does not invent conversions.",
+    "Payment entries, shopping, delivery evidence, service milestones and equipment returns are training simulations. No real funds or goods moved.",
+    "Live tracking is shown with no active driver after the recorded rehearsal delivery; completed booking details remain available."
+  ],
+  "seriesPlan": [
+    "01 Set up your menu and team access",
+    "02 Capture an enquiry and event brief",
+    "03 Build, review and send a quote",
+    "04 Review and accept a quote",
+    "05 Client requests booking changes",
+    "06 Manage a confirmed booking",
+    "07 Invoice a booking and record payments",
+    "08 Plan the day and review priorities",
+    "09 Prepare the kitchen and hand over",
+    "10 Buy ingredients and check stock",
+    "11 Assign deliveries and plan dispatch",
+    "12 Complete a delivery with proof",
+    "13 Record event service and handover",
+    "14 Receive returns and close cleaning tasks",
+    "15 Wash equipment and restore stock",
+    "16 Follow a booking in the client portal"
+  ],
+  "continuation": [
+    "Start from the existing template and latest delivered files; do not restart branding or voice selection.",
+    "Use fresh real product recordings for each new module. Keep claims tied to captured behavior and verify outcomes.",
+    "The matching introduction is INTRODUCTION.mp4. The supplied original is preserved at archive/INTRODUCTION-original-reference.mp4.",
+    "Generate previews, inspect highlights and text layout, render the final MP4, then verify decoding, timing and audio before delivery."
+  ],
+  "productionNotes": [
+    "Client booking-change tutorial inserted as 05. Former tutorials 05-15 are now 06-16. See chapter-map.json in client-change-insertion for provenance.",
+    "All 16 chapters include workflow purpose, decision checks and handoff recaps. The original action recordings and synchronized narration remain intact.",
+    "The old kitchen error-screen fix remains in the clean source, now used in chapter 09. No bad overlay footage was reused.",
+    "Original exports and matching captions/transcripts are preserved under archive/before-client-change-insertion/.",
+    "Sales and operations use separate training bookings; the introduction and guide explain this explicitly.",
+    "Keyboard and role access changes in chapter 01 remain previews. The new client amendment was submitted once and remains pending; no amendment was approved. The demo company contact was temporarily routed to the authorized test email and restored."
+  ],
+  "seriesStatus": "16 numbered tutorials, matching introduction and standalone logo complete and verified (18 current MP4s).",
+  "previousProductionNotes": [
+    "Series renumbered into a product learning journey: former enquiry chapter 14 is now 02; washing is now 14; the client portal is now 15. See chapter-map.json in enhanced-series for provenance.",
+    "All 15 chapters were expanded with workflow purpose, decision checks and handoff recaps. The original action recordings and synchronized narration remain intact.",
+    "The old kitchen error-screen fix remains in the clean source, now used in chapter 08. No bad overlay footage was reused.",
+    "Original exports and matching captions/transcripts are preserved under archive/before-storyline-enhancement/.",
+    "Sales and operations use separate training bookings; the introduction and guide explain this explicitly.",
+    "Keyboard and role access changes in chapter 01 remain previews. No new quote or invoice emails, payments, purchases or operational mutations were made for this editorial enhancement."
+  ],
+  "archivedVersions": [
+    {
+      "directory": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/archive/before-client-change-insertion",
+      "reason": "Preserved the previous 15-chapter edition and filenames before inserting the client change-request chapter."
+    }
+  ],
+  "currentPendingDemoAmendment": {
+    "id": "80a13bf6-ce24-46b7-a3fe-2cadaffe5cc3",
+    "orderId": "5d8390ee-e35b-423d-ad9d-4b3650ad3a7b",
+    "status": "pending",
+    "proposedGuests": 45,
+    "agreedGuests": 40,
+    "instruction": "Do not resubmit or approve merely to improve an edit; the tutorial intentionally ends pending catering review."
+  }
+}

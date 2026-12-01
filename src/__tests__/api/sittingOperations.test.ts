@@ -5,13 +5,23 @@ import tripHandler from "@/pages/api/driver/sitting-trip";
 import { servicePlanAccess } from "@/lib/servicePlanAccess";
 import { kitchenPrepService } from "@/services/kitchenPrepService";
 import { notificationService } from "@/services/notificationService";
+import { driverPayService } from "@/services/driverPayService";
+jest.mock("@/services/driverPayService", () => ({ driverPayService: { autoClockIn: jest.fn(async () => ({ ok: true })) } }));
 jest.mock("@/services/kitchenPrepService", () => ({ kitchenPrepService: { planTasksForOrder: jest.fn(async () => []) } }));
 jest.mock("@/services/notificationService", () => ({ notificationService: { createNotification: jest.fn(async () => null) } }));
 jest.mock("@/lib/servicePlanAccess", () => ({ servicePlanAccess: jest.fn() }));
 jest.mock("@/lib/withApiLogging", () => ({ withApiLogging: (fn: unknown) => fn }));
 const id = "00000000-0000-0000-0000-000000000001";
 const rpc = jest.fn();
-const access = { db: { rpc }, userId: "current-driver", companyId: "verified-company", isAdmin: true };
+const tripFilters = jest.fn();
+const from = jest.fn(() => {
+  const query: any = {};
+  query.select = jest.fn(() => query);
+  query.eq = jest.fn((...args: unknown[]) => { tripFilters(...args); return query; });
+  query.maybeSingle = jest.fn(async () => ({ data: { id, order_id: id, assignment_type: "collection", service_sitting_id: id }, error: null }));
+  return query;
+});
+const access = { db: { rpc, from }, userId: "current-driver", companyId: "verified-company", isAdmin: true };
 function setup(handler: any, body: any = {}) {
   const req: any = { method: "POST", query: { id }, body };
   const res: any = { status: jest.fn(function(this: any, code: number) { this.code = code; return this; }), json: jest.fn(function(this: any, data: unknown) { this.body = data; return this; }) };
@@ -60,6 +70,14 @@ test("an explicit admin confirmation retries with a trusted shared-run override"
 test("driver progress uses the session driver, never a submitted identity", async () => {
   const s = setup(tripHandler, { assignmentId: id, status: "accepted", driverId: "another-driver" }); await s.run();
   expect(rpc).toHaveBeenCalledWith("advance_sitting_driver_trip", { p_assignment_id: id, p_driver_id: "current-driver", p_company_id: "verified-company", p_status: "accepted" });
+  expect(tripFilters).toHaveBeenCalledWith("driver_id", "current-driver");
+  expect(tripFilters).toHaveBeenCalledWith("company_id", "verified-company");
+});
+test("a sitting collection starts the exact collection clock under the verified session", async () => {
+  const s = setup(tripHandler, { assignmentId: id, status: "en_route", driverId: "forged-driver" });
+  await s.run();
+  expect(s.res.code).toBe(200);
+  expect(driverPayService.autoClockIn).toHaveBeenCalledWith({ companyId: "verified-company", driverId: "current-driver", orderId: id, driverAssignmentId: id, serviceSittingId: id, assignmentType: "collection" }, access.db);
 });
 test("a validation failure is returned without false success", async () => { rpc.mockResolvedValue({ error: { code: "22023", message: "This trip has already started." } }); const s = setup(orderHandler, { sittings: [] }); await s.run(); expect(s.res.code).toBe(400); expect(s.res.body).toEqual({ error: "This trip has already started." }); });
 

@@ -1,0 +1,157 @@
+{
+  "title": "Plan the day and review priorities",
+  "subtitle": "Use the overview to decide what needs attention next.",
+  "section": "MANAGER DASHBOARD",
+  "workflow": "MANAGER / DASHBOARD",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/08-plan-the-day-and-priorities.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\08-plan-the-day-and-priorities",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Manager",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Use the right controls",
+    "Verify the outcome"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Plan the day and review priorities",
+      "detail": "Use the overview to decide what needs attention next.",
+      "narration": "This chapter is for the manager. Use the overview to decide what needs attention next. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Use the dashboard to choose the next action",
+      "detail": "The overview brings together several kinds of work.",
+      "kicker": "CHAPTER 08 / MANAGER",
+      "lessonPoints": [
+        {
+          "label": "Priorities",
+          "body": "Needs attention surfaces outstanding issues and follow-ups."
+        },
+        {
+          "label": "Capacity",
+          "body": "Opportunity Lab helps review dates and available capacity."
+        },
+        {
+          "label": "Live work",
+          "body": "Live operations follows active bookings and driver progress."
+        }
+      ],
+      "narration": "The dashboard helps you decide where to work next. Review urgent issues, upcoming work and current operations together. These views summarize records; they do not complete the underlying tasks. Open the relevant booking or module when you need to act."
+    },
+    {
+      "id": "overview",
+      "heading": "Start with today",
+      "narration": "Open the dashboard and review today's events, cash position and work in progress.",
+      "hint": "Start with the current day.",
+      "route": "Sidebar / Dashboard",
+      "source": "tmp/cateringms-video-work/episode-06/screen.webm",
+      "start": 18.64,
+      "end": 25.180000000000003,
+      "previewAt": 24.680000000000003
+    },
+    {
+      "id": "attention",
+      "heading": "Review priorities",
+      "narration": "Expand Needs attention. Review follow ups, shortages, dispatch gaps and unresolved issues.",
+      "hint": "Choose the most urgent outstanding work.",
+      "route": "Dashboard / Needs attention",
+      "source": "tmp/cateringms-video-work/episode-06/screen.webm",
+      "start": 25.56,
+      "end": 33.674,
+      "previewAt": 33.174
+    },
+    {
+      "id": "team",
+      "heading": "Check upcoming work",
+      "narration": "Expand Upcoming work and team. Review coming events and the staff currently on duty.",
+      "hint": "Check workload and staff coverage.",
+      "route": "Dashboard / Upcoming work and team",
+      "source": "tmp/cateringms-video-work/episode-06/screen.webm",
+      "start": 34.04,
+      "end": 41.04,
+      "previewAt": 40.54
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "An empty panel is information too",
+      "detail": "Check the time window and open the actual record.",
+      "kicker": "CHAPTER 08 / MANAGER",
+      "lessonPoints": [
+        {
+          "label": "Time window",
+          "body": "Read the current day or selected date range."
+        },
+        {
+          "label": "Empty sections",
+          "body": "A section may be empty when no matching work is recorded."
+        },
+        {
+          "label": "Action",
+          "body": "Check the booking before changing assignments or event details."
+        }
+      ],
+      "narration": "Check the day or date range before reading the overview. A panel can be empty when no matching work is recorded, so do not treat an empty section as proof that every team is finished. Open the booking and review its details before changing anything."
+    },
+    {
+      "id": "calendar",
+      "heading": "Review capacity",
+      "narration": "Open Opportunity Lab to review event dates and available capacity. Open a booking before changing its details.",
+      "hint": "Review dates and available capacity.",
+      "route": "Sidebar / Opportunity Lab",
+      "source": "tmp/cateringms-video-work/episode-06/screen.webm",
+      "start": 62.48,
+      "end": 71.09899999999999,
+      "previewAt": 70.59899999999999
+    },
+    {
+      "id": "operations",
+      "heading": "Review live operations",
+      "narration": "Open Live operations to follow active bookings and driver progress. Work from the recorded status.",
+      "hint": "Review current bookings and driver progress.",
+      "route": "Sidebar / Live operations",
+      "source": "tmp/cateringms-video-work/episode-06/screen.webm",
+      "start": 89.52,
+      "end": 97.347,
+      "previewAt": 96.847
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Turn the overview into a team handoff",
+      "detail": "Next: kitchen preparation.",
+      "kicker": "CHAPTER 08 / MANAGER",
+      "lessonPoints": [
+        {
+          "label": "Reviewed",
+          "body": "Priorities, capacity and live operations have separate views."
+        },
+        {
+          "label": "Responsible team",
+          "body": "The person assigned to the work records its progress."
+        },
+        {
+          "label": "Next",
+          "body": "Kitchen staff check requirements and preparation tasks."
+        }
+      ],
+      "narration": "You have seen where the manager reviews priorities, capacity and live operations. The responsible team still needs to record its own progress. Next, the kitchen workflow uses a separate training rehearsal booking to demonstrate ingredient requirements, preparation and handover."
+    }
+  ],
+  "chapterLabel": "08 / Plan the day and review priorities",
+  "audience": "Manager",
+  "originalChapter": 6
+}

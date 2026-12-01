@@ -76,6 +76,29 @@ export const equipmentReturnService = {
       const { equipmentTrackingService } = await import("@/services/equipmentTrackingService");
       for (const d of damages) {
         try {
+          // Collection close-out can be retried after a later booking or
+          // clock-out failure. Reuse an identical return-damage record so a
+          // retry does not create a second charge or remove stock twice.
+          const { data: existingDamage, error: existingDamageError } = await (db as any)
+            .from("equipment_damages")
+            .select("id, quantity_damaged, damage_type, damage_stage, unit_cost, description, photo_url")
+            .eq("order_id", orderId)
+            .eq("equipment_id", d.equipmentId)
+            .eq("damage_stage", "return")
+            .eq("responsible_user_id", responsibleUserId)
+            .maybeSingle();
+          if (existingDamageError) throw existingDamageError;
+          if (
+            existingDamage &&
+            Number(existingDamage.quantity_damaged) === Number(d.quantityDamaged) &&
+            existingDamage.damage_type === d.damageType &&
+            Number(existingDamage.unit_cost) === Number(d.unitCost) &&
+            (existingDamage.description || null) === (d.description || null) &&
+            (existingDamage.photo_url || null) === (d.photoUrl || null)
+          ) {
+            result.damagesRecorded += 1;
+            continue;
+          }
           await (equipmentTrackingService as any).reportDamage({
             orderId,
             equipmentId: d.equipmentId,

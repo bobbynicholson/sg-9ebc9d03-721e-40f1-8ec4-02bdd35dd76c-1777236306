@@ -179,6 +179,16 @@ export const driverConfirmationService = {
       );
     }
 
+    // Advance the order before recording this checkpoint. If the status
+    // transition fails, the driver must be able to retry this step; saving
+    // the confirmation first would make the screen look complete while the
+    // order stayed at ready.
+    const { updateOrderStatus } = await import("@/services/order/orderWorkflow");
+    const transition = await updateOrderStatus(orderId, "in_transit", driverId);
+    if (!transition?.success) {
+      throw new Error(transition?.error || "The order status could not be changed to in transit.");
+    }
+
     const { data, error } = await (supabase as any)
       .from('driver_confirmations')
       .insert([{
@@ -198,23 +208,6 @@ export const driverConfirmationService = {
 
     // Send WhatsApp to client with tracking link
     await this.sendWhatsAppNotification(orderId, 'driver_departed');
-
-    // Advance order status so the central sendStatusNotifications
-    // fan-out fires (client email, in-app pushes, audit trail).
-    // Audit Notif G4 - previously this only inserted a
-    // driver_confirmations row + best-effort WhatsApp stub; the
-    // order status stayed at 'ready' forever and no client-facing
-    // email signalled the driver was en route. Non-blocking.
-    try {
-      const { updateOrderStatus } = await import("@/services/order/orderWorkflow");
-      const transition = await updateOrderStatus(orderId, "in_transit" as any, driverId);
-      if (!transition?.success) {
-        throw new Error(transition?.error || "The order status could not be changed to in transit.");
-      }
-    } catch (statusErr) {
-      console.error("[confirmDepartedKitchen] order status flip failed:", statusErr);
-      throw statusErr;
-    }
 
     // Credit this driver on the order's "who helped" list. Best-effort.
     await recordOrderContributor(orderId, driverId, "driver");
@@ -402,6 +395,26 @@ export const driverConfirmationService = {
     location?: { lat: number; lng: number },
     pod?: { photoUrl?: string; signatureUrl?: string; recipientName?: string; notes?: string },
   ) {
+    // The lifecycle only allows ready -> in_transit -> delivered. The
+    // departure tap normally starts transit, but recover safely if that
+    // earlier update failed or this flow was opened from another screen.
+    const { data: currentOrder, error: currentOrderError } = await (supabase as any)
+      .from("orders")
+      .select("status")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (currentOrderError) throw currentOrderError;
+    if (!currentOrder?.status) throw new Error("This order could not be loaded. Refresh and try again.");
+
+    const currentStatus = String(currentOrder.status);
+    if (!["in_transit", "delivered", "completed"].includes(currentStatus)) {
+      const { updateOrderStatus } = await import("@/services/order/orderWorkflow");
+      const transit = await updateOrderStatus(orderId, "in_transit", driverId);
+      if (!transit?.success) {
+        throw new Error(transit?.error || "The order could not be moved to in transit. Ask dispatch to check the order status.");
+      }
+    }
+
     // Audit row + orders.setup_started_at stamp + dispatch ping.
     const data = await _stampPostArrivalEvent({
       orderId,
@@ -430,19 +443,17 @@ export const driverConfirmationService = {
       }
     }
 
-    // Advance order status to delivered. updateOrderStatus fires the
+    // Advance in-transit orders to delivered. updateOrderStatus fires the
     // full cascade: inventory deduction (Leg D), POD-missing alert
     // (skipped - POD was just persisted above), cleaning rows,
-    // collection scheduler, pending_reviews queue, after-sales.
-    try {
+    // collection scheduler, pending_reviews queue, after-sales. Already
+    // delivered/completed orders are retry-safe and need no transition.
+    if (!["delivered", "completed"].includes(currentStatus)) {
       const { updateOrderStatus } = await import("@/services/order/orderWorkflow");
       const transition = await updateOrderStatus(orderId, "delivered" as any, driverId);
       if (!transition?.success) {
         throw new Error(transition?.error || "Delivery proof was saved, but the order status could not be changed to delivered.");
       }
-    } catch (statusErr) {
-      console.error("[completeSetupWithPod] order status flip failed:", statusErr);
-      throw statusErr;
     }
 
     // Credit this driver on the order's "who helped" list. Best-effort.
@@ -660,30 +671,50 @@ export const driverConfirmationService = {
    * Best-effort on every sub-step; a notify failure never blocks the
    * driver advancing the trip.
    */
-  async markEquipmentCollected(orderId: string, driverId: string) {
-    // Flip the collection assignment en_route -> picked_up and stamp the
-    // collected time. Only advances a live trip; a no-op if it isn't
-    // en_route (e.g. already collected or completed).
+  async markEquipmentCollected(orderId: string, driverId: string, assignmentId?: string) {
+    // Advance only this driver's whole-order collection trip. Sitting
+    // assignments are updated through their own workflow, and another
+    // driver's trip on the same order must never be advanced by this tap.
+    const readAssignment = () => {
+      let query = (supabase as any).from("driver_assignments").select("*")
+        .eq("order_id", orderId).eq("driver_id", driverId)
+        .eq("assignment_type", "collection").is("service_sitting_id", null);
+      if (assignmentId) query = query.eq("id", assignmentId);
+      return query.maybeSingle();
+    };
+    let savedAssignment: any;
+    let alreadyCollected = false;
     try {
-      const { data: updated, error } = await (supabase as any)
-        .from("driver_assignments")
-        .update({ status: "picked_up", picked_up_at: new Date().toISOString() })
-        .eq("order_id", orderId)
-        .eq("assignment_type", "collection")
-        .eq("status", "en_route")
-        .select("id")
-        .maybeSingle();
-      if (error) throw error;
-      if (!updated) {
-        const { data: current, error: readError } = await (supabase as any)
+      const { data: current, error: readError } = await readAssignment();
+      if (readError) throw readError;
+      if (!current) throw new Error("No collection trip is assigned to you for this booking.");
+      if (["picked_up", "completed"].includes(String(current.status || ""))) {
+        savedAssignment = current;
+        alreadyCollected = true;
+      } else {
+        if (current.status !== "en_route") {
+          throw new Error("Start the collection trip before marking the equipment collected.");
+        }
+        const { data: updated, error } = await (supabase as any)
           .from("driver_assignments")
-          .select("status")
-          .eq("order_id", orderId)
-          .eq("assignment_type", "collection")
-          .maybeSingle();
-        if (readError) throw readError;
-        if (!current || !["picked_up", "completed"].includes(String(current.status || ""))) {
-          throw new Error("The collection trip is not en route, so it cannot be marked as collected.");
+          .update({ status: "picked_up", picked_up_at: new Date().toISOString() })
+          .eq("id", current.id).eq("order_id", orderId).eq("driver_id", driverId)
+          .eq("assignment_type", "collection").is("service_sitting_id", null)
+          .eq("status", "en_route")
+          .select("*").maybeSingle();
+        if (error) throw error;
+        if (updated) {
+          savedAssignment = updated;
+        } else {
+          // Another request may have advanced the same trip. Confirm the
+          // saved state before treating the tap as successful.
+          const { data: latest, error: latestError } = await readAssignment();
+          if (latestError) throw latestError;
+          if (!latest || !["picked_up", "completed"].includes(String(latest.status || ""))) {
+            throw new Error("The collection step was not saved. Refresh and try again.");
+          }
+          savedAssignment = latest;
+          alreadyCollected = true;
         }
       }
     } catch (e) {
@@ -696,7 +727,9 @@ export const driverConfirmationService = {
     // In-app + email, both best-effort. Dedup (type collection_complete +
     // this order) guarantees a single ping even if completeCollection's
     // fallback also fires.
-    try {
+    if (alreadyCollected) return { assignment: savedAssignment, alreadyCollected: true };
+    const notifications = (async () => {
+      try {
       const { data: ord } = await supabase
         .from("orders")
         .select("company_id, order_number, client_id, client_email, client_name, venue_name, venue_address, event_name")
@@ -779,11 +812,23 @@ export const driverConfirmationService = {
           console.warn("[markEquipmentCollected] operations ping failed (non-blocking):", opsErr);
         }
       }
-    } catch (notifyErr) {
-      console.warn("[markEquipmentCollected] client notify failed (non-blocking):", notifyErr);
+      } catch (notifyErr) {
+        console.warn("[markEquipmentCollected] client notify failed (non-blocking):", notifyErr);
+      }
+    })();
+    let notificationTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([notifications, new Promise<void>(resolve => {
+        notificationTimer = setTimeout(() => {
+          console.warn("[markEquipmentCollected] trip saved; notifications are still processing");
+          resolve();
+        }, 5000);
+      })]);
+    } finally {
+      if (notificationTimer) clearTimeout(notificationTimer);
     }
 
-    return true;
+    return { assignment: savedAssignment, alreadyCollected };
   },
 
   /**
@@ -802,8 +847,8 @@ export const driverConfirmationService = {
    *   - autoClockOut so the driver's shift closes (matches
    *     confirmAtVenue's pattern)
    *
-   * Best-effort on every sub-step - the operator can re-trigger
-   * individual cleanups from /admin/equipment if any fail.
+   * Timer, inventory return and completion history must all save before
+   * the trip is marked complete. Notifications remain best-effort.
    */
   async completeCollection(
     orderId: string,
@@ -819,31 +864,25 @@ export const driverConfirmationService = {
         photoUrl?: string;
       }>;
     },
+    assignmentId?: string,
   ) {
-    const { data: assignment, error: assignmentError } = await (supabase as any)
+    let assignmentQuery = (supabase as any)
       .from("driver_assignments")
-      .select("id, status")
+      .select("id, company_id, status")
       .eq("order_id", orderId)
+      .eq("driver_id", driverId)
       .eq("assignment_type", "collection")
-      .maybeSingle();
+      .is("service_sitting_id", null);
+    if (assignmentId) assignmentQuery = assignmentQuery.eq("id", assignmentId);
+    const { data: assignment, error: assignmentError } = await assignmentQuery.maybeSingle();
     if (assignmentError) throw assignmentError;
-    if (!assignment) throw new Error("No collection trip is assigned to this order.");
+    if (!assignment) throw new Error("No collection trip is assigned to you for this booking.");
     if (!["picked_up", "completed"].includes(String(assignment.status || ""))) {
       throw new Error("Mark the equipment collected at the venue before closing the trip at base.");
     }
-
-    const { data: confirmation, error } = await (supabase as any)
-      .from('driver_confirmations')
-      .insert([{
-        order_id: orderId,
-        driver_id: driverId,
-        confirmation_type: 'completed',
-        notes: options?.shortageNotes || 'Collection trip completed',
-        confirmed_at: new Date().toISOString(),
-      }])
-      .select()
-      .single();
-    if (error) throw error;
+    if (!assignment.company_id) {
+      throw new Error("The company for this collection trip could not be loaded. Refresh or contact dispatch.");
+    }
 
     // Did the trip already pass through the 'picked_up' (equipment
     // collected) step? If so, the client was ALREADY told "all done" at
@@ -857,14 +896,115 @@ export const driverConfirmationService = {
       const { data: priorAssign } = await (supabase as any)
         .from("driver_assignments")
         .select("status, picked_up_at")
-        .eq("order_id", orderId)
-        .eq("assignment_type", "collection")
+        .eq("id", assignment.id)
         .neq("status", "cancelled")
         .maybeSingle();
       const pa = priorAssign as any;
       alreadyToldClient = !!pa && (pa.status === "picked_up" || !!pa.picked_up_at);
     } catch (e) {
       console.warn("[completeCollection] prior-status read failed (non-blocking):", e);
+    }
+
+    // Close the paid collection timer before the trip can be marked done.
+    // autoClockOut is safe to retry: a timer that is already closed counts
+    // as success, while a failed lookup or write is returned as an error.
+    try {
+      const { driverPayService } = await import("@/services/driverPayService");
+      const clockOut = await driverPayService.autoClockOut({
+        companyId: assignment.company_id,
+        driverId,
+        orderId,
+        driverAssignmentId: assignment.id,
+        assignmentType: "collection",
+      });
+      if (!clockOut.ok) {
+        throw new Error(clockOut.error || "The work timer could not be closed.");
+      }
+    } catch (clockOutError: any) {
+      console.error("[completeCollection] collection timer close failed:", clockOutError);
+      const detail = String(clockOutError?.message || "").trim();
+      const message = "The work timer could not be closed. Your trip is still open; try again or contact dispatch.";
+      throw new Error(detail && !detail.toLowerCase().includes("work timer") ? `${message} ${detail}` : message);
+    }
+
+    // Return gear and record any damage before marking the trip complete.
+    // The shared service remains best-effort for waiter returns, so verify
+    // the collection-specific results here and leave the trip open on error.
+    try {
+      const { equipmentReturnService } = await import("@/services/equipmentReturnService");
+      const { data: bookingsBefore, error: bookingsBeforeError } = await (supabase as any)
+        .from("equipment_bookings")
+        .select("id, status")
+        .eq("order_id", orderId);
+      if (bookingsBeforeError) throw bookingsBeforeError;
+      const expectedBookingReturns = (bookingsBefore || []).filter(
+        (booking: any) => booking.status !== "returned" && booking.status !== "cancelled",
+      ).length;
+
+      const expectedDamages = (options?.damages || []).filter(
+        (damage) => damage.equipmentId && Number(damage.quantityDamaged) > 0,
+      ).length;
+      const returned = await equipmentReturnService.returnOrderEquipment({
+        orderId,
+        responsibleUserId: driverId,
+        damages: options?.damages,
+      });
+      if (returned.damagesRecorded < expectedDamages) {
+        throw new Error("Some damage details could not be saved.");
+      }
+      if (returned.bookingsReturned < expectedBookingReturns) {
+        throw new Error("Some equipment could not be marked as returned.");
+      }
+
+      const { data: bookingsAfter, error: bookingsAfterError } = await (supabase as any)
+        .from("equipment_bookings")
+        .select("id, status")
+        .eq("order_id", orderId);
+      if (bookingsAfterError) throw bookingsAfterError;
+      const outstanding = (bookingsAfter || []).filter(
+        (booking: any) => booking.status !== "returned" && booking.status !== "cancelled",
+      );
+      if (outstanding.length > 0) {
+        throw new Error("Some equipment could not be marked as returned.");
+      }
+    } catch (returnError: any) {
+      console.error("[completeCollection] equipment return failed:", returnError);
+      throw new Error(
+        `Equipment return could not be confirmed. Your trip is still open; try again. ${returnError?.message || ""}`.trim(),
+      );
+    }
+
+    // Reuse an existing checkpoint on retry so a later assignment-save
+    // failure does not create duplicate completion history.
+    const { data: existingConfirmation, error: confirmationReadError } = await (supabase as any)
+      .from("driver_confirmations")
+      .select("*")
+      .eq("order_id", orderId)
+      .eq("driver_id", driverId)
+      .eq("confirmation_type", "completed")
+      .order("confirmed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (confirmationReadError) {
+      throw new Error("Could not save the completion record. Your trip is still open; try again.");
+    }
+    let confirmation = existingConfirmation;
+    if (!confirmation) {
+      const { data: newConfirmation, error: confirmationError } = await (supabase as any)
+        .from("driver_confirmations")
+        .insert([{
+          order_id: orderId,
+          driver_id: driverId,
+          confirmation_type: "completed",
+          notes: options?.shortageNotes || "Collection trip completed",
+          confirmed_at: new Date().toISOString(),
+        }])
+        .select()
+        .single();
+      if (confirmationError) {
+        throw new Error("Could not save the completion record. Your trip is still open; try again.");
+      }
+      confirmation = newConfirmation;
     }
 
     // Flip the collection driver_assignment to completed so dispatch
@@ -875,6 +1015,10 @@ export const driverConfirmationService = {
         .from("driver_assignments")
         .update({ status: "completed", completed_at: new Date().toISOString() } as any)
         .eq("id", assignment.id)
+        .eq("order_id", orderId)
+        .eq("driver_id", driverId)
+        .eq("company_id", assignment.company_id)
+        .is("service_sitting_id", null)
         .eq("status", "picked_up")
         .select("id")
         .maybeSingle();
@@ -884,6 +1028,7 @@ export const driverConfirmationService = {
             .from("driver_assignments")
             .select("status")
             .eq("id", assignment.id)
+            .eq("driver_id", driverId)
             .maybeSingle();
           if (latestError) throw latestError;
           if (latest?.status !== "completed") {
@@ -894,21 +1039,6 @@ export const driverConfirmationService = {
     } catch (e) {
       console.error("[completeCollection] driver_assignments close failed:", e);
       throw e;
-    }
-
-    // Damage (charged to the driver, not cleaning), free the bookings
-    // (lost / stolen units excluded) and tell cleaning the gear is back.
-    // Shared with the waiter's "Equipment returned" so both paths do the
-    // same thing. Best-effort inside.
-    try {
-      const { equipmentReturnService } = await import("@/services/equipmentReturnService");
-      await equipmentReturnService.returnOrderEquipment({
-        orderId,
-        responsibleUserId: driverId,
-        damages: options?.damages,
-      });
-    } catch (e) {
-      console.warn("[completeCollection] equipment return crashed (non-blocking):", e);
     }
 
     // Close the loop with the client. startCollection pings them "we're on
@@ -994,31 +1124,6 @@ export const driverConfirmationService = {
       }
     }
 
-    // autoClockOut to close the collection shift. Same pattern as
-    // confirmAtVenue so single-driver days end cleanly.
-    try {
-      const { data: orderRow } = await (supabase as any)
-        .from("orders")
-        .select("company_id")
-        .eq("id", orderId)
-        .maybeSingle();
-      const companyId = (orderRow as any)?.company_id;
-      if (companyId) {
-        const { driverPayService } = await import("@/services/driverPayService");
-        // Wave 49 B6 - pass assignmentType so the snapshot lands in
-        // the collection row, not the delivery row. Pre-Wave-49 this
-        // call overwrote the delivery leg's locked pay every time.
-        await (driverPayService as any).autoClockOut({
-          companyId,
-          driverId,
-          orderId,
-          assignmentType: "collection",
-        });
-      }
-    } catch (shiftErr) {
-      console.warn("[completeCollection] autoClockOut failed (non-blocking):", shiftErr);
-    }
-
     return confirmation as DriverConfirmation;
   },
 
@@ -1032,149 +1137,197 @@ export const driverConfirmationService = {
    * trip is automatically billable from the moment the driver hits
    * "On my way to collect".
    */
-  async startCollection(orderId: string, driverId: string) {
+  async startCollection(orderId: string, driverId: string, assignmentId?: string) {
     try {
-      const { data: orderRow, error: orderRowErr3 } = await (supabase as any)
-        .from("orders")
-        .select("company_id")
-        .eq("id", orderId)
-        .maybeSingle();
-      if (orderRowErr3) {
-        console.error("[driverConfirmationService] orders fetch failed:", orderRowErr3);
+      const { data: orderRow, error: orderError } = await supabase
+        .from("orders").select("company_id").eq("id", orderId).maybeSingle();
+      if (orderError) throw orderError;
+      const companyId = orderRow?.company_id;
+      if (!companyId) throw new Error("This booking could not be loaded. Refresh and try again.");
+      const readAssignment = () => {
+        let query = (supabase as any).from("driver_assignments").select("*")
+          .eq("company_id", companyId).eq("order_id", orderId)
+          .eq("driver_id", driverId).eq("assignment_type", "collection")
+          .is("service_sitting_id", null);
+        if (assignmentId) query = query.eq("id", assignmentId);
+        return query.maybeSingle();
+      };
+      const { data: assignment, error: assignmentError } = await readAssignment();
+      if (assignmentError) throw assignmentError;
+      if (!assignment) throw new Error("No collection trip is assigned to you for this booking. Refresh or contact dispatch.");
+      if (["en_route", "picked_up", "completed"].includes(assignment.status)) {
+        return { assignment, alreadyStarted: true };
       }
-      const companyId = (orderRow as any)?.company_id;
-      if (!companyId) return null;
+      if (!["assigned", "accepted"].includes(assignment.status)) {
+        throw new Error("This collection trip is no longer available to start. Refresh or contact dispatch.");
+      }
       const { driverPayService } = await import("@/services/driverPayService");
-      // The autoClockIn helper handles "already on a shift" cases; we
-      // don't need to read driver_shifts ourselves.
-      // autoClockIn deduplicates against an existing open shift on
-      // (driver, order), so calling it from the collection trip after
-      // the delivery shift already closed safely opens a new one.
-      const shift = await (driverPayService as any).autoClockIn({
-        companyId,
-        driverId,
-        orderId,
+      const shift = await driverPayService.autoClockIn({
+        companyId, driverId, orderId,
+        driverAssignmentId: assignment.id,
+        assignmentType: "collection",
       });
-      // Flip the driver_assignment to en_route so dispatch sees the
-      // collection trip is live. en_route_at is the equivalent of a
-      // "started" timestamp on this table.
-      //
-      // Flip the driver_assignment to en_route so dispatch sees the
-      // collection trip is live. en_route_at is the equivalent of a
-      // "started" timestamp on this table.
-      //
-      // Prior code wrote `"in_progress"` and filtered on
-      // `.eq("status", "pending")`, but neither value is in the
-      // assignment_status enum (assigned / accepted / en_route /
-      // picked_up / at_venue / delivered / completed / cancelled).
-      // The .eq filter never matched a row, so the entire flip was a
-      // no-op in production - drivers tapped "start collection" and
-      // nothing happened at the DB layer.
-      //
-      // A collection assignment auto-scheduled on delivery sits at
-      // 'assigned' (it was never put through the self-claim / auto-accept
-      // path that produces 'accepted'). Filtering on 'accepted' alone
-      // left those stuck: tapping Start clocked the driver in but never
-      // set en_route_at, so "Mark complete" stayed disabled and the
-      // collection could never be closed. Accept BOTH pre-trip states.
-      await (supabase as any)
+      if (!shift.ok) throw new Error(shift.error || "The collection timer could not be started. Please retry.");
+
+      // The clock and assignment live in separate tables. If the assignment
+      // cannot advance, close the collection timer we just opened so the
+      // driver is not left clocked in on a trip that never started.
+      const stopUnstartedCollectionTimer = async () => {
+        const closed = await driverPayService.autoClockOut({
+          companyId, driverId, orderId,
+          driverAssignmentId: assignment.id,
+          assignmentType: "collection",
+        });
+        return closed.ok ? "" : (closed.error || "The collection timer could not be stopped.");
+      };
+
+      // Verify the saved row before notifying anyone. A rejected or zero-row
+      // update must never look like a successful collection start.
+      const { data: startedAssignment, error: startError } = await (supabase as any)
         .from("driver_assignments")
         .update({ status: "en_route", en_route_at: new Date().toISOString() })
-        .eq("order_id", orderId)
+        .eq("id", assignment.id).eq("company_id", companyId)
+        .eq("order_id", orderId).eq("driver_id", driverId)
         .eq("assignment_type", "collection")
-        .in("status", ["assigned", "accepted"]);
+        .is("service_sitting_id", null)
+        .in("status", ["assigned", "accepted"])
+        .select("*").maybeSingle();
+      if (startError) {
+        const { data: latest, error: latestError } = await readAssignment();
+        if (!latestError && latest && ["en_route", "picked_up", "completed"].includes(latest.status)) {
+          return { assignment: latest, shift, alreadyStarted: true };
+        }
+        if (latestError) {
+          throw new Error("Could not confirm whether the collection started. The work timer may still be running; ask dispatch to check before retrying.");
+        }
+        const stopError = await stopUnstartedCollectionTimer();
+        if (stopError) {
+          throw new Error(`The collection did not start, and its work timer could not be stopped: ${stopError} Ask dispatch to check the timer.`);
+        }
+        throw startError;
+      }
+      if (!startedAssignment) {
+        const { data: latest, error: latestError } = await readAssignment();
+        if (latestError) {
+          throw new Error("Could not confirm whether the collection started. The work timer may still be running; ask dispatch to check before retrying.");
+        }
+        if (latest && ["en_route", "picked_up", "completed"].includes(latest.status)) {
+          return { assignment: latest, alreadyStarted: true };
+        }
+        const stopError = await stopUnstartedCollectionTimer();
+        if (stopError) {
+          throw new Error(`The collection did not start, and its work timer could not be stopped: ${stopError} Ask dispatch to check the timer.`);
+        }
+        throw new Error("The collection did not move to the next step. Refresh and retry, or ask dispatch to check your assignment.");
+      }
+      if (startedAssignment.status !== "en_route") {
+        throw new Error("The collection start was not saved. Refresh and try again.");
+      }
 
       // Tell the client the team is on the way to collect, mirroring the
       // "driver on the way" ping sent on delivery departure. In-app +
       // email, both best-effort so a notify failure never blocks the
       // driver starting the trip.
-      try {
-        const { data: ord } = await supabase
-          .from("orders")
-          .select("company_id, order_number, client_id, client_email, client_name, venue_address, venue_name, event_name")
-          .eq("id", orderId)
-          .maybeSingle();
-        if (ord) {
-          const o = ord as any;
-          const venue = o.venue_name || (o.venue_address ? String(o.venue_address).split(",")[0] : "the venue");
-          const eventName = o.event_name && o.event_name !== "Untitled" ? o.event_name : "your event";
-          // In-app to the client (resolve the client's auth user id).
-          if (o.client_id && o.company_id) {
-            const { data: cl } = await supabase
-              .from("clients")
-              .select("user_id")
-              .eq("id", o.client_id)
-              .maybeSingle();
-            const clientUid = (cl as any)?.user_id;
-            if (clientUid) {
-              await notificationService.createNotification({
-                company_id: o.company_id,
-                recipient_id: clientUid,
-                user_id: clientUid,
-                notification_type: "collection_en_route",
-                title: "We're on the way to collect",
-                message: `Our team is heading to ${venue} to collect the catering equipment. Please have it ready to hand over.`,
-                priority: "normal",
-                link: `/client-portal/tracking?orderId=${orderId}`,
-                related_entity_type: "order",
-                related_entity_id: orderId,
-                dedup: true,
-                dedupWindowMinutes: 30,
-              } as any);
+      const notifications = (async () => {
+        try {
+          const { data: ord } = await supabase
+            .from("orders")
+            .select("company_id, order_number, client_id, client_email, client_name, venue_address, venue_name, event_name")
+            .eq("id", orderId)
+            .maybeSingle();
+          if (ord) {
+            const o = ord as any;
+            const venue = o.venue_name || (o.venue_address ? String(o.venue_address).split(",")[0] : "the venue");
+            const eventName = o.event_name && o.event_name !== "Untitled" ? o.event_name : "your event";
+            // In-app to the client (resolve the client's auth user id).
+            if (o.client_id && o.company_id) {
+              const { data: cl } = await supabase
+                .from("clients")
+                .select("user_id")
+                .eq("id", o.client_id)
+                .maybeSingle();
+              const clientUid = (cl as any)?.user_id;
+              if (clientUid) {
+                await notificationService.createNotification({
+                  company_id: o.company_id,
+                  recipient_id: clientUid,
+                  user_id: clientUid,
+                  notification_type: "collection_en_route",
+                  title: "We're on the way to collect",
+                  message: `Our team is heading to ${venue} to collect the catering equipment. Please have it ready to hand over.`,
+                  priority: "normal",
+                  link: `/client-portal/tracking?orderId=${orderId}`,
+                  related_entity_type: "order",
+                  related_entity_id: orderId,
+                  dedup: true,
+                  dedupWindowMinutes: 30,
+                } as any);
+              }
             }
-          }
-          // Email the client (best-effort; no-ops cleanly if no provider key).
-          if (o.client_email) {
-            try {
-              const { emailService } = await import("@/services/emailService");
-              const firstName = String(o.client_name || "there").trim().split(/\s+/)[0] || "there";
-              await emailService.sendEmail({
-                companyId: o.company_id,
-                to: o.client_email,
-                template: "collection_en_route",
-                subject: `We're on our way to collect - ${eventName}`,
-                body:
-                  `Hi {{first_name}},\n\n` +
-                  `Just letting you know our team is on the way to {{venue}} to collect the catering equipment from {{event_name}}. ` +
-                  `Please make sure it's accessible and ready to hand over.\n\n` +
-                  `Thanks!`,
-                variables: {
-                  first_name: firstName,
-                  client_name: o.client_name || "",
-                  event_name: eventName,
-                  venue,
-                  order_number: o.order_number || "",
-                },
-                orderId,
-              } as any);
-            } catch (emailErr) {
-              console.warn("[startCollection] client email failed (non-blocking):", emailErr);
+            // Email the client (best-effort; no-ops cleanly if no provider key).
+            if (o.client_email) {
+              try {
+                const { emailService } = await import("@/services/emailService");
+                const firstName = String(o.client_name || "there").trim().split(/\s+/)[0] || "there";
+                await emailService.sendEmail({
+                  companyId: o.company_id,
+                  to: o.client_email,
+                  template: "collection_en_route",
+                  subject: `We're on our way to collect - ${eventName}`,
+                  body:
+                    `Hi {{first_name}},\n\n` +
+                    `Just letting you know our team is on the way to {{venue}} to collect the catering equipment from {{event_name}}. ` +
+                    `Please make sure it's accessible and ready to hand over.\n\n` +
+                    `Thanks!`,
+                  variables: {
+                    first_name: firstName,
+                    client_name: o.client_name || "",
+                    event_name: eventName,
+                    venue,
+                    order_number: o.order_number || "",
+                  },
+                  orderId,
+                } as any);
+              } catch (emailErr) {
+                console.warn("[startCollection] client email failed (non-blocking):", emailErr);
+              }
             }
-          }
 
-          await notificationService.broadcastNotification({
-            companyId: o.company_id,
-            type: "collection_en_route",
-            title: `Collection started: ${o.order_number || orderId}`,
-            message: `The driver is on the way to ${venue} to collect equipment for ${eventName}.`,
-            targetRoles: [...ADMIN_DISPATCH_ROLES, "kitchen_manager" as any, "kitchen_staff" as any],
-            managerDispatch: true,
-            priority: "normal",
-            link: `/order/${orderId}?role=admin`,
-            relatedEntityType: "order",
-            relatedEntityId: orderId,
-            dedup: true,
-            dedupWindowMinutes: 30,
-          });
+            await notificationService.broadcastNotification({
+              companyId: o.company_id,
+              type: "collection_en_route",
+              title: `Collection started: ${o.order_number || orderId}`,
+              message: `The driver is on the way to ${venue} to collect equipment for ${eventName}.`,
+              targetRoles: [...ADMIN_DISPATCH_ROLES, "kitchen_manager" as any, "kitchen_staff" as any],
+              managerDispatch: true,
+              priority: "normal",
+              link: `/order/${orderId}?role=admin`,
+              relatedEntityType: "order",
+              relatedEntityId: orderId,
+              dedup: true,
+              dedupWindowMinutes: 30,
+            });
+          }
+        } catch (notifyErr) {
+          console.warn("[startCollection] client notify failed (non-blocking):", notifyErr);
         }
-      } catch (notifyErr) {
-        console.warn("[startCollection] client notify failed (non-blocking):", notifyErr);
+      })();
+      let notificationTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([notifications, new Promise<void>(resolve => {
+          notificationTimer = setTimeout(() => {
+            console.warn("[startCollection] trip saved; notifications are still processing");
+            resolve();
+          }, 5000);
+        })]);
+      } finally {
+        if (notificationTimer) clearTimeout(notificationTimer);
       }
 
-      return shift;
+      return { assignment: startedAssignment, shift, alreadyStarted: false };
     } catch (e) {
       console.warn("[startCollection] failed:", e);
-      return null;
+      throw e;
     }
   },
 

@@ -1,0 +1,190 @@
+{
+  "title": "Record event service and handover",
+  "subtitle": "Record the service milestones and leave a useful handover.",
+  "section": "EVENT SERVICE",
+  "workflow": "EVENT SERVICE",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/13-event-service-and-handover.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\13-event-service-and-handover",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Waiter or server",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Record actual progress",
+    "Check the result"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Record event service and handover",
+      "detail": "Record the service milestones and leave a useful handover.",
+      "narration": "This chapter is for the waiter or server. Record the service milestones and leave a useful handover. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Service milestones describe the event sequence",
+      "detail": "Use your own assigned event and role clock.",
+      "kicker": "CHAPTER 13 / WAITER OR SERVER",
+      "lessonPoints": [
+        {
+          "label": "Before service",
+          "body": "Read the assigned event and start the waiter clock."
+        },
+        {
+          "label": "During service",
+          "body": "Record arrival, setup, guest arrival and service at the right times."
+        },
+        {
+          "label": "Handover",
+          "body": "End service and leave useful information for the next team."
+        }
+      ],
+      "narration": "Open the event assigned to you and review its details before service. Record each milestone when that activity happens, using your waiter clock. This chapter is a simulated service rehearsal. The work note and handover should explain what the next team needs to know."
+    },
+    {
+      "id": "event",
+      "heading": "Review and clock in",
+      "narration": "Open Service today. Check the event details, then clock in before service.",
+      "hint": "Review the event and start your waiter clock.",
+      "route": "Waiter / Service today / Event milestones",
+      "source": "tmp/cateringms-video-work/episode-11/screen-main.webm",
+      "start": 4.56,
+      "end": 11.293999999999999,
+      "previewAt": 10.793999999999999
+    },
+    {
+      "id": "arrival",
+      "heading": "Record arrival",
+      "narration": "Choose On site when you arrive at the event.",
+      "hint": "Record the actual arrival.",
+      "route": "Waiter / Service today / Event milestones",
+      "source": "tmp/cateringms-video-work/episode-11/screen-main.webm",
+      "start": 11.72,
+      "end": 20.823999999999998,
+      "previewAt": 20.323999999999998
+    },
+    {
+      "id": "setup",
+      "heading": "Start setup",
+      "narration": "Choose Setup started when event preparation begins.",
+      "hint": "Record setup when it starts.",
+      "route": "Waiter / Service today / Event milestones",
+      "source": "tmp/cateringms-video-work/episode-11/screen-main.webm",
+      "start": 21.24,
+      "end": 25.582,
+      "previewAt": 25.082
+    },
+    {
+      "id": "guests",
+      "heading": "Record guest arrival",
+      "narration": "Choose Guests arrived when the guests arrive.",
+      "hint": "Record guest arrival.",
+      "route": "Waiter / Service today / Event milestones",
+      "source": "tmp/cateringms-video-work/episode-11/screen-main.webm",
+      "start": 26,
+      "end": 29.751,
+      "previewAt": 29.251
+    },
+    {
+      "id": "service",
+      "heading": "Start service",
+      "narration": "Choose Service started when service begins. This is a training rehearsal.",
+      "hint": "Record the start of service.",
+      "route": "Waiter / Service today / Event milestones",
+      "source": "tmp/cateringms-video-work/episode-11/screen-main.webm",
+      "start": 30.16,
+      "end": 36.318999999999996,
+      "previewAt": 35.818999999999996
+    },
+    {
+      "id": "finish",
+      "heading": "End service",
+      "narration": "Choose Service ended when service is finished.",
+      "hint": "Record the end of service.",
+      "route": "Waiter / Service today / Event milestones",
+      "source": "tmp/cateringms-video-work/episode-11/screen-main.webm",
+      "start": 36.76,
+      "end": 40.5,
+      "previewAt": 40
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Service ended and Event complete are separate",
+      "detail": "Complete the handover before closing the event work.",
+      "kicker": "CHAPTER 13 / WAITER OR SERVER",
+      "lessonPoints": [
+        {
+          "label": "Service ended",
+          "body": "Record when service has finished."
+        },
+        {
+          "label": "Event complete",
+          "body": "Use this after the event handover is complete."
+        },
+        {
+          "label": "Work note",
+          "body": "Save a clear note when prompted, then check the milestones."
+        }
+      ],
+      "narration": "Service ended records that service has finished. Event complete comes after the handover. If the product asks for a work note, record what was completed before saving it. Check the milestones afterward and include useful handover details in the event notes."
+    },
+    {
+      "id": "complete",
+      "heading": "Complete the event",
+      "narration": "Choose Event complete after handover. Save your work note if prompted.",
+      "hint": "Complete service and save your work note.",
+      "route": "Waiter / Service today / Event milestones",
+      "source": "tmp/cateringms-video-work/episode-11/screen-main.webm",
+      "start": 40.92,
+      "end": 46.771,
+      "previewAt": 46.271
+    },
+    {
+      "id": "notes",
+      "heading": "Save handover details",
+      "narration": "Add useful handover details, then choose Save notes. Check the recorded milestones.",
+      "hint": "Save a useful handover note.",
+      "route": "Waiter / Service today / Event milestones",
+      "source": "tmp/cateringms-video-work/episode-11/screen.webm",
+      "start": 10.68,
+      "end": 17.881999999999998,
+      "previewAt": 17.381999999999998
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The event service record is complete",
+      "detail": "Next: equipment returns and cleaning tasks.",
+      "kicker": "CHAPTER 13 / WAITER OR SERVER",
+      "lessonPoints": [
+        {
+          "label": "Milestones",
+          "body": "The rehearsal service steps are stamped in the event."
+        },
+        {
+          "label": "Notes",
+          "body": "The work and handover notes are saved."
+        },
+        {
+          "label": "Next",
+          "body": "Cleaning checks returned equipment and closes the assigned tasks."
+        }
+      ],
+      "narration": "The rehearsal service milestones are recorded and the handover note is saved. That record helps the next team understand what happened. Next, the cleaning team receives and counts returned equipment and closes its assigned checklist tasks. Equipment washing is covered separately afterward."
+    }
+  ],
+  "chapterLabel": "13 / Record event service and handover",
+  "audience": "Waiter or server",
+  "originalChapter": 11
+}

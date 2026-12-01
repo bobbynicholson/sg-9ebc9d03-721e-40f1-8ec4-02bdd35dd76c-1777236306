@@ -6,7 +6,11 @@ import { PGlite } from '@electric-sql/pglite';
 const db = new PGlite();
 const id = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const company = id(1), otherCompany = id(2), quote = id(3);
-const migration = 'supabase/migrations/20261022010000_quote_order_equipment_return_plan_default.sql';
+const migrations = [
+  'supabase/migrations/20261201123000_dispatch_origin_per_order.sql',
+  'supabase/migrations/20261022010000_quote_order_equipment_return_plan_default.sql',
+  'supabase/migrations/20261201124500_fix_quote_conversion_dispatch_origin_default.sql',
+];
 const convert = async (payload = {}, companyId = company) =>
   (await db.query('SELECT to_jsonb(public.convert_quote_to_order($1,$2,NULL,$3::jsonb)) AS result',
     [quote, companyId, JSON.stringify({
@@ -33,11 +37,16 @@ before(async () => {
       client_id uuid NOT NULL,region_id uuid NOT NULL,event_name text NOT NULL,event_date date NOT NULL,
       guest_count integer NOT NULL,venue_address text NOT NULL,subtotal numeric NOT NULL,total_amount numeric NOT NULL,
       collection_fee numeric NOT NULL DEFAULT 0,collection_next_day boolean NOT NULL DEFAULT false,waiter_count integer NOT NULL DEFAULT 1,
+      dispatch_origin_is_custom boolean NOT NULL DEFAULT false,
       requires_refrigeration boolean NOT NULL DEFAULT false,requires_two_drivers boolean NOT NULL DEFAULT false,
-      order_number text NOT NULL,status text NOT NULL DEFAULT 'confirmed',payment_opening_paid numeric(12,2));
+      order_number text NOT NULL,status text NOT NULL DEFAULT 'confirmed',deleted_at timestamptz,
+      dispatch_origin_address text,dispatch_origin_lat double precision,dispatch_origin_lng double precision,
+      payment_opening_paid numeric(12,2));
     CREATE TABLE quotes(id uuid PRIMARY KEY,company_id uuid REFERENCES companies,status text DEFAULT 'sent',guest_count integer DEFAULT 100,
       event_date date DEFAULT CURRENT_DATE+10,valid_until timestamptz DEFAULT now()+interval '2 days',accepted_at timestamptz,
-      converted_to_order_id uuid REFERENCES orders,deleted_at timestamptz,lost_reason text,rejected_at timestamptz,updated_at timestamptz);
+      converted_to_order_id uuid REFERENCES orders,deleted_at timestamptz,lost_reason text,rejected_at timestamptz,updated_at timestamptz,
+      dispatch_origin_is_custom boolean NOT NULL DEFAULT false,dispatch_origin_address text,
+      dispatch_origin_lat double precision,dispatch_origin_lng double precision);
     CREATE TABLE driver_assignments(order_id uuid REFERENCES orders,driver_id uuid,assignment_type text);
     CREATE TABLE kitchen_prep_tasks(id uuid PRIMARY KEY);
     CREATE TABLE document_numbers(company_id uuid PRIMARY KEY REFERENCES companies,next_number integer NOT NULL DEFAULT 1);
@@ -57,9 +66,9 @@ before(async () => {
   await db.query('INSERT INTO document_numbers(company_id) VALUES($1)', [company]);
   await db.query('INSERT INTO quotes(id,company_id) VALUES($1,$2)', [quote, company]);
   try { await convert(); } catch (error) { originalFailure = { code: error.code, column: error.column }; }
-  await db.exec(await readFile(migration, 'utf8'));
+  for (const migration of migrations) await db.exec(await readFile(migration, 'utf8'));
   // Reapplying a migration must not duplicate the trigger or change the behaviour.
-  await db.exec(await readFile(migration, 'utf8'));
+  for (const migration of migrations) await db.exec(await readFile(migration, 'utf8'));
 });
 beforeEach(async () => {
   await db.exec('TRUNCATE service_sittings,quotes,orders CASCADE; UPDATE document_numbers SET next_number=1;');
@@ -68,13 +77,14 @@ beforeEach(async () => {
 after(() => db.close());
 
 test('reproduces the screenshot error through the real conversion RPC before the fix', () => {
-  assert.deepEqual(originalFailure, { code: '23502', column: 'equipment_return_plan' });
+  assert.deepEqual(originalFailure, { code: '23502', column: 'dispatch_origin_is_custom' });
 });
 
 for (const payload of [{}, { equipment_return_plan: null }]) {
   test(`legacy payload ${JSON.stringify(payload)} converts with the default plan`, async () => {
     const order = await convert(payload);
     assert.equal(order.equipment_return_plan, 'final_collection');
+    assert.equal(order.dispatch_origin_is_custom, false);
     assert.equal(Number(order.payment_opening_paid), 0);
     assert.equal(order.status, 'confirmed');
     assert.deepEqual(await state(), { status: 'accepted', converted_to_order_id: order.id });
@@ -120,4 +130,44 @@ test('updating an existing order cannot silently reset a chosen plan to the defa
   const order = await convert({ equipment_return_plan: 'client_return' });
   await assert.rejects(db.query('UPDATE orders SET equipment_return_plan=NULL WHERE id=$1', [order.id]), { code: '23502' });
   assert.equal((await db.query('SELECT equipment_return_plan FROM orders WHERE id=$1', [order.id])).rows[0].equipment_return_plan, 'client_return');
+});
+
+test('conversion preserves an explicit custom dispatch origin flag', async () => {
+  const order = await convert({ dispatch_origin_is_custom: true });
+  assert.equal(order.dispatch_origin_is_custom, true);
+});
+
+test('editing the pickup point updates a confirmed order but never reroutes an active delivery', async () => {
+  const order = await convert({
+    dispatch_origin_is_custom: true,
+    dispatch_origin_address: 'Original pickup',
+    dispatch_origin_lat: -33.9249,
+    dispatch_origin_lng: 18.4241,
+  });
+  await db.query(`UPDATE quotes
+    SET dispatch_origin_is_custom=false, dispatch_origin_address='Kitchen',
+        dispatch_origin_lat=-33.9000, dispatch_origin_lng=18.4000
+    WHERE id=$1`, [quote]);
+  let saved = (await db.query(`SELECT dispatch_origin_is_custom,dispatch_origin_address,
+    dispatch_origin_lat,dispatch_origin_lng FROM orders WHERE id=$1`, [order.id])).rows[0];
+  assert.deepEqual(saved, {
+    dispatch_origin_is_custom: false,
+    dispatch_origin_address: 'Kitchen',
+    dispatch_origin_lat: -33.9,
+    dispatch_origin_lng: 18.4,
+  });
+
+  await db.query(`UPDATE orders SET status='in_transit' WHERE id=$1`, [order.id]);
+  await db.query(`UPDATE quotes
+    SET dispatch_origin_is_custom=true, dispatch_origin_address='Do not reroute',
+        dispatch_origin_lat=-26.2041, dispatch_origin_lng=28.0473
+    WHERE id=$1`, [quote]);
+  saved = (await db.query(`SELECT dispatch_origin_is_custom,dispatch_origin_address,
+    dispatch_origin_lat,dispatch_origin_lng FROM orders WHERE id=$1`, [order.id])).rows[0];
+  assert.deepEqual(saved, {
+    dispatch_origin_is_custom: false,
+    dispatch_origin_address: 'Kitchen',
+    dispatch_origin_lat: -33.9,
+    dispatch_origin_lng: 18.4,
+  });
 });

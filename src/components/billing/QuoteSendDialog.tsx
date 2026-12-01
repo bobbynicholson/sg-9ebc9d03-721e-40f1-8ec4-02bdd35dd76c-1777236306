@@ -13,7 +13,7 @@ import { SendEmailDialog } from "./SendEmailDialog";
 import { resolveEmailTemplate } from "@/services/email/templateResolver";
 import { TEMPLATE_REGISTRY } from "@/lib/messageTemplates/registry";
 import { formatQuoteSubject, fmtMoney } from "@/lib/email/subjectFormatters";
-import { buildPublicQuoteUrl } from "@/services/publicQuoteService";
+import { buildPublicQuoteUrl } from "@/lib/customerLinks";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { captureException } from "@/lib/observability";

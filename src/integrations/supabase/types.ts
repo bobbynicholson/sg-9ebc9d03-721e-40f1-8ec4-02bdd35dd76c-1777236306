@@ -6662,6 +6662,10 @@ export type Database = {
           deleted_at: string | null
           delivered_at: string | null
           delivery_distance_km: number | null
+          dispatch_origin_address: string | null
+          dispatch_origin_is_custom: boolean
+          dispatch_origin_lat: number | null
+          dispatch_origin_lng: number | null
           delivery_duration_minutes: number | null
           delivery_fee: number | null
           delivery_rate_per_km: number | null
@@ -6783,6 +6787,10 @@ export type Database = {
           deleted_at?: string | null
           delivered_at?: string | null
           delivery_distance_km?: number | null
+          dispatch_origin_address?: string | null
+          dispatch_origin_is_custom?: boolean
+          dispatch_origin_lat?: number | null
+          dispatch_origin_lng?: number | null
           delivery_duration_minutes?: number | null
           delivery_fee?: number | null
           delivery_rate_per_km?: number | null
@@ -6906,6 +6914,10 @@ export type Database = {
           deleted_at?: string | null
           delivered_at?: string | null
           delivery_distance_km?: number | null
+          dispatch_origin_address?: string | null
+          dispatch_origin_is_custom?: boolean
+          dispatch_origin_lat?: number | null
+          dispatch_origin_lng?: number | null
           delivery_duration_minutes?: number | null
           delivery_fee?: number | null
           delivery_rate_per_km?: number | null
@@ -8599,6 +8611,10 @@ export type Database = {
           created_at: string | null
           deleted_at: string | null
           delivery_distance_km: number | null
+          dispatch_origin_address: string | null
+          dispatch_origin_is_custom: boolean
+          dispatch_origin_lat: number | null
+          dispatch_origin_lng: number | null
           delivery_fee: number
           delivery_rate_per_km: number | null
           deposit_percentage: number | null
@@ -8660,6 +8676,10 @@ export type Database = {
           created_at?: string | null
           deleted_at?: string | null
           delivery_distance_km?: number | null
+          dispatch_origin_address?: string | null
+          dispatch_origin_is_custom?: boolean
+          dispatch_origin_lat?: number | null
+          dispatch_origin_lng?: number | null
           delivery_fee?: number
           delivery_rate_per_km?: number | null
           deposit_percentage?: number | null
@@ -8721,6 +8741,10 @@ export type Database = {
           created_at?: string | null
           deleted_at?: string | null
           delivery_distance_km?: number | null
+          dispatch_origin_address?: string | null
+          dispatch_origin_is_custom?: boolean
+          dispatch_origin_lat?: number | null
+          dispatch_origin_lng?: number | null
           delivery_fee?: number
           delivery_rate_per_km?: number | null
           deposit_percentage?: number | null

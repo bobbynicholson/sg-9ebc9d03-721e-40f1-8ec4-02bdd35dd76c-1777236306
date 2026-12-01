@@ -576,13 +576,17 @@ export const supplierService = {
 
     const tx = (txRes.data || []) as any[];
     const rcpts = (rcptRes.data || []) as any[];
+    if (txRes.error) throw txRes.error;
+    if (rcptRes.error) throw rcptRes.error;
 
     const byItem = new Map<string, { description: string; quantity: number; spend: number; inventory_item_id: string | null }>();
 
     let totalSpend = 0;
     const receiptCount = rcpts.length;
 
-    for (const t of tx) {
+    // Match the supplier list: receipts are canonical; stock receives are
+    // only a legacy fallback. A reconciled receipt writes both records.
+    for (const t of (rcpts.length === 0 ? tx : [])) {
       const amt = Number(t.quantity || 0) * Number(t.unit_cost || 0);
       totalSpend += amt;
       const key = t.inventory_item_id || `_unmapped_${t.id}`;

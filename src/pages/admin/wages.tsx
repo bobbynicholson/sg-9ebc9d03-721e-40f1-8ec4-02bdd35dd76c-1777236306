@@ -182,6 +182,9 @@ interface DriverPayRow {
   hourly_pay: number;
   distance_km: number;
   distance_pay: number;
+  distance_pay_held: number;
+  distance_km_held: number;
+  deliveries_needing_review: number;
   callout_pay: number;
   total: number;
   rates: DriverPayRates;
@@ -544,6 +547,9 @@ function WageDashboardContent({
             hourly_pay: t?.hourly_pay || 0,
             distance_km: t?.distance_total_km || 0,
             distance_pay: t?.distance_pay || 0,
+            distance_pay_held: t?.distance_pay_held || 0,
+            distance_km_held: t?.distance_km_held || 0,
+            deliveries_needing_review: t?.deliveries_needing_review || 0,
             callout_pay: t?.callout_pay || 0,
             total: t?.grand_total || 0,
             rates: t?.rates || { hourly_rate: 0, distance_rate_per_km: 0, base_callout_fee: 0 },
@@ -993,6 +999,8 @@ function WageDashboardContent({
       hourly,
       distance,
       callout,
+      distancePayHeld: driverRows.reduce((sum, row) => sum + cents(row.distance_pay_held), 0) / 100,
+      routesNeedingReview: driverRows.reduce((sum, row) => sum + row.deliveries_needing_review, 0),
       combined: hourly + distance + callout,
     };
   }, [driverRows]);
@@ -1030,7 +1038,7 @@ function WageDashboardContent({
     const header = [
       "Name", "Team", "Role", "Shifts", "Hours", "Standard hours", "Overtime hours",
       "Public-holiday hours", "Distance km", `Hourly pay (${cur})`, `Distance pay (${cur})`,
-      `Callout pay (${cur})`, `Total earnings (${cur})`,
+      `Callout pay (${cur})`, `Total earnings (${cur})`, `Distance pay held (${cur})`, "Delivery routes to review",
     ];
     const lines = [header.join(",")];
     const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
@@ -1040,14 +1048,14 @@ function WageDashboardContent({
         quote(r.full_name || ""), quote(deptChipText(r.departments)), quote(r.role_title || ""),
         r.shifts_count, totalHours.toFixed(2),
         (r.standard_min / 60).toFixed(2), (r.overtime_min / 60).toFixed(2),
-        (r.sunday_holiday_min / 60).toFixed(2), "", "", "", "", r.total_wage.toFixed(2),
+        (r.sunday_holiday_min / 60).toFixed(2), "", "", "", "", r.total_wage.toFixed(2), "", "",
       ].join(","));
     }
     for (const r of driverRows) {
       lines.push([
         quote(r.full_name), "Drivers", "Driver", "", r.hours.toFixed(2), "", "", "",
         r.distance_km.toFixed(2), r.hourly_pay.toFixed(2), r.distance_pay.toFixed(2),
-        r.callout_pay.toFixed(2), r.total.toFixed(2),
+        r.callout_pay.toFixed(2), r.total.toFixed(2), r.distance_pay_held.toFixed(2), r.deliveries_needing_review,
       ].join(","));
     }
     downloadCsv(lines.join("\n"), `wages-all-teams-${tag}.csv`);
@@ -1220,6 +1228,15 @@ function WageDashboardContent({
           </Card>
 
           {!isLoading && companyId && !activeLoadError && <>
+          {(department === "drivers" || department === "all") && driverTotals.routesNeedingReview > 0 && (
+            <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm leading-5 text-amber-950" role="status">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <p>
+                <strong>{driverTotals.routesNeedingReview} delivery route{driverTotals.routesNeedingReview === 1 ? " needs" : "s need"} review.</strong>{" "}
+                {fmtZAR(driverTotals.distancePayHeld)} of suspicious mileage is excluded from gross wages until the dispatch and venue pins are checked. Open driver settlement to inspect the routes.
+              </p>
+            </div>
+          )}
           {/* Headline tiles */}
           {isDriversTab ? (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
@@ -1235,6 +1252,7 @@ function WageDashboardContent({
                   <div className="text-xs uppercase tracking-wider text-slate-500 mb-1">Distance</div>
                   <div className="text-lg font-bold text-slate-900 tabular-nums sm:text-xl">{fmtZAR(driverTotals.distance)}</div>
                   <div className="text-xs text-slate-500 mt-1">Per-km on completed runs</div>
+                  {driverTotals.distancePayHeld > 0 && <div className="text-xs font-medium text-amber-800 mt-1">{fmtZAR(driverTotals.distancePayHeld)} held for route review</div>}
                 </CardContent>
               </Card>
               <Card>
@@ -2290,7 +2308,8 @@ function DriverByPersonTable({ rows, companyId, fromDate, toDate, rangeLabel, pa
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Truck className="h-4 w-4" /></span>
                   <div className="min-w-0">
                     <p className="break-words text-sm font-semibold text-slate-900">{r.full_name}</p>
-                    <p className="mt-0.5 text-xs text-slate-600">{r.hours.toFixed(1)}h · {r.distance_km.toFixed(1)} km</p>
+                    <p className="mt-0.5 text-xs text-slate-600">{r.hours.toFixed(1)}h · {r.distance_km.toFixed(1)} km verified</p>
+                    {r.deliveries_needing_review > 0 && <p className="mt-1 text-xs font-medium text-amber-800">{r.deliveries_needing_review} route{r.deliveries_needing_review === 1 ? "" : "s"} flagged · {r.distance_km_held.toFixed(1)} km / {fmtZAR(r.distance_pay_held)} held</p>}
                   </div>
                 </div>
                 <Link href={withSlug(`/admin/driver-settlement?driver=${r.driver_id}`)} className="min-h-10 shrink-0 inline-flex items-center rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-blue-700 hover:bg-blue-50">
@@ -2342,7 +2361,8 @@ function DriverByPersonTable({ rows, companyId, fromDate, toDate, rangeLabel, pa
                       </div>
                       <div className="min-w-0">
                         <div className="font-medium text-slate-900 truncate">{r.full_name}</div>
-                        <div className="text-xs text-slate-500">{r.distance_km.toFixed(1)} km</div>
+                        <div className="text-xs text-slate-500">{r.distance_km.toFixed(1)} km verified</div>
+                        {r.deliveries_needing_review > 0 && <div className="mt-0.5 text-[10px] font-medium text-amber-800">{r.deliveries_needing_review} route{r.deliveries_needing_review === 1 ? "" : "s"} flagged · {r.distance_km_held.toFixed(1)} km held</div>}
                       </div>
                     </div>
                   </td>
@@ -2479,6 +2499,7 @@ function DriverDetailPanel({ summary, loading, error, onRetry, paidRecords, driv
                   </p>
                   {delivery.gps_distance_status === "partial" && <p className="text-xs text-amber-800">GPS capture was partial, so the route estimate is used for settlement.</p>}
                   {delivery.gps_distance_review_required && <p className="text-xs font-medium text-rose-700">Review actual GPS route · expected {delivery.gps_expected_distance_km?.toFixed(1) ?? "unknown"} km</p>}
+                  {delivery.route_distance_review_required && <p className="mt-1 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs font-medium leading-5 text-amber-900">{delivery.route_distance_review_reason} {fmtZAR(delivery.distance_pay_held || 0)} has been withheld from mileage pay. Verify the dispatch kitchen and venue pins in the linked settlement.</p>}
             </div>
             <p className="text-sm font-semibold tabular-nums text-slate-900">{fmtZAR(delivery.total)}</p>
           </article>

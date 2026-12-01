@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { supabase } from "@/integrations/supabase/client";
+import { rosterLiabilities } from "@/lib/payroll/rosterLiabilities";
 import type { Database } from "@/integrations/supabase/types";
 
 type StaffPaymentLedger = Database["public"]["Tables"]["staff_payment_ledger"]["Row"];
@@ -13,59 +14,56 @@ export const paymentLedgerService = {
    * by tenant, but defence-in-depth: filter explicitly so a regression
    * or a service-role caller can't surface another tenant's wages.
    */
-  async getPaymentLedger(companyId?: string) {
-    try {
-      let query = supabase
-        .from("staff_work_sessions")
+  async getPaymentLedger(companyId: string) {
+    if (!companyId) throw new Error("Company is required to load wage liabilities");
+    // A default Supabase page can truncate payroll at 1,000 rows. Page
+    // every source and propagate errors instead of reporting a false zero.
+    const readAll = async (query: () => any) => {
+      const rows: any[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const result = await query().order("id").range(offset, offset + 499);
+        if (result.error) throw result.error;
+        const page = result.data || [];
+        rows.push(...page);
+        if (page.length < 500) return rows;
+      }
+    };
+    const [sessions, staff, shifts, payslips, payments, company] = await Promise.all([
+      readAll(() => supabase.from("staff_work_sessions")
         .select("*, staff:profiles!staff_work_sessions_staff_id_fkey(id, full_name, role, created_at)")
-        .eq("payment_status", "unpaid");
-
-      if (companyId) {
-        query = query.eq("company_id", companyId);
+        .eq("company_id", companyId).in("payment_status", ["unpaid", "paid"])),
+      readAll(() => supabase.from("kitchen_staff_members").select("*")
+        .eq("company_id", companyId).is("deleted_at", null)),
+      readAll(() => supabase.from("kitchen_staff_shifts").select("*")
+        .eq("company_id", companyId).is("deleted_at", null)),
+      readAll(() => supabase.from("kitchen_payslips").select("id, staff_id, status, period_start, period_end, total_pay")
+        .eq("company_id", companyId).is("deleted_at", null).in("status", ["issued", "paid"])),
+      readAll(() => supabase.from("staff_payment_ledger")
+        .select("*, staff:profiles!staff_payment_ledger_staff_id_fkey!inner(company_id)")
+        .eq("staff.company_id", companyId)),
+      supabase.from("companies").select("timezone").eq("id", companyId).single(),
+    ]);
+    if (company.error) throw company.error;
+    const saneSessions = sessions.filter((session: any) => {
+      const profileCreated = session.staff?.created_at ? Date.parse(session.staff.created_at) : NaN;
+      const clockIn = Date.parse(session.clock_in);
+      if (Number.isFinite(profileCreated) && Number.isFinite(clockIn)
+        && clockIn < profileCreated - 3_600_000) {
+        console.warn(`[paymentLedger] dropping session ${session.id}: clock-in predates its staff profile`);
+        return false;
       }
-
-      const { data: unpaidSessions, error } = await query;
-
-      if (error) {
-        console.error("Error fetching unpaid sessions:", error);
-        return { totalOwed: 0, unpaidSessions: [], staffCount: 0 };
-      }
-
-      // Defence against seed / phantom rows. A legitimate work session
-      // cannot predate its staff member's profile.created_at. Spit Braai
-      // Delivery had 20 fixture rows clocked in days before the matching
-      // profile was created, which surfaced as R11280 of phantom wages
-      // owed on a brand-new tenant. Anything that fails the sanity
-      // check is dropped from the rollup AND logged so a real data
-      // inconsistency still shows up in the console.
-      const sane = (unpaidSessions || []).filter((s: any) => {
-        const profileCreated = s.staff?.created_at ? new Date(s.staff.created_at).getTime() : null;
-        const clockIn = s.clock_in ? new Date(s.clock_in).getTime() : null;
-        if (profileCreated == null || clockIn == null) return true;
-        // Allow a 1-hour grace window in case the staff was added the
-        // same minute they clocked in via a same-touch flow.
-        const ok = clockIn >= profileCreated - 60 * 60 * 1000;
-        if (!ok) {
-          console.warn(
-            `[paymentLedger] dropping session ${s.id}: clock_in ${s.clock_in} predates staff ${s.staff_id} created_at ${s.staff?.created_at}`,
-          );
-        }
-        return ok;
-      });
-
-      const totalOwed = sane.reduce((sum: number, session: any) => {
-        return sum + Number(session.total_earnings || 0);
-      }, 0);
-
-      return {
-        totalOwed: Math.round(totalOwed * 100) / 100,
-        unpaidSessions: sane,
-        staffCount: new Set(sane.map((s: any) => s.staff_id)).size,
-      };
-    } catch (error) {
-      console.error("Error getting payment ledger:", error);
-      return { totalOwed: 0, unpaidSessions: [], staffCount: 0 };
-    }
+      return true;
+    });
+    const roster = rosterLiabilities({ staff, shifts, payslips, payments, paidLegacy: saneSessions.filter(s => s.payment_status === "paid"), timezone: company.data?.timezone || null });
+    const legacy = saneSessions.filter(session => session.payment_status !== "paid" && !roster.duplicatesLegacy(session));
+    const liabilities = [...legacy, ...roster.rows];
+    const totalCents = liabilities.reduce((sum, row) => sum + Math.round(Number(row.total_earnings || 0) * 100), 0);
+    return {
+      totalOwed: totalCents / 100,
+      unpaidSessions: liabilities.filter(row => row.source !== "kitchen_payslip"),
+      unpaidPayslips: roster.rows.filter(row => row.source === "kitchen_payslip"),
+      staffCount: new Set(liabilities.map(row => row.staff_id)).size,
+    };
   },
 
   async recordPayment(

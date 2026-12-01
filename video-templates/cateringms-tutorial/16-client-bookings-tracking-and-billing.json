@@ -1,0 +1,157 @@
+{
+  "title": "Follow a booking in the client portal",
+  "subtitle": "Find the booking, updates and billing in your own portal.",
+  "section": "CLIENT PORTAL",
+  "workflow": "CLIENT PORTAL",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/16-client-bookings-tracking-and-billing.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\16-client-bookings-tracking-and-billing",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Client",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Record actual progress",
+    "Check the result"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Follow a booking in the client portal",
+      "detail": "Find the booking, updates and billing in your own portal.",
+      "narration": "This chapter is for the client. Find the booking, updates and billing in your own portal. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The client portal keeps the customer view together",
+      "detail": "Use the view for your own booking.",
+      "kicker": "CHAPTER 16 / CLIENT",
+      "lessonPoints": [
+        {
+          "label": "Bookings",
+          "body": "Review event details, status and available customer actions."
+        },
+        {
+          "label": "Tracking",
+          "body": "Live information appears when a driver is on an active trip."
+        },
+        {
+          "label": "Billing",
+          "body": "Review invoices, recorded payments and any balance still due."
+        }
+      ],
+      "narration": "The client portal brings together your booking, updates and billing. Use Bookings for the event record and Billing for invoices and payments. Live tracking depends on an active driver trip. An empty live map after delivery does not remove the completed booking from your history."
+    },
+    {
+      "id": "dashboard",
+      "heading": "Open your overview",
+      "narration": "Open the client dashboard to review your booking, event date and current progress.",
+      "hint": "Start with your own booking overview.",
+      "route": "Client portal / Dashboard",
+      "source": "tmp/cateringms-video-work/episode-13/screen-main.webm",
+      "start": 11.6,
+      "end": 17.320999999999998,
+      "previewAt": 16.820999999999998
+    },
+    {
+      "id": "booking",
+      "heading": "Open the booking details",
+      "narration": "In Bookings, use View details to open the event. Review its date, venue, guests and available actions.",
+      "hint": "Review the booked event before requesting changes.",
+      "route": "Client portal / Bookings",
+      "source": "tmp/cateringms-video-work/episode-13-final/screen-main.webm",
+      "start": 10.72,
+      "end": 19.684000000000005,
+      "previewAt": 19.184000000000005
+    },
+    {
+      "id": "tracking",
+      "heading": "Check delivery progress",
+      "narration": "Open Live tracking for delivery status and available arrival information. Updates depend on the assigned driver progress.",
+      "hint": "Use the recorded delivery updates.",
+      "route": "Client portal / Live tracking",
+      "source": "tmp/cateringms-video-work/episode-13-final/screen.webm",
+      "start": 8.92,
+      "end": 17.782,
+      "previewAt": 17.282
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Use the right record for the question",
+      "detail": "Delivery status and payment status can be different.",
+      "kicker": "CHAPTER 16 / CLIENT",
+      "lessonPoints": [
+        {
+          "label": "Event progress",
+          "body": "Read the booking record for the event and delivery outcome."
+        },
+        {
+          "label": "Payment progress",
+          "body": "Read the invoice for the amount still due."
+        },
+        {
+          "label": "No active driver",
+          "body": "Use Bookings when live tracking has no current trip to show."
+        }
+      ],
+      "narration": "A booking can show Delivered while its invoice still has an outstanding balance. Check the invoice for payment information rather than inferring it from delivery status. In this rehearsal, no driver is currently on the road, so Live tracking explains where to find the booking history."
+    },
+    {
+      "id": "billing",
+      "heading": "Review billing",
+      "narration": "Open Billing to review your invoices, recorded payments and any outstanding balance. Follow the displayed payment instructions.",
+      "hint": "Check invoice and payment status.",
+      "route": "Client portal / Billing",
+      "source": "tmp/cateringms-video-work/episode-13/screen.webm",
+      "start": 7.16,
+      "end": 16.755,
+      "previewAt": 16.255
+    },
+    {
+      "id": "updates",
+      "heading": "Review updates",
+      "narration": "Open Notifications for booking updates. Use the available contact action if you need help with the event.",
+      "hint": "Review updates and contact the caterer when needed.",
+      "route": "Client portal / Notifications",
+      "source": "tmp/cateringms-video-work/episode-13/screen.webm",
+      "start": 33.96,
+      "end": 42.014,
+      "previewAt": 41.514
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "You have followed the product journey",
+      "detail": "Return to the chapter for the job you need to do.",
+      "kicker": "CHAPTER 16 / CLIENT",
+      "lessonPoints": [
+        {
+          "label": "Sales journey",
+          "body": "Set up access, capture the brief, quote and confirm the booking."
+        },
+        {
+          "label": "Team journey",
+          "body": "Coordinate preparation, purchasing, delivery, service and returns."
+        },
+        {
+          "label": "Customer journey",
+          "body": "Review booking updates and billing in the client portal."
+        }
+      ],
+      "narration": "You have followed the product from setup and enquiry through quoting, booking and the team handoffs. The client can then review the booking and billing in the portal. Use the numbered chapters as a learning path, or revisit the chapter for the role and task you need."
+    }
+  ],
+  "chapterLabel": "16 / Follow a booking in the client portal",
+  "audience": "Client",
+  "originalChapter": 13
+}

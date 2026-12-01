@@ -1,0 +1,42 @@
+{
+  "references": [
+    {
+      "id": "dig-insights-video",
+      "title": "Dig Insights Video",
+      "creator": "Elegant Seagulls",
+      "url": "https://dribbble.com/shots/27739737-Dig-Insights-Video",
+      "verifiedOn": "2026-11-28",
+      "access": "Page opened in Chrome and embedded video playback was visually verified across different scenes.",
+      "observedVisuals": [
+        "Oversized typography with generous space.",
+        "Photo tiles arranged as a compact collage on a colored background.",
+        "Concept diagrams using simple connecting lines and rounded shapes.",
+        "Soft colored gradient glows around a central brand or message."
+      ],
+      "futureUse": "Reference for logo and composition: a ring-symbol entrance, a name reveal and a soft brand-color glow. The reusable CateringMS implementation is logo-motion.mjs; preserve the existing logo artwork, light guidance panel and American female narration.",
+      "savedMedia": false
+    },
+    {
+      "id": "training-ai-agents-human-expertise",
+      "title": "Training AI Agents with Human Expertise",
+      "creator": "TimeFrame",
+      "url": "https://dribbble.com/shots/27894187-Training-AI-Agents-with-Human-Expertise",
+      "verifiedOn": "2026-11-28",
+      "access": "Page opened in a dedicated Chrome window. Video playback, selected module and text frames, and timeline seeking were visually verified.",
+      "creatorDescribedSequence": [
+        "An agent completes a task.",
+        "An expert reviews its output.",
+        "Corrections become new instructions.",
+        "Updated logic is tested before use in future workflows."
+      ],
+      "futureUse": "For CateringMS module tutorials, show the destination, focus the active control, explain one decision at a time, and finish with the actual result or a clearly labelled pending state. Preserve the logo palette, American female narration and light guidance panel.",
+      "savedMedia": false,
+      "observedVisuals": [
+        "A single rounded module panel on a light canvas with subtle patterned edges.",
+        "A large hand cursor directs attention to the current object or control.",
+        "Brief, centered typography scenes separate module views and benefit statements.",
+        "Restrained blue accents, gentle shadows and generous space keep attention on the active content."
+      ]
+    }
+  ]
+}

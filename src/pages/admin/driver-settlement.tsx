@@ -222,6 +222,7 @@ function DriverSettlementPage() {
       callout_pay: number;
       grand_total: number;
       shifts_needing_review: number;
+      deliveries_needing_review: number;
     };
     method: DriverPayoutMethod;
     reference: string;
@@ -394,6 +395,7 @@ function DriverSettlementPage() {
               callout_pay: t.callout_pay,
               grand_total: t.grand_total,
               shifts_needing_review: t.shifts_needing_review || 0,
+              deliveries_needing_review: t.deliveries_needing_review || 0,
             },
           };
           return { ...r, summary: thin, loading: false };
@@ -535,7 +537,7 @@ function DriverSettlementPage() {
     // active == drivers with grand_total > 0. Pre-DRV-B "Drivers
     // paid" tile read the roster which was misleading when only
     // one driver had hours.
-    let hours = 0, hourlyPay = 0, distanceKm = 0, distancePay = 0, callout = 0, grand = 0, shiftsToReview = 0;
+    let hours = 0, hourlyPay = 0, distanceKm = 0, distancePay = 0, callout = 0, grand = 0, shiftsToReview = 0, deliveriesToReview = 0;
     let roster = 0, active = 0;
     for (const r of rows) {
       const s = r.summary?.totals;
@@ -549,6 +551,7 @@ function DriverSettlementPage() {
       callout += s.callout_pay;
       grand += s.grand_total;
       shiftsToReview += s.shifts_needing_review || 0;
+      deliveriesToReview += s.deliveries_needing_review || 0;
     }
     return {
       hours: roundSettlementValue(hours),
@@ -560,6 +563,7 @@ function DriverSettlementPage() {
       roster,
       active,
       shiftsToReview,
+      deliveriesToReview,
     };
   }, [rows]);
 
@@ -619,10 +623,13 @@ function DriverSettlementPage() {
       toast({ title: "No totals to settle yet", description: "Wait for the row to finish loading.", variant: "destructive" });
       return;
     }
-    if ((t.shifts_needing_review || 0) > 0) {
+    if ((t.shifts_needing_review || 0) > 0 || (t.deliveries_needing_review || 0) > 0) {
       toast({
-        title: "Review driver shifts first",
-        description: `${driverName} has ${t.shifts_needing_review} shift${t.shifts_needing_review === 1 ? "" : "s"} with clock data that needs correction. Expand the driver row to edit them before settling.`,
+        title: "Review this driver's pay first",
+        description: [
+          (t.shifts_needing_review || 0) > 0 ? `${t.shifts_needing_review} shift clock record${t.shifts_needing_review === 1 ? "" : "s"}` : null,
+          (t.deliveries_needing_review || 0) > 0 ? `${t.deliveries_needing_review} delivery route${t.deliveries_needing_review === 1 ? "" : "s"} with suspicious mileage` : null,
+        ].filter(Boolean).join(" and ") + ". Expand the driver row and verify the flagged records before settling.",
         variant: "destructive",
       });
       return;
@@ -638,6 +645,7 @@ function DriverSettlementPage() {
         callout_pay: t.callout_pay,
         grand_total: t.grand_total,
         shifts_needing_review: t.shifts_needing_review || 0,
+        deliveries_needing_review: t.deliveries_needing_review || 0,
       },
       method: "eft",
       reference: "",
@@ -648,6 +656,10 @@ function DriverSettlementPage() {
 
   const confirmMarkPaid = async (goToNext = false) => {
     if (!payoutDialog || !user?.company_id) return;
+    if (payoutDialog.totals.shifts_needing_review > 0 || payoutDialog.totals.deliveries_needing_review > 0) {
+      toast({ title: "Review required before payout", description: "Correct the flagged shift or delivery route, then refresh this settlement.", variant: "destructive" });
+      return;
+    }
     const currentPayout = payoutDialog;
     setPayoutDialog((d) => (d ? { ...d, busy: true } : d));
     try {
@@ -745,12 +757,12 @@ function DriverSettlementPage() {
     if (!user?.company_id) return;
     const candidates = rows.filter((r) => {
       const t = r.summary?.totals;
-      if (!t || t.grand_total <= 0 || (t.shifts_needing_review || 0) > 0) return false;
+      if (!t || t.grand_total <= 0 || (t.shifts_needing_review || 0) > 0 || (t.deliveries_needing_review || 0) > 0) return false;
       return payoutsByDriver.get(r.driver.id)?.status !== "paid";
     });
     if (candidates.length === 0) {
-      toast({ title: "Nothing eligible to settle", description: rows.some((r) => (r.summary?.totals.shifts_needing_review || 0) > 0)
-        ? "Correct flagged shift clocks first. Other unpaid drivers may already be settled."
+      toast({ title: "Nothing eligible to settle", description: rows.some((r) => (r.summary?.totals.shifts_needing_review || 0) > 0 || (r.summary?.totals.deliveries_needing_review || 0) > 0)
+        ? "Review flagged shift clocks and delivery routes first. Other unpaid drivers may already be settled."
         : "Every driver with payable totals is already paid." });
       return;
     }
@@ -845,6 +857,7 @@ function DriverSettlementPage() {
       return !!totals
         && totals.grand_total > 0
         && !(totals.shifts_needing_review || 0)
+        && !(totals.deliveries_needing_review || 0)
         && payoutsByDriver.get(row.driver.id)?.status !== "paid";
     }) || null;
   };
@@ -868,7 +881,7 @@ function DriverSettlementPage() {
                 <span>Driver settlement</span>
               </span>
             }
-            subtitle="Driver shift hours and delivery pay for this period. Clock records needing correction are held before payout."
+            subtitle="Driver shift hours and delivery pay for this period. Suspicious route mileage is excluded and held before payout."
             meta={
               !loadingDrivers && !driversError && totals.roster > 0 ? (
                 <>
@@ -886,6 +899,12 @@ function DriverSettlementPage() {
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/40 bg-amber-300/15 px-2.5 py-1 text-[11px] font-semibold text-amber-50">
                       <AlertTriangle className="h-3.5 w-3.5" />
                       {totals.shiftsToReview} shift{totals.shiftsToReview === 1 ? "" : "s"} to review
+                    </span>
+                  )}
+                  {totals.deliveriesToReview > 0 && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/40 bg-amber-300/15 px-2.5 py-1 text-[11px] font-semibold text-amber-50">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      {totals.deliveriesToReview} route{totals.deliveriesToReview === 1 ? "" : "s"} to review
                     </span>
                   )}
                 </>
@@ -1018,6 +1037,15 @@ function DriverSettlementPage() {
               </p>
             </div>
           )}
+          {totals.deliveriesToReview > 0 && (
+            <div className="mb-4 flex min-w-0 items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-950 sm:text-sm">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <p className="min-w-0">
+                <strong>{totals.deliveriesToReview} delivery route{totals.deliveriesToReview === 1 ? " needs" : "s need"} review.</strong>{" "}
+                Saved mileage is excluded from payable distance until the dispatch kitchen and delivery pins are verified. Expand a flagged driver row to inspect it.
+              </p>
+            </div>
+          )}
 
           {/* DRV-C (task #216, 2026-05-25): top intel chip row. Sits
               above the KPI tile strip so the manager can read the
@@ -1035,7 +1063,7 @@ function DriverSettlementPage() {
           {(() => {
       const unsettledRows = rows.filter((r) => {
               const t = r.summary?.totals;
-        if (!t || t.grand_total <= 0 || (t.shifts_needing_review || 0) > 0) return false;
+        if (!t || t.grand_total <= 0 || (t.shifts_needing_review || 0) > 0 || (t.deliveries_needing_review || 0) > 0) return false;
               return payoutsByDriver.get(r.driver.id)?.status !== "paid";
             });
       const owed = roundSettlementValue(unsettledRows.reduce(
@@ -1087,7 +1115,7 @@ function DriverSettlementPage() {
             const utilPct = capacity > 0 ? Math.round((totals.hours / capacity) * 100) : null;
       const settledCount = rows.filter((r) => {
               const t = r.summary?.totals;
-        if (!t || t.grand_total <= 0 || (t.shifts_needing_review || 0) > 0) return false;
+        if (!t || t.grand_total <= 0 || (t.shifts_needing_review || 0) > 0 || (t.deliveries_needing_review || 0) > 0) return false;
               return payoutsByDriver.get(r.driver.id)?.status === "paid";
             }).length;
             return (
@@ -1108,7 +1136,7 @@ function DriverSettlementPage() {
                     </Badge>
                   </button>
                 )}
-                {owed === 0 && totals.active > 0 && totals.shiftsToReview === 0 && (
+                {owed === 0 && totals.active > 0 && totals.shiftsToReview === 0 && totals.deliveriesToReview === 0 && (
                   <Badge
                     variant="outline"
                     className="px-3 py-1.5 text-sm border-brand-primary/30 text-brand-primary bg-brand-primary/10"
@@ -1120,6 +1148,11 @@ function DriverSettlementPage() {
                 {totals.shiftsToReview > 0 && (
                   <Badge variant="outline" className="border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
                     <AlertTriangle className="mr-1 h-3 w-3" /> {totals.shiftsToReview} shift{totals.shiftsToReview === 1 ? "" : "s"} held for review
+                  </Badge>
+                )}
+                {totals.deliveriesToReview > 0 && (
+                  <Badge variant="outline" className="border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
+                    <AlertTriangle className="mr-1 h-3 w-3" /> {totals.deliveriesToReview} route{totals.deliveriesToReview === 1 ? "" : "s"} held for review
                   </Badge>
                 )}
                 {dormant > 0 && (
@@ -1460,7 +1493,7 @@ function FragmentRows({
   payout, onMarkPaid, onReverse,
 }: {
   row: SettlementRow;
-  t: { hours_total: number; hourly_pay: number; distance_total_km: number; distance_pay: number; callout_pay: number; grand_total: number; shifts_needing_review?: number } | undefined;
+  t: { hours_total: number; hourly_pay: number; distance_total_km: number; distance_pay: number; callout_pay: number; grand_total: number; shifts_needing_review?: number; deliveries_needing_review?: number } | undefined;
   isOpen: boolean;
   onToggle: () => void;
   periodFrom: string;
@@ -1722,6 +1755,8 @@ function FragmentRows({
   };
   const hasPay = !!(row.summary && t && t.grand_total > 0);
   const shiftReviewCount = t?.shifts_needing_review || 0;
+  const routeReviewCount = t?.deliveries_needing_review || 0;
+  const reviewCount = shiftReviewCount + routeReviewCount;
   // DRV-B: per-driver settlement chip. payout state comes from the
   // parent map (already loaded once per period change). Reverse
   // action only on the paid state.
@@ -1792,15 +1827,15 @@ function FragmentRows({
             open the mark-as-paid dialog. Empty when there's nothing
             to settle (zero total). */}
         <td className="px-2 py-3 text-center">
-          {shiftReviewCount > 0 ? (
+          {reviewCount > 0 ? (
             <button
               type="button"
               onClick={onToggle}
               aria-expanded={isOpen}
               className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
-              title="Expand and correct clock records before paying this driver"
+              title="Expand and review flagged shift or route records before settling this driver"
             >
-              <AlertTriangle className="h-3 w-3" /> Review {shiftReviewCount}
+              <AlertTriangle className="h-3 w-3" /> Review {reviewCount}
             </button>
           ) : !hasPay ? (
             <span className="text-[10px] text-slate-300">-</span>
@@ -2028,7 +2063,8 @@ function FragmentRows({
                           {d.distance_source === "gps_actual" && <span className="block text-[10px] text-emerald-700">GPS actual distance</span>}
                           {d.distance_source === "booking_route_split" && <span className="block text-[10px] text-amber-700" title="The saved booking route total is allocated across sitting stops using their locations.">Allocated route share</span>}
                           {d.gps_distance_status === "partial" && <span className="block text-[10px] text-amber-700" title="GPS samples were incomplete, so settlement uses the saved route estimate.">GPS partial · {d.gps_distance_km == null ? "no reliable points" : `${d.gps_distance_km.toFixed(2)} km captured`} · estimate used</span>}
-                          {d.gps_distance_review_required && <span className="block text-[10px] font-semibold text-red-700" title={d.gps_distance_review_reason || "GPS mileage materially exceeds the saved estimate."}>Review GPS route · {d.gps_expected_distance_km?.toFixed(2)} km estimated</span>}
+                           {d.gps_distance_review_required && <span className="block text-[10px] font-semibold text-red-700" title={d.gps_distance_review_reason || "GPS mileage materially exceeds the saved estimate."}>Review GPS route · {d.gps_expected_distance_km?.toFixed(2)} km estimated</span>}
+                           {d.route_distance_review_required && <span className="block text-[10px] font-semibold text-red-700" title={d.route_distance_review_reason || "Saved mileage is far above the straight-line route between dispatch and venue pins."}>Route review · {formatR(d.distance_pay_held || 0)} mileage pay held</span>}
                         </span>
                       </li>
                     ))}
@@ -2245,7 +2281,9 @@ function DriverSettlementCard({
   const { withSlug } = useTenantHref();
   const t = row.summary?.totals;
   const hasPay = !!(t && t.grand_total > 0);
-  const reviewCount = t?.shifts_needing_review || 0;
+  const shiftReviewCount = t?.shifts_needing_review || 0;
+  const routeReviewCount = t?.deliveries_needing_review || 0;
+  const reviewCount = shiftReviewCount + routeReviewCount;
   const isPaid = payout?.status === "paid";
   const paidTotalsChanged = !!(isPaid && t && payout && (
     settlementValueChanged(Number(payout.gross_total || 0), t.grand_total)
@@ -2392,14 +2430,17 @@ function DriverSettlementCard({
       {reviewCount > 0 && (
         <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] leading-4 text-amber-900">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>{reviewCount} shift{reviewCount === 1 ? "" : "s"} held from pay. Correct the clock times below before settling.</span>
+          <span>
+            {shiftReviewCount > 0 && <>{shiftReviewCount} shift{shiftReviewCount === 1 ? "" : "s"} held from pay. Correct the clock times below. </>}
+            {routeReviewCount > 0 && <>{routeReviewCount} delivery route{routeReviewCount === 1 ? "" : "s"} held from settlement. Verify the dispatch kitchen and venue pins; suspicious mileage pay is excluded until corrected.</>}
+          </span>
         </div>
       )}
       <div className="mt-3 flex items-center justify-between gap-2">
         {reviewCount > 0 ? (
           <button type="button" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)} className="inline-flex min-h-9 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
             {detailsOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
-            {detailsOpen ? "Hide shift details" : "Review & edit shifts"}
+            {detailsOpen ? "Hide details" : shiftReviewCount > 0 ? "Review shifts & routes" : "Review delivery routes"}
           </button>
         ) : !hasPay ? (
           <span className="text-[11px] text-slate-400">Nothing to settle</span>
@@ -2464,7 +2505,7 @@ function DriverSettlementCard({
                 {detail.deliveries.map((delivery) => (
                   <li key={delivery.line_id || delivery.order_id} className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-slate-200 bg-white p-2.5 text-xs">
                     <Link href={withSlug(staffOrderHref(delivery.order_id, "admin"))} className="min-w-0 truncate font-medium text-brand-primary hover:underline">Order {delivery.order_id.slice(0, 8)}{delivery.sitting_sequence ? ` · Sitting ${delivery.sitting_sequence}` : ""}</Link>
-                    <span className="shrink-0 text-right tabular-nums text-slate-700">{delivery.distance_km.toFixed(2)} km · {formatR(delivery.total)}{delivery.distance_source === "gps_actual" && <span className="block text-[10px] text-emerald-700">GPS distance</span>}{delivery.gps_distance_review_required && <span className="block text-[10px] font-semibold text-rose-700">GPS review needed</span>}</span>
+                    <span className="shrink-0 text-right tabular-nums text-slate-700">{delivery.distance_km.toFixed(2)} km · {formatR(delivery.total)}{delivery.distance_source === "gps_actual" && <span className="block text-[10px] text-emerald-700">GPS distance</span>}{delivery.gps_distance_review_required && <span className="block text-[10px] font-semibold text-rose-700">GPS review needed</span>}{delivery.route_distance_review_required && <span className="block text-[10px] font-semibold text-amber-800">Route flagged · {formatR(delivery.distance_pay_held || 0)} held</span>}</span>
                   </li>
                 ))}
               </ul>

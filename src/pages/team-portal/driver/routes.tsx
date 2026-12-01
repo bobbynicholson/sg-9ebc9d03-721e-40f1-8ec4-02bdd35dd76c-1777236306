@@ -113,10 +113,10 @@ function DriverRouteSummary({
   alerts: number;
 }) {
   const cards = [
-    { label: "Assigned", value: assigned, helper: "Your active deliveries", icon: Truck, className: "border-l-slate-300" },
-    { label: "Today", value: today, helper: "Scheduled for today", icon: CalendarDays, className: "border-l-slate-300" },
-    { label: "Left to do", value: leftToDo, helper: "Still to complete", icon: Clock, className: leftToDo > 0 ? "border-l-amber-400" : "border-l-slate-300" },
-    { label: "Alerts", value: alerts, helper: alerts > 0 ? "Needs your attention" : "All clear", icon: Bell, className: alerts > 0 ? "border-l-rose-400" : "border-l-slate-300" },
+    { label: "Assigned", value: assigned, helper: "Your active deliveries", icon: Truck, iconClassName: "text-slate-500" },
+    { label: "Today", value: today, helper: "Scheduled for today", icon: CalendarDays, iconClassName: "text-slate-500" },
+    { label: "Left to do", value: leftToDo, helper: "Still to complete", icon: Clock, iconClassName: leftToDo > 0 ? "text-amber-600" : "text-slate-500" },
+    { label: "Alerts", value: alerts, helper: alerts > 0 ? "Needs your attention" : "All clear", icon: Bell, iconClassName: alerts > 0 ? "text-rose-600" : "text-slate-500" },
   ];
   return (
     <>
@@ -126,10 +126,10 @@ function DriverRouteSummary({
       </PortalCard>
       <PortalCard className="mb-4 sm:mb-6">
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {cards.map(({ label, value, helper, icon: Icon, className }) => (
-            <div key={label} className={`min-w-0 rounded-lg border border-l-2 bg-slate-50 px-3 py-3 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 ${className}`}>
+          {cards.map(({ label, value, helper, icon: Icon, iconClassName }) => (
+            <div key={label} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
               <div className="flex items-center gap-2">
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Icon className={`h-4 w-4 shrink-0 ${iconClassName}`} aria-hidden="true" />
                 <p className="truncate text-xs font-semibold">{label}</p>
               </div>
               <p className="mt-2 truncate text-xl font-semibold leading-none tabular-nums">{value}</p>
@@ -163,7 +163,7 @@ function DriverRoutesInner() {
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [selectedDelivery, setSelectedDelivery] = useState<{ id: string; name: string } | null>(null);
   // Kitchen origin: driver's region kitchen if set, otherwise company HQ
-  const { origin: kitchenOrigin } = useKitchenOrigin(user?.id, user?.company_id);
+  const { originForRegion, originForOrder } = useKitchenOrigin(user?.id, user?.company_id);
   // Per-driver pay rates (override falling back to companies.default_*)
   // - used so the earnings tiles show the real number, not R250.
   // DRV-C (driver deep audit, DRV-9): payRates lifted to a shared
@@ -481,11 +481,19 @@ function DriverRoutesInner() {
    * Open Google Maps with kitchen as origin and the venue as destination.
    * Accepts either a stop object (uses lat/lng) or a plain address string.
    */
-  const openNavigation = (stopOrAddress: { venue_lat?: number | null; venue_lng?: number | null; venue_address?: string | null } | string) => {
+  const openNavigation = (stopOrAddress: { venue_lat?: number | null; venue_lng?: number | null; venue_address?: string | null; region_id?: string | null; dispatch_origin_address?: string | null; dispatch_origin_lat?: number | null; dispatch_origin_lng?: number | null } | string) => {
     const dest = typeof stopOrAddress === "string"
       ? { address: stopOrAddress }
       : { lat: stopOrAddress.venue_lat, lng: stopOrAddress.venue_lng, address: stopOrAddress.venue_address ?? null };
-    openMapsNavigation(dest, kitchenOrigin ?? undefined);
+    const pickupOrigin = typeof stopOrAddress === "string"
+      ? originForRegion(null)
+      : originForOrder(stopOrAddress);
+    const opened = openMapsNavigation(dest, pickupOrigin);
+    if (!opened) toast({
+      title: "Kitchen location missing",
+      description: "Set kitchen and delivery map coordinates before opening directions. The phone location is not used as a fallback.",
+      variant: "destructive",
+    });
   };
 
   const openStatusModal = (deliveryId: string, clientName: string) => {
@@ -543,11 +551,16 @@ function DriverRoutesInner() {
   };
 
   const handleNavigateToStop = (stop: any) => {
-    if (stop.venue_lat && stop.venue_lng) {
-      openMapsNavigation(
+    if (stop.venue_lat != null && stop.venue_lng != null) {
+      const opened = openMapsNavigation(
         { lat: stop.venue_lat, lng: stop.venue_lng, address: stop.venue_address ?? null },
-        kitchenOrigin ?? undefined,
+        originForOrder(stop),
       );
+      if (!opened) toast({
+        title: "Kitchen location missing",
+        description: "Set kitchen and delivery map coordinates before opening directions. The phone location is not used as a fallback.",
+        variant: "destructive",
+      });
     } else {
       toast({
         title: "Navigation unavailable",

@@ -95,7 +95,7 @@ export const equipmentTrackingService = {
       .from("equipment_handovers")
       .update({
         received_by_user_id: params.receivedByUserId,
-        received_by: params.receivedByName,
+        received_by: params.receivedByUserId ?? null,
         quantity_received: params.quantityReceived,
         discrepancy_noted: hasDiscrepancy,
         discrepancy_reason: hasDiscrepancy ? params.discrepancyReason : null,

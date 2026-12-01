@@ -1,0 +1,174 @@
+{
+  "title": "Manage a confirmed booking",
+  "subtitle": "Turn acceptance into a clear plan for the team.",
+  "section": "BOOKING MANAGEMENT",
+  "workflow": "BOOKING / MANAGEMENT",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/06-manage-a-confirmed-booking.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\06-manage-a-confirmed-booking",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Operations coordinator",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Use the right controls",
+    "Verify the outcome"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Manage a confirmed booking",
+      "detail": "Turn acceptance into a clear plan for the team.",
+      "narration": "This chapter is for the operations coordinator. Turn acceptance into a clear plan for the team. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The booking becomes the working record",
+      "detail": "Use the timeline and role sections to coordinate the team.",
+      "kicker": "CHAPTER 06 / OPERATIONS COORDINATOR",
+      "lessonPoints": [
+        {
+          "label": "Timeline",
+          "body": "Read the recorded steps and the next outstanding action."
+        },
+        {
+          "label": "Team sections",
+          "body": "Review kitchen, shopping, driver and service coverage."
+        },
+        {
+          "label": "Records",
+          "body": "Finance and History help explain payments and changes."
+        }
+      ],
+      "narration": "After acceptance, the booking becomes the shared working record. The timeline shows recorded progress and the next action. The role sections show operational coverage. Finance and History provide different information, so review both rather than assuming the timeline tells the whole story."
+    },
+    {
+      "id": "overview",
+      "heading": "Open the booking",
+      "narration": "Open Orders and select the confirmed booking. Check its client, date, guest count and venue.",
+      "hint": "Confirm the right booking.",
+      "route": "Sidebar / Orders / Booking",
+      "source": "tmp/cateringms-video-work/episode-04/screen.webm",
+      "start": 6.017,
+      "end": 13.883,
+      "previewAt": 13.383
+    },
+    {
+      "id": "client-request-review",
+      "heading": "Review the client proposal",
+      "narration": "Open the client amendment for review. Compare the current and requested guest count before taking an approval action. This demonstration leaves the request pending; no changes are applied.",
+      "route": "Orders / Amendment review",
+      "hint": "Review the proposal before approving or declining it.",
+      "source": "tmp\\cateringms-video-work\\client-change-insertion\\06-manage-a-confirmed-booking/screen.webm",
+      "start": 60.04,
+      "end": 73.125,
+      "focus": [
+        870,
+        0,
+        570,
+        900
+      ],
+      "previewAt": 72.625
+    },
+    {
+      "id": "timeline",
+      "heading": "Read the timeline",
+      "narration": "Use the status timeline to see completed steps and the next action. Expand all steps for the full checklist.",
+      "hint": "Check the next outstanding step.",
+      "route": "Order / Status timeline",
+      "source": "tmp/cateringms-video-work/episode-04/screen.webm",
+      "start": 13.955,
+      "end": 22.36,
+      "previewAt": 21.86
+    },
+    {
+      "id": "changes",
+      "heading": "Change the quote",
+      "narration": "Use Edit quote to change menu, guests, date, venue or price. Saved quote changes copy to this order.",
+      "hint": "Use the linked quote for booking changes.",
+      "route": "Order / Edit quote",
+      "source": "tmp/cateringms-video-work/episode-04/screen.webm",
+      "start": 22.439,
+      "end": 31.567,
+      "previewAt": 31.067
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Review coverage before the event",
+      "detail": "A confirmed booking can still have unfinished work.",
+      "kicker": "CHAPTER 06 / OPERATIONS COORDINATOR",
+      "lessonPoints": [
+        {
+          "label": "Correct booking",
+          "body": "Check client, date, venue and guest count first."
+        },
+        {
+          "label": "Assignments",
+          "body": "Missing driver or service coverage needs a coordinator's attention."
+        },
+        {
+          "label": "Changes",
+          "body": "Use the linked quote for changes to the quoted event details."
+        }
+      ],
+      "narration": "Confirmed means the booking exists; it does not mean every team task is ready. Check the right client and event first, then review the assignments. Use the linked quote for the changes described in this chapter and check the recorded result afterward."
+    },
+    {
+      "id": "staff",
+      "heading": "Check operational coverage",
+      "narration": "Review kitchen, shopping, driver and service coverage. Missing assignments need attention before the event.",
+      "hint": "Check each operational section.",
+      "route": "Order / Team sections",
+      "source": "tmp/cateringms-video-work/episode-04/screen.webm",
+      "start": 31.644,
+      "end": 40.095,
+      "previewAt": 39.595
+    },
+    {
+      "id": "finance",
+      "heading": "Review finance and history",
+      "narration": "Open Finance to review payment progress, then check History for recorded changes.",
+      "hint": "Review payment and audit records.",
+      "route": "Order / Finance / History",
+      "source": "tmp/cateringms-video-work/episode-04-final/screen.webm",
+      "start": 5.12,
+      "end": 11.260000000000002,
+      "previewAt": 10.760000000000002
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "You can follow the booking's next actions",
+      "detail": "Next: invoice and payment records.",
+      "kicker": "CHAPTER 06 / OPERATIONS COORDINATOR",
+      "lessonPoints": [
+        {
+          "label": "Reviewed",
+          "body": "The booking, timeline and pending client proposal can be reviewed separately."
+        },
+        {
+          "label": "Outstanding work",
+          "body": "Unassigned or incomplete operational work remains visible."
+        },
+        {
+          "label": "Next",
+          "body": "Accounts reviews the invoice and records funds actually received."
+        }
+      ],
+      "narration": "You have reviewed the booking, the client proposal, the team sections, Finance and History. The demonstration leaves the client request pending for catering review. Next, accounts checks the invoice and payment record, separately from the event progress."
+    }
+  ],
+  "chapterLabel": "06 / Manage a confirmed booking",
+  "audience": "Operations coordinator",
+  "originalChapter": 4
+}

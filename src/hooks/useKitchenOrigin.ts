@@ -2,6 +2,7 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { formatMapCoordinates } from "@/lib/mapCoordinates";
 import type { NavOrigin } from "@/lib/driverNavigation";
 
 /**
@@ -16,68 +17,82 @@ import type { NavOrigin } from "@/lib/driverNavigation";
 export function useKitchenOrigin(userId?: string | null, companyId?: string | null) {
   const [origin, setOrigin] = useState<NavOrigin | null>(null);
   const [source, setSource] = useState<"region" | "company" | null>(null);
+  const [originsByRegion, setOriginsByRegion] = useState<Record<string, NavOrigin>>({});
+  const [companyOrigin, setCompanyOrigin] = useState<NavOrigin | null>(null);
 
   useEffect(() => {
     if (!userId || !companyId) {
       setOrigin(null);
       setSource(null);
+      setOriginsByRegion({});
+      setCompanyOrigin(null);
       return;
     }
     let cancelled = false;
 
     (async () => {
-      // Try region first
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("region_id")
-        .eq("id", userId)
-        .maybeSingle();
-      if (profileError) {
-        console.error("[useKitchenOrigin] profiles fetch failed:", profileError);
-      }
+      const [profileResult, regionsResult, companyResult] = await Promise.all([
+        supabase.from("profiles").select("region_id").eq("id", userId).maybeSingle(),
+        supabase.from("regions").select("id, address, city, province_state, postal_code, lat, lng").eq("company_id", companyId),
+        supabase.from("companies").select("address_line1, city, state_province, postal_code, headquarters_lat, headquarters_lng").eq("id", companyId).maybeSingle(),
+      ]);
+      if (profileResult.error) console.error("[useKitchenOrigin] profiles fetch failed:", profileResult.error);
+      if (regionsResult.error) console.error("[useKitchenOrigin] regions fetch failed:", regionsResult.error);
+      if (companyResult.error) console.error("[useKitchenOrigin] companies fetch failed:", companyResult.error);
+      if (cancelled) return;
 
-      if (profile?.region_id) {
-        const { data: region, error: regionError } = await supabase
-          .from("regions")
-          .select("address, city, province_state, postal_code, lat, lng")
-          .eq("id", profile.region_id)
-          .maybeSingle();
-        if (regionError) {
-          console.error("[useKitchenOrigin] regions fetch failed:", regionError);
-        }
-        if (!cancelled && region && (region.lat != null || region.address)) {
-          const parts = [region.address, region.city, region.province_state, region.postal_code].filter(Boolean);
-          setOrigin({
-            lat: region.lat ?? null,
-            lng: region.lng ?? null,
-            address: parts.length > 0 ? parts.join(", ") : null,
-          });
-          setSource("region");
-          return;
-        }
-      }
+      const toOrigin = (row: any, addressFields: string[]): NavOrigin | null => {
+        if (!row) return null;
+        const parts = addressFields.map((field) => row[field]).filter(Boolean);
+        const candidate: NavOrigin = {
+          lat: row.lat ?? row.headquarters_lat ?? null,
+          lng: row.lng ?? row.headquarters_lng ?? null,
+          address: parts.length ? parts.join(", ") : null,
+        };
+        return formatMapCoordinates(candidate.lat, candidate.lng) ? candidate : null;
+      };
 
-      // Fall back to company HQ
-      const { data: company, error: companyError } = await supabase
-        .from("companies")
-        .select("address_line1, city, state_province, postal_code, headquarters_lat, headquarters_lng")
-        .eq("id", companyId)
-        .maybeSingle();
-      if (companyError) {
-        console.error("[useKitchenOrigin] companies fetch failed:", companyError);
+      const regionMap: Record<string, NavOrigin> = {};
+      for (const row of regionsResult.data || []) {
+        const resolved = toOrigin(row, ["address", "city", "province_state", "postal_code"]);
+        if (resolved) regionMap[row.id] = resolved;
       }
-      if (cancelled || !company) return;
-      const parts = [company.address_line1, company.city, company.state_province, company.postal_code].filter(Boolean);
-      setOrigin({
-        lat: company.headquarters_lat ?? null,
-        lng: company.headquarters_lng ?? null,
-        address: parts.length > 0 ? parts.join(", ") : null,
-      });
-      setSource("company");
+      const hq = toOrigin(companyResult.data, ["address_line1", "city", "state_province", "postal_code"]);
+      const profileRegionId = profileResult.data?.region_id;
+      const profileOrigin = profileRegionId ? regionMap[profileRegionId] : null;
+      setOriginsByRegion(regionMap);
+      setCompanyOrigin(hq);
+      setOrigin(profileOrigin || hq);
+      setSource(profileOrigin ? "region" : hq ? "company" : null);
     })();
 
     return () => { cancelled = true; };
   }, [userId, companyId]);
 
-  return { origin, source };
+  // An order's saved region is the delivery's dispatch kitchen. Do not
+  // infer it from the driver's current phone location; regionless orders
+  // use the company HQ explicitly.
+  const originForRegion = (regionId?: string | null): NavOrigin | null =>
+    regionId ? originsByRegion[regionId] || companyOrigin : companyOrigin;
+
+  // New orders carry a saved pickup pin. Prefer it to region/HQ routing;
+  // legacy orders without a saved pin keep the established kitchen fallback.
+  const originForOrder = (order?: {
+    region_id?: string | null;
+    dispatch_origin_address?: string | null;
+    dispatch_origin_lat?: number | string | null;
+    dispatch_origin_lng?: number | string | null;
+  } | null): NavOrigin | null => {
+    if (order?.dispatch_origin_lat != null && order.dispatch_origin_lng != null) {
+      const savedOrigin: NavOrigin = {
+        lat: Number(order.dispatch_origin_lat),
+        lng: Number(order.dispatch_origin_lng),
+        address: order.dispatch_origin_address ?? null,
+      };
+      if (formatMapCoordinates(savedOrigin.lat, savedOrigin.lng)) return savedOrigin;
+    }
+    return originForRegion(order?.region_id);
+  };
+
+  return { origin, source, originForRegion, originForOrder };
 }

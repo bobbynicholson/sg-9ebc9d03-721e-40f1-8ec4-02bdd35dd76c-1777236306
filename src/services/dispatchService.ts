@@ -20,7 +20,7 @@ import { shiftService } from "./shiftService";
  * order_assignment_audit so dispatch decisions are traceable.
  */
 import { supabase as browserSupabase } from "@/integrations/supabase/client";
-import { toLocalISO } from "@/lib/localDate";
+import { DEFAULT_TENANT_TIMEZONE, tenantToday, toLocalISO, toZonedISO } from "@/lib/localDate";
 import { resolveClientUserId } from "@/services/lifecycle/resolveClientUserId";
 import { notificationService } from "./notificationService";import { formatClock } from "@/lib/portalTime";
 
@@ -1384,29 +1384,63 @@ export const dispatchService = {
    * pair we don't try to add it to another. Phase 4 can upgrade to a
    * graph-clustering approach when there are 3+ tightly grouped orders.
    */
-  async findBatchableOrders(companyId: string): Promise<Array<{
+  async findBatchableOrders(
+    companyId: string,
+    daysAhead: 14 | 30 | 90 = 30,
+    customDateRange?: { fromDate: string; toDate: string },
+  ): Promise<Array<{
     primary: { id: string; client_name: string; event_date: string; event_time: string | null; venue_lat: number; venue_lng: number; venue_name: string | null; region_id: string | null; requires_refrigeration: boolean | null };
     secondary: { id: string; client_name: string; event_date: string; event_time: string | null; venue_lat: number; venue_lng: number; venue_name: string | null; region_id: string | null; requires_refrigeration: boolean | null };
     distance_km: number;
     minutes_apart: number;
   }>> {
     const settings = await this.getDispatchSettings(companyId);
-    const todayISO = toLocalISO(new Date());
+    const { data: company } = await supabase
+      .from("companies")
+      .select("timezone")
+      .eq("id", companyId)
+      .maybeSingle();
+    const timezone = (company as any)?.timezone || DEFAULT_TENANT_TIMEZONE;
+    const todayLocal = tenantToday(timezone);
+    const horizonLocal = new Date(todayLocal);
+    horizonLocal.setDate(horizonLocal.getDate() + daysAhead);
+    const todayISO = customDateRange?.fromDate || toZonedISO(todayLocal, timezone);
+    const horizonISO = customDateRange?.toDate || toZonedISO(horizonLocal, timezone);
+    if (todayISO > horizonISO) throw new Error("The end date must be on or after the start date.");
 
     const { data: orders } = await supabase
       .from("orders")
       .select("id, client_name, event_date, event_time, venue_lat, venue_lng, venue_name, region_id, requires_refrigeration")
       .eq("company_id", companyId)
+      .is("driver_id", null)
       .is("assigned_driver_id", null)
       .is("deleted_at", null)
       .gte("event_date", todayISO)
+      .lte("event_date", horizonISO)
       .in("status", ["confirmed", "preparing", "ready"])
       .not("venue_lat", "is", null)
       .not("venue_lng", "is", null)
       .order("event_date", { ascending: true })
       .order("event_time", { ascending: true, nullsFirst: false });
 
-    const list = (orders || []) as any[];
+    const candidateIds = ((orders || []) as any[]).map((order) => order.id);
+    if (candidateIds.length === 0) return [];
+
+    const { data: activeAssignments, error: assignmentError } = await (supabase as any)
+      .from("driver_assignments")
+      .select("order_id")
+      .eq("company_id", companyId)
+      .in("order_id", candidateIds)
+      .in("status", ["assigned", "accepted", "en_route", "picked_up", "at_venue", "delivered", "completed"])
+      .or("assignment_type.eq.delivery,assignment_type.is.null");
+    if (assignmentError) {
+      console.error("[dispatchService] batch assignment lookup failed:", assignmentError);
+      throw assignmentError;
+    }
+    const assignedOrderIds = new Set(
+      ((activeAssignments as Array<{ order_id: string }> | null) || []).map((assignment) => assignment.order_id),
+    );
+    const list = ((orders || []) as any[]).filter((order) => !assignedOrderIds.has(order.id));
     const used = new Set<string>();
     const pairs: any[] = [];
 

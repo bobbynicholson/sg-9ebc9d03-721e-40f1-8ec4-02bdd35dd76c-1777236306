@@ -560,7 +560,7 @@ function CompanyProfilePage() {
               <Field id="website" label="Website">
                 <div className="relative">
                   <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <Input id="website" value={row.website || ""} onChange={(e) => setRow({ ...row, website: e.target.value })} className="pl-9" placeholder="https://spitbraaidelivery.co.za" />
+                  <Input id="website" value={row.website || ""} onChange={(e) => setRow({ ...row, website: e.target.value })} className="pl-9" placeholder="https://example.com" />
                 </div>
               </Field>
               <Field id="logo_url" label="Logo URL">

@@ -1,0 +1,446 @@
+{
+  "title": "Set up your menu and team access",
+  "subtitle": "Start with the menu and the people who will do the work.",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/01-set-up-menu-and-team.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\01-set-up-menu-and-team",
+  "finalStateVerified": true,
+  "section": "WORKSPACE SETUP",
+  "workflow": "CATALOGUE  /  MENU  /  TEAM  /  USERS & ROLES",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "openingSteps": [
+    "01 Owner or administrator",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Menu item saved",
+    "13 roles explained",
+    "Review before inviting"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Set up your menu and team access",
+      "detail": "Start with the menu and the people who will do the work.",
+      "narration": "This chapter is for the owner or administrator. Start with the menu and the people who will do the work. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Choose access around the work",
+      "detail": "Give each person the tools needed for their job.",
+      "kicker": "CHAPTER 01 / OWNER OR ADMINISTRATOR",
+      "lessonPoints": [
+        {
+          "label": "Menu",
+          "body": "The saved items and prices support quote preparation."
+        },
+        {
+          "label": "Team access",
+          "body": "Choose roles by responsibility, rather than giving everyone full control."
+        },
+        {
+          "label": "Primary portal",
+          "body": "The primary role selects the starting portal for that person."
+        }
+      ],
+      "narration": "A quote starts with a usable menu and the right people. Choose access around each person's work. The primary role sets their starting portal; additional assigned roles let them work in other areas when needed."
+    },
+    {
+      "id": "menu-route",
+      "source": "tmp/cateringms-video-work/episode-01-rebuild/screen.webm",
+      "start": 8.2,
+      "end": 10.9,
+      "heading": "Go to Menu",
+      "route": "Sidebar  /  Menu",
+      "hint": "Choose Menu in the sidebar.",
+      "narration": "Choose Menu from the sidebar.",
+      "previewAt": 9.5,
+      "focus": null
+    },
+    {
+      "id": "menu-fields",
+      "source": "tmp/cateringms-video-work/episode-01-rebuild-clean/screen.webm",
+      "start": 13.5,
+      "end": 19.2,
+      "heading": "Add a menu item",
+      "route": "Menu  /  Add menu item",
+      "hint": "Add a name, category, price and description.",
+      "narration": "Enter a name, category, price and short description.",
+      "previewAt": 17.5,
+      "focus": [
+        330,
+        18,
+        780,
+        690
+      ]
+    },
+    {
+      "id": "menu-saved",
+      "source": "tmp/cateringms-video-work/episode-01-rebuild-clean/screen.webm",
+      "start": 20.5,
+      "end": 26.5,
+      "heading": "Confirm the item",
+      "route": "Menu  /  Menu list",
+      "hint": "Check that the new item appears in the list.",
+      "narration": "The item is saved. Expand Salads and check the list.",
+      "previewAt": 24.8,
+      "focus": [
+        350,
+        690,
+        1040,
+        130
+      ]
+    },
+    {
+      "id": "users-route",
+      "source": "tmp/cateringms-video-work/episode-01-rebuild-clean/screen.webm",
+      "start": 28.8,
+      "end": 32.5,
+      "heading": "Find Users & roles",
+      "route": "Sidebar  /  Team  /  Users & roles",
+      "hint": "Choose Users & roles under Team.",
+      "narration": "Open Team, then Users and roles.",
+      "previewAt": 32.3,
+      "focus": [
+        8,
+        470,
+        304,
+        225
+      ]
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Review before inviting or saving",
+      "detail": "An invitation and an access edit are separate actions.",
+      "kicker": "CHAPTER 01 / OWNER OR ADMINISTRATOR",
+      "lessonPoints": [
+        {
+          "label": "Invite staff",
+          "body": "Check the work email and initial role before sending."
+        },
+        {
+          "label": "Edit access",
+          "body": "Review every additional role on the existing staff record."
+        },
+        {
+          "label": "Save changes",
+          "body": "The role examples here are previews; do not assume they were applied."
+        }
+      ],
+      "narration": "Check the email and role before inviting a teammate. On an existing staff record, review the extra access and primary portal before saving. The invitation and department changes in this chapter are previews, so they are not applied."
+    },
+    {
+      "id": "open-invite",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 10.68,
+      "end": 25.296,
+      "heading": "Invite a teammate",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Choose Invite staff. Add email and name.",
+      "narration": "Choose Invite staff. Enter a work email and an optional full name. Next, choose their initial role.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 24.296
+    },
+    {
+      "id": "role-owner",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 25.297,
+      "end": 36.355,
+      "heading": "Company Owner",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Full company control, finance and settings.",
+      "narration": "Company Owner is for the business owner, with full company control, finance, payroll, settings and every region.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 35.355
+    },
+    {
+      "id": "role-company_admin",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 36.355,
+      "end": 48.878,
+      "heading": "Business Administrator",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Run operations, finance, payroll and reports.",
+      "narration": "Business Administrator is for someone running the company for its owner, including operations, finance, payroll, reports and every region.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 47.878
+    },
+    {
+      "id": "role-admin",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 48.878,
+      "end": 66.252,
+      "heading": "Operations Administrator",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Manage daily operations and staff.",
+      "narration": "Operations Administrator manages daily orders, clients, calendars, dispatch and staff. Sensitive finance settings, payment gateways, subscriptions and company payroll are excluded.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 65.252
+    },
+    {
+      "id": "role-sales_admin",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 66.252,
+      "end": 79.523,
+      "heading": "Sales Admin",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Manage leads, quotes and client messages.",
+      "narration": "Sales Admin is for the sales desk: managing leads, preparing quotes and communicating with clients. Kitchen and driver tools are separate.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 78.523
+    },
+    {
+      "id": "role-region_admin",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 79.523,
+      "end": 89.638,
+      "heading": "Region Admin",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Manage records for one region.",
+      "narration": "Region Admin is for a manager responsible for one region. Their records are filtered to that region.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 88.638
+    },
+    {
+      "id": "role-kitchen_manager",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 89.638,
+      "end": 102.055,
+      "heading": "Kitchen Manager",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Lead prep, kitchen attendance and handovers.",
+      "narration": "Kitchen Manager is for the kitchen lead, overseeing preparation, team clock in and out, and cleaning visibility, without finance access.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 101.055
+    },
+    {
+      "id": "role-kitchen_staff",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 102.056,
+      "end": 113.415,
+      "heading": "Kitchen Team",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Complete prep tasks and handover notes.",
+      "narration": "Kitchen Team is for preparation staff. They see today's prep tasks, record their attendance and leave handover notes.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 112.415
+    },
+    {
+      "id": "role-driver",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 113.415,
+      "end": 124.532,
+      "heading": "Driver",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Manage assigned deliveries and delivery proof.",
+      "narration": "Driver is for delivery staff. They see assigned routes, accept or reject jobs and capture proof of delivery.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 123.532
+    },
+    {
+      "id": "role-waiter",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 124.532,
+      "end": 134.193,
+      "heading": "Waiter / Server",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Handle event service and attendance.",
+      "narration": "Waiter or Server is for event service staff, with event tasks, attendance and service handovers.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 133.193
+    },
+    {
+      "id": "role-shopping_staff",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 134.193,
+      "end": 146.052,
+      "heading": "Shopping Team",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Manage buy lists, receipts and suppliers.",
+      "narration": "Shopping Team is for purchasing staff. They use the buy now list, capture receipt photos and access supplier contacts.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 145.052
+    },
+    {
+      "id": "role-cleaning_manager",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 146.052,
+      "end": 158.924,
+      "heading": "Cleaning Manager",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Coordinate cleaning teams and handovers.",
+      "narration": "Cleaning Manager is for the cleaning lead. They coordinate the cleaning queue, team availability and handovers, without finance access.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 157.924
+    },
+    {
+      "id": "role-cleaning_staff",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 158.924,
+      "end": 169.745,
+      "heading": "Cleaning Team",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Log cleaning, equipment damage and supplies.",
+      "narration": "Cleaning Team is for hands on cleaning staff, recording post event handovers, equipment damage and low supplies.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 168.745
+    },
+    {
+      "id": "role-client",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 169.745,
+      "end": 182.982,
+      "heading": "Client",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "View personal quotes, orders and payments.",
+      "narration": "Client is for a customer viewing their own quotes, orders and payments. Other clients' records stay separate. Staff rarely need this role.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 181.982
+    },
+    {
+      "id": "review-invitation",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 182.982,
+      "end": 197.608,
+      "heading": "Review the invitation",
+      "route": "Team / Users & roles / Invite staff",
+      "hint": "Check email and role before sending.",
+      "narration": "Review the email and selected role before sending the invitation. The email link lets the teammate set their own password. This demonstration stops before sending.",
+      "focus": [
+        490,
+        150,
+        460,
+        600
+      ],
+      "previewAt": 196.608
+    },
+    {
+      "id": "edit-access",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 197.695,
+      "end": 208.689,
+      "heading": "Add more roles",
+      "route": "Team / Users & roles / Edit access",
+      "hint": "Choose Edit access on the staff record.",
+      "narration": "For an existing teammate, choose Edit access. Tick every role they need. Most staff need one or two.",
+      "focus": null,
+      "previewAt": 207.689
+    },
+    {
+      "id": "primary-role",
+      "source": "tmp/cateringms-video-work/episode-01-all-roles/screen.webm",
+      "start": 208.689,
+      "end": 224.654,
+      "heading": "Choose a primary role",
+      "route": "Team / Users & roles / Edit access",
+      "hint": "Set the starting portal, then save.",
+      "narration": "Choose Set as Primary for their starting portal. They can switch between assigned portals from the persona menu. Choose Save Departments to apply the access. This preview is not saved.",
+      "focus": null,
+      "previewAt": 223.654
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Your workspace is ready for the next step",
+      "detail": "Next: capture the customer request.",
+      "kicker": "CHAPTER 01 / OWNER OR ADMINISTRATOR",
+      "lessonPoints": [
+        {
+          "label": "Saved",
+          "body": "The training menu item is saved and visible in the list."
+        },
+        {
+          "label": "Explained",
+          "body": "All thirteen available roles and their use cases are covered."
+        },
+        {
+          "label": "Next",
+          "body": "Capture an enquiry before preparing the customer quote."
+        }
+      ],
+      "narration": "The training menu item is saved, and you have seen every available role and how to choose a primary portal. The access examples remain previews. Next, capture the customer enquiry so the sales team has a clear event brief."
+    }
+  ],
+  "rate": "-15%",
+  "minimumSceneDuration": 2.5,
+  "audioPadding": 0.55,
+  "chapterLabel": "01 / Set up your menu and team access",
+  "audience": "Owner or administrator",
+  "originalChapter": 1
+}

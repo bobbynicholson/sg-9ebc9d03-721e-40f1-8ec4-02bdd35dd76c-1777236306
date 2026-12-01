@@ -974,6 +974,10 @@ export const quoteService = {
       venue_address: resolvedVenueAddress,
       venue_lat: q.venue_lat ?? null,
       venue_lng: q.venue_lng ?? null,
+      dispatch_origin_is_custom: (q as any).dispatch_origin_is_custom ?? false,
+      dispatch_origin_address: (q as any).dispatch_origin_address ?? null,
+      dispatch_origin_lat: (q as any).dispatch_origin_lat ?? null,
+      dispatch_origin_lng: (q as any).dispatch_origin_lng ?? null,
       // Line-level data (JSON)
       // (orders has no menu_items/equipment_items columns - they live
       //  in order_items / order_equipment. Skipped here.)

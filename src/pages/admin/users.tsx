@@ -1768,30 +1768,34 @@ function AdminUsersPage() {
             </>
           ) : (
           <>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 break-words pr-10 text-base sm:text-lg">
-              <UserPlus className="w-5 h-5 text-slate-600" />
-              Add new user
-            </DialogTitle>
-            <DialogDescription>
-              The account is created on the server and the user receives a one-time email link to set their password. Admins never see or share that password.
-            </DialogDescription>
+          <DialogHeader className={styles.inviteHeader}>
+            <div className={styles.inviteTitleRow}>
+              <span className={styles.inviteIcon}><UserPlus aria-hidden="true" className="h-5 w-5" /></span>
+              <div>
+                <DialogTitle className="break-words pr-8 text-lg font-semibold">Add new user</DialogTitle>
+                <DialogDescription className="mt-1 text-sm leading-5">
+                  Add a teammate and choose the access they need.
+                </DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div>
-              <Label className="text-xs font-semibold text-slate-700 uppercase tracking-wide">Email</Label>
+              <Label htmlFor="invite-email" className="text-sm font-semibold text-slate-700">Email address</Label>
               <Input
+                id="invite-email"
                 type="email"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="e.g. sipho@spitbraaidelivery.co.za"
+                placeholder="e.g. staff@example.com"
                 className="mt-1"
                 autoFocus
               />
             </div>
             <div>
-              <Label className="text-xs font-semibold text-slate-700 uppercase tracking-wide">Full name (optional)</Label>
+              <Label htmlFor="invite-name" className="text-sm font-semibold text-slate-700">Full name <span className="font-normal text-slate-500">(optional)</span></Label>
               <Input
+                id="invite-name"
                 value={inviteName}
                 onChange={(e) => setInviteName(e.target.value)}
                 placeholder="Sipho Dlamini"
@@ -1799,9 +1803,9 @@ function AdminUsersPage() {
               />
             </div>
             <div>
-              <Label className="text-xs font-semibold text-slate-700 uppercase tracking-wide">Role</Label>
+              <Label htmlFor="invite-role" className="text-sm font-semibold text-slate-700">Role</Label>
               <Select value={String(inviteRole)} onValueChange={(v) => setInviteRole(v as UserRole)}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger id="invite-role" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1819,12 +1823,12 @@ function AdminUsersPage() {
               </Select>
             </div>
             {roleMetaFor(inviteRole) && (
-              <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900">
+              <div className={styles.inviteRoleHint}>
                 <strong>{roleMetaFor(inviteRole)?.label}:</strong> {roleMetaFor(inviteRole)?.description}
               </div>
             )}
-            <p className="text-[11px] text-slate-500">
-              Choose the role that matches the person&apos;s responsibility. The role sets their initial portal and access level; additional operational roles can be added later from the user&apos;s row. Super Admin is platform-only and cannot be created from a company Teams Hub.
+            <p className="text-xs leading-5 text-slate-600">
+              This role sets their initial portal and access. You can add operational roles later from their user record. A one-time email link lets them set their own password.
             </p>
           </div>
           <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:gap-2">

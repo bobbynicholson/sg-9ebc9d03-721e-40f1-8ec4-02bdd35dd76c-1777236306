@@ -1,0 +1,234 @@
+{
+  "title": "Client requests booking changes",
+  "subtitle": "Propose changes, review the estimate and wait for catering approval",
+  "section": "CLIENT BOOKING CHANGES",
+  "workflow": "CLIENT / REQUEST CHANGES / CATERING REVIEW",
+  "chapterLabel": "05 / Client requests booking changes",
+  "audience": "Client",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\05-client-requested-booking-changes",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/05-client-requested-booking-changes.mp4",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Review the booking",
+    "02 Propose the changes",
+    "03 Check the request result"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Client requests booking changes",
+      "detail": "Adjust a confirmed booking through a request the catering team reviews.",
+      "narration": "After accepting a quote, the client may need to adjust the booking. This chapter shows a training change request, from the booking link to the saved request awaiting review."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "A change request is a proposal",
+      "detail": "The existing booking stays in place until the request is approved.",
+      "kicker": "CHAPTER 05 / CLIENT",
+      "lessonPoints": [
+        {
+          "label": "Choose the booking",
+          "body": "Open the private booking link and check the correct event."
+        },
+        {
+          "label": "Propose changes",
+          "body": "Adjust the details you need and review the estimated total."
+        },
+        {
+          "label": "Wait for review",
+          "body": "The caterer reviews the request and confirms the final outcome."
+        }
+      ],
+      "narration": "A client change request proposes an adjustment to an existing booking. It does not immediately replace the agreed booking or final price. Check the event, request only the changes you need, and wait for the catering team to review the request."
+    },
+    {
+      "id": "booking",
+      "heading": "Find Request a change",
+      "narration": "Open the booking link from your email. Check the event and find Request a change. A new event date uses the separate Postpone option.",
+      "route": "Client booking / Request a change",
+      "hint": "Use the correct booking and the appropriate change action.",
+      "source": "tmp\\cateringms-video-work\\client-change-insertion\\05-client-requested-booking-changes/screen.webm",
+      "start": 11.52,
+      "end": 21.628999999999998,
+      "intentionalNoSidebar": true,
+      "previewAt": 21.128999999999998
+    },
+    {
+      "id": "editor",
+      "heading": "Review the change editor",
+      "narration": "Request a change opens this editor. Review the current guest count and menu, plus the available equipment, venue and timing controls.",
+      "route": "Request changes / Edit your order",
+      "hint": "The form prepares a request for catering review.",
+      "source": "tmp\\cateringms-video-work\\client-change-insertion\\05-client-requested-booking-changes/screen.webm",
+      "start": 25.4,
+      "end": 35.393,
+      "intentionalNoSidebar": true,
+      "focus": [
+        380,
+        40,
+        680,
+        815
+      ],
+      "previewAt": 34.893
+    },
+    {
+      "id": "guests",
+      "heading": "Adjust the guest count",
+      "narration": "Change the guest count to forty five. Per guest menu quantities update with the count, and the estimate changes. This is a training example.",
+      "route": "Edit your order / Guests",
+      "hint": "Check the proposed quantity and its effect on the menu.",
+      "source": "tmp\\cateringms-video-work\\client-change-insertion\\05-client-requested-booking-changes/screen.webm",
+      "start": 35.76,
+      "end": 46.473,
+      "intentionalNoSidebar": true,
+      "focus": [
+        395,
+        122,
+        645,
+        220
+      ],
+      "previewAt": 45.973
+    },
+    {
+      "id": "options",
+      "heading": "Review menu and equipment choices",
+      "narration": "Review the available dishes and equipment. Add or remove items only if they are part of the change you need. Here we keep the existing menu and equipment.",
+      "route": "Edit your order / Menu and equipment",
+      "hint": "Review choices without adding unwanted items.",
+      "source": "tmp\\cateringms-video-work\\client-change-insertion\\05-client-requested-booking-changes/screen.webm",
+      "start": 46.92,
+      "end": 57.92100000000001,
+      "intentionalNoSidebar": true,
+      "focus": [
+        380,
+        40,
+        680,
+        815
+      ],
+      "previewAt": 57.42100000000001
+    },
+    {
+      "id": "notes",
+      "heading": "Explain the requested change",
+      "narration": "Use venue and timing fields only when those details need changing. Add a specific note so the catering team understands the request.",
+      "route": "Edit your order / Venue, timing and notes",
+      "hint": "Leave unchanged venue and timing fields blank.",
+      "source": "tmp\\cateringms-video-work\\client-change-insertion\\05-client-requested-booking-changes/screen.webm",
+      "start": 58.36,
+      "end": 67.66199999999999,
+      "intentionalNoSidebar": true,
+      "focus": [
+        380,
+        40,
+        680,
+        815
+      ],
+      "previewAt": 67.16199999999999
+    },
+    {
+      "id": "estimate",
+      "heading": "Check the estimated total",
+      "narration": "Review Estimated new total before sending. This is a preview, not the final approved amount. The caterer confirms the price after reviewing the request.",
+      "route": "Edit your order / Estimated total",
+      "hint": "An estimate does not change the current invoice.",
+      "source": "tmp\\cateringms-video-work\\client-change-insertion\\05-client-requested-booking-changes/screen.webm",
+      "start": 68.08,
+      "end": 79.539,
+      "intentionalNoSidebar": true,
+      "focus": [
+        380,
+        40,
+        680,
+        815
+      ],
+      "previewAt": 79.039
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Review once before sending",
+      "detail": "Change availability depends on the booking and its amendment window.",
+      "kicker": "CHAPTER 05 / CLIENT",
+      "lessonPoints": [
+        {
+          "label": "Correct details",
+          "body": "Check guest count, menu quantities and your instructions."
+        },
+        {
+          "label": "Price preview",
+          "body": "Treat the new total as an estimate pending catering review."
+        },
+        {
+          "label": "Request status",
+          "body": "Submit once; a sent request is different from an approved change."
+        }
+      ],
+      "narration": "Before sending, check the proposed details and the estimate. If the booking no longer allows amendments, contact the caterer rather than assuming the request can proceed. Send once and wait for confirmation. The current booking is not changed just by submitting the request."
+    },
+    {
+      "id": "send",
+      "heading": "Send the change request",
+      "narration": "Choose Send change request once, then wait for the product to confirm that the request was received.",
+      "route": "Edit your order / Send change request",
+      "hint": "Submit once and wait for the saved confirmation.",
+      "source": "tmp\\cateringms-video-work\\client-change-insertion\\05-client-requested-booking-changes/screen.webm",
+      "start": 81.2,
+      "end": 110.72,
+      "intentionalNoSidebar": true,
+      "focus": [
+        380,
+        40,
+        680,
+        815
+      ],
+      "previewAt": 110.22
+    },
+    {
+      "id": "result",
+      "heading": "Read the saved confirmation",
+      "narration": "The product confirms the request was sent. It says the caterer will review the changes and confirm the final price by email. The request is still awaiting approval.",
+      "route": "Request changes / Sent confirmation",
+      "hint": "Sent means received for review, not approved.",
+      "source": "tmp\\cateringms-video-work\\client-change-insertion\\05-client-requested-booking-changes/screen.webm",
+      "start": 111.24,
+      "end": 123.02,
+      "intentionalNoSidebar": true,
+      "focus": [
+        380,
+        40,
+        680,
+        815
+      ],
+      "previewAt": 122.52
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The client request is ready for catering review",
+      "detail": "Next: staff manage the confirmed booking and review incoming changes.",
+      "kicker": "CHAPTER 05 / CLIENT",
+      "lessonPoints": [
+        {
+          "label": "Requested",
+          "body": "The training request proposes forty five guests."
+        },
+        {
+          "label": "Still agreed",
+          "body": "The saved booking remains at forty guests until approval."
+        },
+        {
+          "label": "Next",
+          "body": "The catering team reviews the proposal before applying changes."
+        }
+      ],
+      "narration": "The training request is saved and pending review. It proposes forty five guests, while the booking still holds forty guests and its existing total. No amendment was approved in this demonstration. Next, the staff workflow manages the confirmed booking and reviews any requested changes."
+    }
+  ]
+}

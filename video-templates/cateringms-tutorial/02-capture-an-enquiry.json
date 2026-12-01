@@ -1,0 +1,157 @@
+{
+  "title": "Capture an enquiry and event brief",
+  "subtitle": "Start with the customer request, before making a quote.",
+  "section": "ENQUIRY CAPTURE",
+  "workflow": "ENQUIRY CAPTURE",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\02-capture-an-enquiry",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/02-capture-an-enquiry.mp4",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Sales team",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Check the details",
+    "Save actual progress",
+    "Verify the outcome"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Capture an enquiry and event brief",
+      "detail": "Start with the customer request, before making a quote.",
+      "narration": "This chapter is for the sales team. Start with the customer request, before making a quote. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "An enquiry starts the sales journey",
+      "detail": "A request is different from a confirmed booking.",
+      "kicker": "CHAPTER 02 / SALES TEAM",
+      "lessonPoints": [
+        {
+          "label": "Contact",
+          "body": "Record a confirmed email and the person making the request."
+        },
+        {
+          "label": "Event brief",
+          "body": "Capture the date, guests, venue and requirements the customer supplied."
+        },
+        {
+          "label": "Booking status",
+          "body": "Saving a lead records interest; it does not confirm the event."
+        }
+      ],
+      "narration": "An enquiry records what a potential customer needs. It gives the sales team a contact and an event brief to work from. Saving the lead does not confirm the booking, agree a final price, or record any payment."
+    },
+    {
+      "id": "contact",
+      "heading": "Enter the contact",
+      "narration": "Open a new lead. Enter the contact name and email. Use the address the customer has confirmed.",
+      "route": "Sales / Leads / New lead",
+      "hint": "Check the contact details.",
+      "source": "tmp/cateringms-video-work/episode-14/screen.webm",
+      "start": 50.24,
+      "end": 58.528999999999996,
+      "previewAt": 58.028999999999996
+    },
+    {
+      "id": "event",
+      "heading": "Capture the event brief",
+      "narration": "Add the event type and guest count, then the date and start time. Check availability before promising the booking.",
+      "route": "New lead / Event details",
+      "hint": "Capture the requested event details.",
+      "source": "tmp/cateringms-video-work/episode-14/screen.webm",
+      "start": 59.2,
+      "end": 67.489,
+      "previewAt": 66.989
+    },
+    {
+      "id": "context",
+      "heading": "Add venue and requirements",
+      "narration": "Enter the venue and record any dietary or special requests. This example is a training enquiry only.",
+      "route": "New lead / Venue and requests",
+      "hint": "Record the brief accurately.",
+      "source": "tmp/cateringms-video-work/episode-14/screen.webm",
+      "start": 68.08,
+      "end": 76.49799999999999,
+      "previewAt": 75.99799999999999
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Check the brief before saving",
+      "detail": "Missing details become follow-up questions.",
+      "kicker": "CHAPTER 02 / SALES TEAM",
+      "lessonPoints": [
+        {
+          "label": "Email",
+          "body": "Check spelling so later quote communication reaches the right person."
+        },
+        {
+          "label": "Date and guests",
+          "body": "Review the requested date, start time and guest count."
+        },
+        {
+          "label": "Requirements",
+          "body": "Record venue and dietary requests; clarify anything still unknown."
+        }
+      ],
+      "narration": "Before saving, check the email, date, start time and guest count against the customer request. Record the venue and dietary requirements that are known. If something is missing, clarify it before promising availability or preparing the final quote."
+    },
+    {
+      "id": "save",
+      "heading": "Save the enquiry",
+      "narration": "Choose Create Lead once, then wait.",
+      "route": "New lead / Create Lead",
+      "hint": "An enquiry is not a confirmed booking.",
+      "source": "tmp/cateringms-video-work/episode-14/screen.webm",
+      "start": 77.04,
+      "end": 80.04,
+      "previewAt": 78.74000000000001
+    },
+    {
+      "id": "result",
+      "heading": "Verify the saved lead",
+      "narration": "Find the new enquiry in Leads. Review its contact and event details before starting a quote.",
+      "route": "Sales / Leads / Saved enquiry",
+      "hint": "Check the saved enquiry before quoting.",
+      "source": "tmp/cateringms-video-work/episode-14/screen.webm",
+      "start": 108.44,
+      "end": 115.83,
+      "previewAt": 115.33
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The enquiry is saved: what comes next",
+      "detail": "Next: build and review the quote.",
+      "kicker": "CHAPTER 02 / SALES TEAM",
+      "lessonPoints": [
+        {
+          "label": "Saved lead",
+          "body": "The training enquiry appears in Leads with New status."
+        },
+        {
+          "label": "Review",
+          "body": "Its event type, date and guest count are available to check."
+        },
+        {
+          "label": "Next",
+          "body": "Use the brief when creating the quote in the next chapter."
+        }
+      ],
+      "narration": "The training enquiry is now saved in Leads with New status. Review the contact and event brief before continuing. The next chapter shows quote creation and sending. It uses a separate prepared training example, so do not confuse the two customer records."
+    }
+  ],
+  "chapterLabel": "02 / Capture an enquiry and event brief",
+  "audience": "Sales team",
+  "originalChapter": 14
+}

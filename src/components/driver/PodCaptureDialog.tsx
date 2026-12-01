@@ -280,6 +280,26 @@ export function PodCaptureDialog({ open, onOpenChange, orderId, clientName, onSa
           recipientName: recipientName.trim(),
         });
       } else {
+        // The order state machine requires ready -> in_transit -> delivered.
+        // A driver can reach this dialog from more than one screen, so make
+        // the required transit step here too instead of assuming another
+        // screen already saved it.
+        const { data: currentOrder, error: currentOrderError } = await supabase
+          .from("orders")
+          .select("status")
+          .eq("id", orderId)
+          .maybeSingle();
+        if (currentOrderError) throw currentOrderError;
+        if (!currentOrder?.status) throw new Error("This order could not be loaded. Refresh and try again.");
+        const currentStatus = String(currentOrder.status);
+        const { updateOrderStatus } = await import("@/services/order/orderWorkflow");
+        if (!["in_transit", "delivered", "completed"].includes(currentStatus)) {
+          const transitResult = await updateOrderStatus(orderId, "in_transit");
+          if (!transitResult?.success) {
+            throw new Error(transitResult?.error || "The order could not be moved to in transit.");
+          }
+        }
+
         // Wave 45 D2 - two-step write so the status flip routes
         // through orderWorkflow.updateOrderStatus and triggers the
         // full side-effect cascade (status_history, audit_logs,
@@ -299,10 +319,11 @@ export function PodCaptureDialog({ open, onOpenChange, orderId, clientName, onSa
           })
           .eq("id", orderId);
         if (podErr) throw podErr;
-        const { updateOrderStatus } = await import("@/services/order/orderWorkflow");
-        const flipResult = await (updateOrderStatus as any)(orderId, "delivered");
-        if (flipResult && flipResult.ok === false) {
-          throw new Error(flipResult.error || "Status flip to delivered failed");
+        if (!["delivered", "completed"].includes(currentStatus)) {
+          const flipResult = await updateOrderStatus(orderId, "delivered");
+          if (!flipResult?.success) {
+            throw new Error(flipResult?.error || "Status flip to delivered failed");
+          }
         }
       }
 

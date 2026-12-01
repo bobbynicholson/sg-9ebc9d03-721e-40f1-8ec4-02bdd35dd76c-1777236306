@@ -1,0 +1,186 @@
+{
+  "title": "Prepare the kitchen and hand over",
+  "subtitle": "Use the booking requirements to plan and record preparation.",
+  "section": "KITCHEN PREPARATION",
+  "workflow": "KITCHEN PREPARATION",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/09-kitchen-prep-and-handover.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\09-kitchen-prep-and-handover",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Kitchen team",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Record actual progress",
+    "Check the result"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Prepare the kitchen and hand over",
+      "detail": "Use the booking requirements to plan and record preparation.",
+      "narration": "This chapter is for the kitchen team. Use the booking requirements to plan and record preparation. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Preparation starts from the booked requirements",
+      "detail": "The operations example is a separate training rehearsal.",
+      "kicker": "CHAPTER 09 / KITCHEN TEAM",
+      "lessonPoints": [
+        {
+          "label": "Demand",
+          "body": "Guest count and recipe quantities determine ingredient demand."
+        },
+        {
+          "label": "Shortfall",
+          "body": "Compare required quantities with the stock recorded as available."
+        },
+        {
+          "label": "Task progress",
+          "body": "Starting, finishing and handing over are separate actions."
+        }
+      ],
+      "narration": "This operations example uses a separate training rehearsal booking. Start with its guest count, instructions and ingredient requirements. A stock shortfall is a purchasing issue to resolve. Starting a prep task, completing it and handing the order over are separate recorded steps."
+    },
+    {
+      "id": "order",
+      "heading": "Review the prep list",
+      "narration": "Open Prep list and review the booking, guest count and kitchen notes.",
+      "hint": "Check the booking before preparation.",
+      "route": "Kitchen / Prep list",
+      "source": "tmp/cateringms-video-work/episode-07/screen-first.webm",
+      "start": 11.745,
+      "end": 17.192,
+      "previewAt": 16.692
+    },
+    {
+      "id": "ingredients",
+      "heading": "Check ingredients",
+      "narration": "Choose By ingredient to compare scaled demand with available stock and identify shortfalls.",
+      "hint": "Compare required and available quantities.",
+      "route": "Prep list / By ingredient",
+      "source": "tmp/cateringms-video-work/episode-07/screen-first.webm",
+      "start": 17.253,
+      "end": 23.598,
+      "previewAt": 23.098
+    },
+    {
+      "id": "shopping",
+      "heading": "Hand off a shortfall",
+      "narration": "Create a shopping list for missing stock. The shopping team can then see what needs buying.",
+      "hint": "Send missing stock to procurement.",
+      "route": "Prep list / Create shopping list",
+      "source": "tmp/cateringms-video-work/episode-07/screen-first.webm",
+      "start": 23.651,
+      "end": 30.588,
+      "previewAt": 30.088
+    },
+    {
+      "id": "task",
+      "heading": "Open the prep task",
+      "narration": "Open the booking kitchen section. Review the assigned task and planned quantity.",
+      "hint": "Check the task and any allergen notes.",
+      "route": "Order / Kitchen",
+      "source": "tmp/cateringms-video-work/episode-07/screen-first.webm",
+      "start": 49.234,
+      "end": 55.708,
+      "previewAt": 55.208
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Check readiness before you record progress",
+      "detail": "Use the product to record what actually happened.",
+      "kicker": "CHAPTER 09 / KITCHEN TEAM",
+      "lessonPoints": [
+        {
+          "label": "Before Start",
+          "body": "Review the task and make sure required ingredients are available."
+        },
+        {
+          "label": "Before Done",
+          "body": "Check the preparation work and any visible instructions."
+        },
+        {
+          "label": "Before handover",
+          "body": "Sign over only after the order is loaded for the driver."
+        }
+      ],
+      "narration": "Review the task and ingredient readiness before starting preparation. Record completion when the work is finished, and check the displayed staff member and time. Sign over to the driver only when the order is loaded. The chapter demonstrates these steps as a training rehearsal."
+    },
+    {
+      "id": "start",
+      "heading": "Start preparation",
+      "narration": "When ingredients are available, choose Start to record that preparation has begun. This is a training rehearsal.",
+      "hint": "Start when the work actually begins.",
+      "route": "Kitchen / Start task",
+      "source": "tmp/cateringms-video-work/episode-07/screen-prep-actions.webm",
+      "start": 7.12,
+      "end": 15.268999999999998,
+      "previewAt": 14.768999999999998
+    },
+    {
+      "id": "done",
+      "heading": "Finish and verify",
+      "narration": "Check that the task shows Done, with its completion time and staff member.",
+      "hint": "Verify the completed task before handover.",
+      "route": "Kitchen / Complete task",
+      "source": "tmp/cateringms-video-work/episode-07/screen.webm",
+      "start": 6.8,
+      "end": 8.5,
+      "previewAt": 7.6,
+      "focus": [
+        350,
+        220,
+        1060,
+        140
+      ],
+      "playbackRate": 0.35
+    },
+    {
+      "id": "handover",
+      "heading": "Hand over to the driver",
+      "narration": "When the food is loaded, choose Sign over to driver. Check the saved handover confirmation.",
+      "hint": "Sign over only when the order is loaded.",
+      "route": "Order / Kitchen / Driver handover",
+      "source": "tmp/cateringms-video-work/episode-07/screen.webm",
+      "start": 6.8,
+      "end": 13.701999999999998,
+      "previewAt": 13.201999999999998
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Preparation and handover are recorded",
+      "detail": "Next: the shopper follows a stock shortfall.",
+      "kicker": "CHAPTER 09 / KITCHEN TEAM",
+      "lessonPoints": [
+        {
+          "label": "Prep status",
+          "body": "The task shows Done with a completion time and staff member."
+        },
+        {
+          "label": "Handover",
+          "body": "The recorded handover is visible in the booking."
+        },
+        {
+          "label": "Next",
+          "body": "Shopping follows the shortfall into a buy list and stock check."
+        }
+      ],
+      "narration": "The prep task shows Done, and the training handover is recorded. These statuses describe the work shown; they do not replace checking the actual food and loading. Next, the shopping chapter follows the missing ingredient from the buy list to the recorded stock quantity."
+    }
+  ],
+  "chapterLabel": "09 / Prepare the kitchen and hand over",
+  "audience": "Kitchen team",
+  "originalChapter": 7
+}

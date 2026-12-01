@@ -1,0 +1,157 @@
+{
+  "title": "Receive returns and close cleaning tasks",
+  "subtitle": "Separate the returned count from the cleaning work still to do.",
+  "section": "CLEANING & EQUIPMENT",
+  "workflow": "CLEANING & EQUIPMENT",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/14-equipment-returns-and-cleaning-tasks.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\14-equipment-returns-and-cleaning-tasks",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Cleaning team",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Record actual progress",
+    "Check the result"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Receive returns and close cleaning tasks",
+      "detail": "Separate the returned count from the cleaning work still to do.",
+      "narration": "This chapter is for the cleaning team. Separate the returned count from the cleaning work still to do. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Counted returns and finished washing differ",
+      "detail": "A returned item may still need cleaning.",
+      "kicker": "CHAPTER 14 / CLEANING TEAM",
+      "lessonPoints": [
+        {
+          "label": "Checklist task",
+          "body": "A task has its own start, completion and work note."
+        },
+        {
+          "label": "Return count",
+          "body": "Verify the quantity actually received against the expected count."
+        },
+        {
+          "label": "Washing queue",
+          "body": "Receiving equipment can create a separate washing job."
+        }
+      ],
+      "narration": "Treat the cleaning checklist and the returned equipment count as separate records. Completing a checklist does not prove every item is back. Receiving the equipment records its count, but the returned items may still have a washing job to finish before becoming available."
+    },
+    {
+      "id": "tasks",
+      "heading": "Find your task",
+      "narration": "Open Task board and review the assigned cleaning task, area, instructions and scheduled time.",
+      "hint": "Check the task and assignment.",
+      "route": "Cleaning / Task board",
+      "source": "tmp/cateringms-video-work/episode-12/screen-main.webm",
+      "start": 3.76,
+      "end": 10.818,
+      "previewAt": 10.318
+    },
+    {
+      "id": "start",
+      "heading": "Start the task",
+      "narration": "Choose Start when cleaning begins. Confirm that the task moves to In progress.",
+      "hint": "Record the start of the work.",
+      "route": "Task board / Start",
+      "source": "tmp/cateringms-video-work/episode-12/screen-main.webm",
+      "start": 11.24,
+      "end": 17.728,
+      "previewAt": 17.228
+    },
+    {
+      "id": "complete",
+      "heading": "Record completion",
+      "narration": "Choose Done when the work is finished. Add a completion note and save it.",
+      "hint": "Describe the completed work.",
+      "route": "Task board / Done",
+      "source": "tmp/cateringms-video-work/episode-12/screen-main.webm",
+      "start": 18.16,
+      "end": 24.102999999999998,
+      "previewAt": 23.602999999999998
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Verify what came back before confirming",
+      "detail": "Count the physical items and record actual exceptions.",
+      "kicker": "CHAPTER 14 / CLEANING TEAM",
+      "lessonPoints": [
+        {
+          "label": "Expected",
+          "body": "The handover shows the quantity sent back."
+        },
+        {
+          "label": "Actual",
+          "body": "Enter the number actually received, rather than copying the expectation."
+        },
+        {
+          "label": "Exceptions",
+          "body": "Report shortages or damage when they are found."
+        }
+      ],
+      "narration": "Compare the handover expectation with a physical count before confirming the return. Enter what actually arrived. If items are missing or damaged, record the real exception rather than changing the count to make it match. This training example receives both demo carriers."
+    },
+    {
+      "id": "equipment",
+      "heading": "Review equipment returns",
+      "narration": "In Returns, choose Verify Count. Enter the actual count, then confirm verification. This training return has two carriers.",
+      "hint": "Count the actual returns before confirming.",
+      "route": "Cleaning / Equipment returns",
+      "source": "tmp/cateringms-video-work/episode-12/screen-equipment.webm",
+      "start": 4.6,
+      "end": 15.161,
+      "previewAt": 14.661
+    },
+    {
+      "id": "result",
+      "heading": "Check close-out status",
+      "narration": "Return to the task board and confirm that the completed task is no longer open.",
+      "hint": "Verify that the task is closed.",
+      "route": "Cleaning / Open tasks",
+      "source": "tmp/cateringms-video-work/episode-12/screen.webm",
+      "start": 4.28,
+      "end": 10.094999999999999,
+      "previewAt": 9.594999999999999
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The checklist and return count are saved",
+      "detail": "Next: finish the equipment washing job.",
+      "kicker": "CHAPTER 14 / CLEANING TEAM",
+      "lessonPoints": [
+        {
+          "label": "Task closed",
+          "body": "The completed checklist is no longer open on the task board."
+        },
+        {
+          "label": "Count received",
+          "body": "Two training carriers are recorded as received."
+        },
+        {
+          "label": "Next",
+          "body": "The separate washing job still needs to be completed."
+        }
+      ],
+      "narration": "The checklist task is closed and both training carriers are recorded as received. The washing work is still a separate step, so do not stop at the return count. Next, the washing chapter completes that job and checks the available equipment quantity."
+    }
+  ],
+  "chapterLabel": "14 / Receive returns and close cleaning tasks",
+  "audience": "Cleaning team",
+  "originalChapter": 12
+}

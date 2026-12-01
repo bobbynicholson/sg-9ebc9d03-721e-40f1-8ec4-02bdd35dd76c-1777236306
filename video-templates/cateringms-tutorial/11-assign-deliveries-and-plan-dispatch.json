@@ -1,0 +1,158 @@
+{
+  "title": "Assign deliveries and plan dispatch",
+  "subtitle": "Give the driver a clear, checked delivery assignment.",
+  "section": "DISPATCH PLANNING",
+  "workflow": "DISPATCH PLANNING",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/11-assign-deliveries-and-plan-dispatch.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\11-assign-deliveries-and-plan-dispatch",
+  "minimumSceneDuration": 2.5,
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Dispatch coordinator",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Review the details",
+    "Record actual progress",
+    "Check the result"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Assign deliveries and plan dispatch",
+      "detail": "Give the driver a clear, checked delivery assignment.",
+      "narration": "This chapter is for the dispatch coordinator. Give the driver a clear, checked delivery assignment. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Dispatch connects the booking to a driver",
+      "detail": "Assignment is the start of the delivery handoff.",
+      "kicker": "CHAPTER 11 / DISPATCH COORDINATOR",
+      "lessonPoints": [
+        {
+          "label": "Booking details",
+          "body": "Review event time, venue and the work awaiting assignment."
+        },
+        {
+          "label": "Driver fit",
+          "body": "Review available drivers before choosing the assignment."
+        },
+        {
+          "label": "Run sheet",
+          "body": "Check the delivery sequence and event details before departure."
+        }
+      ],
+      "narration": "Dispatch turns the delivery requirement into a clear assignment. Review the event time and venue before choosing a driver. Then check the assigned coverage and run sheet. An assignment is a handoff for work to begin; it is not proof that the delivery is complete."
+    },
+    {
+      "id": "queue",
+      "heading": "Review the queue",
+      "narration": "Open Dispatch and review the event time, venue and missing driver assignments.",
+      "hint": "Prioritize uncovered bookings.",
+      "route": "Sidebar / Dispatch",
+      "source": "tmp/cateringms-video-work/episode-09/screen.webm",
+      "start": 7.293,
+      "end": 13.236,
+      "previewAt": 12.736
+    },
+    {
+      "id": "assign",
+      "heading": "Choose a driver",
+      "narration": "Choose Assign driver and review the available drivers and their fit.",
+      "hint": "Match the driver to the delivery.",
+      "route": "Dispatch / Assign driver",
+      "source": "tmp/cateringms-video-work/episode-09/screen.webm",
+      "start": 13.325,
+      "end": 18.25,
+      "previewAt": 17.75
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Choose the driver, then verify the queue",
+      "detail": "Check what saved before assigning again.",
+      "kicker": "CHAPTER 11 / DISPATCH COORDINATOR",
+      "lessonPoints": [
+        {
+          "label": "Select once",
+          "body": "Choosing the driver confirms the assignment in this view."
+        },
+        {
+          "label": "Wait",
+          "body": "Let the queue refresh after the selection."
+        },
+        {
+          "label": "Check coverage",
+          "body": "Review the saved driver, kitchen coverage and timing requirements."
+        }
+      ],
+      "narration": "Choosing a driver confirms the assignment in this view. Make the selection once and wait for the queue to refresh. Check the saved driver and the booking coverage afterward. Review the vehicle and timing requirements with the team before departure."
+    },
+    {
+      "id": "save",
+      "heading": "Save the assignment",
+      "narration": "Choose a driver to confirm the assignment, then wait for the queue to refresh.",
+      "hint": "Save once and verify the assignment.",
+      "route": "Dispatch / Confirm assignment",
+      "source": "tmp/cateringms-video-work/episode-09/screen.webm",
+      "start": 18.378,
+      "end": 23.924,
+      "previewAt": 23.424
+    },
+    {
+      "id": "coverage",
+      "heading": "Check coverage",
+      "narration": "Review the assigned driver and chef. Check vehicle and timing requirements before departure.",
+      "hint": "Check driver, kitchen and vehicle coverage.",
+      "route": "Dispatch / Assigned booking",
+      "source": "tmp/cateringms-video-work/episode-09/screen.webm",
+      "start": 24.015,
+      "end": 31.268,
+      "previewAt": 30.768
+    },
+    {
+      "id": "sheet",
+      "heading": "Review the run sheet",
+      "narration": "Use the run sheet to review the delivery sequence and event details. Check readiness before dispatch.",
+      "hint": "Review the delivery plan.",
+      "route": "Dispatch / Run sheet",
+      "source": "tmp/cateringms-video-work/episode-09/screen.webm",
+      "start": 66.877,
+      "end": 74.758,
+      "previewAt": 74.258,
+      "intentionalNoSidebar": true
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "The assignment is ready for the driver",
+      "detail": "Next: collection, delivery and proof.",
+      "kicker": "CHAPTER 11 / DISPATCH COORDINATOR",
+      "lessonPoints": [
+        {
+          "label": "Assigned",
+          "body": "The selected training driver appears on the booking."
+        },
+        {
+          "label": "Checked",
+          "body": "The delivery run sheet provides the event sequence and details."
+        },
+        {
+          "label": "Next",
+          "body": "The driver records milestones and delivery evidence."
+        }
+      ],
+      "narration": "The training driver is assigned, and the run sheet is available for review. Dispatch should still check readiness before the driver leaves. Next, the driver portal shows collection and arrival milestones, followed by clearly labelled training proof of delivery."
+    }
+  ],
+  "chapterLabel": "11 / Assign deliveries and plan dispatch",
+  "audience": "Dispatch coordinator",
+  "originalChapter": 9
+}

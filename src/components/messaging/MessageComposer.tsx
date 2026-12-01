@@ -105,8 +105,8 @@ export interface MessageComposerProps {
   fromName?: string;
   /** Footer help line under the textarea. */
   footerHint?: string;
-  /** Called after the operator picks a send channel so the caller can
-   *  log a touch / mark as contacted. Optional. */
+  /** Called after a confirmed platform send. Opening or copying an
+   * external draft does not confirm that it was sent. */
   onSent?: (channel: "direct" | "gmail" | "outlook" | "mailto" | "clipboard" | "whatsapp") => void;
   /** Optional authenticated server delivery action. */
   directEmail?: DirectEmailSend;
@@ -163,7 +163,7 @@ export function MessageComposer({
   };
 
   const handleSent = (channel: "direct" | "gmail" | "outlook" | "mailto" | "clipboard" | "whatsapp") => {
-    if (onSent) onSent(channel);
+    if (channel === "direct" && onSent) onSent(channel);
   };
 
   const handleDirectSend = async () => {
@@ -191,7 +191,7 @@ export function MessageComposer({
         throw new Error(String(data?.error || "The email could not be sent."));
       }
       setDirectSent(true);
-      toast({ title: "Email sent", description: `Delivered directly to ${recipient.email}.` });
+      toast({ title: "Email sent", description: `Sent using your company email sender to ${recipient.email}.` });
       handleSent("direct");
     } catch (error: any) {
       const message = error?.message || "The email could not be sent.";

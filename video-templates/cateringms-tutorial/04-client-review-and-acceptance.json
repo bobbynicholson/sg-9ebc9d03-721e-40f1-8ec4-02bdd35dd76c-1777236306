@@ -1,0 +1,179 @@
+{
+  "output": "C:/Users/raj/OneDrive/Pictures/CateringMS Marketing Videos/04-client-review-and-acceptance.mp4",
+  "work": "tmp\\cateringms-video-work\\client-change-insertion\\04-client-review-and-acceptance",
+  "tenantLabel": "CateringMS Training Kitchen",
+  "minimumSceneDuration": 2.5,
+  "title": "Review and accept a quote",
+  "subtitle": "Review the quote before confirming the booking.",
+  "section": "CLIENT QUOTE",
+  "workflow": "QUOTE LINK / REVIEW / ACCEPT / BOOKING",
+  "finalStateVerified": true,
+  "openingSteps": [
+    "01 Client",
+    "02 Follow the workflow",
+    "03 Check the result"
+  ],
+  "closingSteps": [
+    "Details reviewed",
+    "Acceptance recorded",
+    "Check first payment"
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "card",
+      "heading": "Review and accept a quote",
+      "detail": "Review the quote before confirming the booking.",
+      "narration": "This chapter is for the client. Review the quote before confirming the booking. Follow the training example, then check the saved or displayed result."
+    },
+    {
+      "id": "learn-the-workflow",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Know what you are accepting",
+      "detail": "Review the event and the commercial details together.",
+      "kicker": "CHAPTER 04 / CLIENT",
+      "lessonPoints": [
+        {
+          "label": "Event details",
+          "body": "Check date, guest count and venue against your request."
+        },
+        {
+          "label": "Menu and price",
+          "body": "Review included items, quantities and the total."
+        },
+        {
+          "label": "Terms",
+          "body": "Read the first payment and the caterer's payment instructions."
+        }
+      ],
+      "narration": "Before accepting, compare the event details with your request and read what the price includes. Check the requested first payment and the payment terms. If anything is unclear, ask the caterer to correct or explain it before you confirm."
+    },
+    {
+      "id": "reference",
+      "heading": "Open the quote link",
+      "narration": "Open the quote link from the email. Check the quote reference and client details.",
+      "hint": "Check that this is your quote.",
+      "route": "Client quote / Review",
+      "source": "tmp/cateringms-video-work/episode-03/screen.webm",
+      "start": 3.52,
+      "end": 10.151,
+      "previewAt": 9.451
+    },
+    {
+      "id": "event",
+      "heading": "Check the event",
+      "narration": "Check the event date, guest count and venue before accepting.",
+      "hint": "Review the date, guests and venue.",
+      "route": "Client quote / Review",
+      "source": "tmp/cateringms-video-work/episode-03/screen.webm",
+      "start": 10.193,
+      "end": 15.385,
+      "previewAt": 14.685
+    },
+    {
+      "id": "pricing",
+      "heading": "Review menu and price",
+      "narration": "Review the menu, quantities, total and requested first payment.",
+      "hint": "Check what is included and due now.",
+      "route": "Client quote / Review",
+      "source": "tmp/cateringms-video-work/episode-03/screen.webm",
+      "start": 15.419,
+      "end": 21.113,
+      "previewAt": 20.413
+    },
+    {
+      "id": "terms",
+      "heading": "Read payment terms",
+      "narration": "Read the payment terms. Online payment is not configured in this demo, so follow the caterer payment instructions.",
+      "hint": "Review terms and payment instructions.",
+      "route": "Client quote / Review",
+      "source": "tmp/cateringms-video-work/episode-03/screen.webm",
+      "start": 21.148,
+      "end": 30.037,
+      "previewAt": 29.337
+    },
+    {
+      "id": "check-before-action",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Acceptance records your decision",
+      "detail": "It does not by itself record a payment.",
+      "kicker": "CHAPTER 04 / CLIENT",
+      "lessonPoints": [
+        {
+          "label": "Confirm the name",
+          "body": "Use the name of the person confirming acceptance."
+        },
+        {
+          "label": "Submit once",
+          "body": "Wait for the saved result after choosing Accept quote."
+        },
+        {
+          "label": "Payment instructions",
+          "body": "Use the payment options actually shown by the caterer."
+        }
+      ],
+      "narration": "Acceptance confirms your decision about this quote. Enter the confirming name and submit once, then wait for the saved result. This demo has no configured online payment option, so the chapter follows the payment instructions displayed by the caterer."
+    },
+    {
+      "id": "name",
+      "heading": "Confirm your name",
+      "narration": "Choose Accept this quote, then enter your name.",
+      "hint": "Enter the name confirming acceptance.",
+      "route": "Client quote / Accept",
+      "source": "tmp/cateringms-video-work/episode-03/screen.webm",
+      "start": 30.075,
+      "end": 36.336,
+      "previewAt": 35.635999999999996
+    },
+    {
+      "id": "accept",
+      "heading": "Accept the quote",
+      "narration": "Choose Accept quote once, then wait for the result.",
+      "hint": "Submit once and wait for confirmation.",
+      "route": "Client quote / Accept",
+      "source": "tmp/cateringms-video-work/episode-03/screen.webm",
+      "start": 36.39,
+      "end": 49.416,
+      "previewAt": 48.715999999999994
+    },
+    {
+      "id": "result",
+      "heading": "Check the outcome",
+      "narration": "Acceptance is saved. Check the booking and first payment details before continuing.",
+      "hint": "Check acceptance, booking and first payment.",
+      "route": "Client quote / Confirmation",
+      "source": "tmp/cateringms-video-work/episode-03/result-live.webm",
+      "start": 20.029,
+      "end": 28.204,
+      "previewAt": 27.204
+    },
+    {
+      "id": "chapter-recap",
+      "type": "card",
+      "layout": "lesson",
+      "heading": "Acceptance is saved: check the booking",
+      "detail": "Next: the client can request a booking change.",
+      "kicker": "CHAPTER 04 / CLIENT",
+      "lessonPoints": [
+        {
+          "label": "Accepted",
+          "body": "The quote acceptance is saved in the product."
+        },
+        {
+          "label": "Booking",
+          "body": "Check the resulting booking and first payment details."
+        },
+        {
+          "label": "Next",
+          "body": "The next chapter shows an optional client change request before staff review."
+        }
+      ],
+      "narration": "The acceptance is saved, and the booking information is available to check. Review the event and requested first payment again. If details need adjusting after acceptance, the next chapter shows how the client requests changes for the catering team to review."
+    }
+  ],
+  "chapterLabel": "04 / Review and accept a quote",
+  "audience": "Client",
+  "originalChapter": 3
+}

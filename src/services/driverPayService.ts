@@ -34,6 +34,7 @@ import {
   saveRoleHandoffNote,
 } from "@/services/roleClockService";
 import { getDriverTripDistance, type DriverTripDistance } from "@/services/driver/tripDistance";
+import { needsDeliveryDistanceReview } from "@/lib/deliveryDistanceReview";
 
 type Sb = SupabaseClient<any> | any;
 
@@ -131,8 +132,12 @@ export interface DeliveryPayLine {
   distance_km: number;
   distance_rate: number;
   distance_pay: number;
+  /** Distance pay withheld because the saved route is implausible vs its pins. */
+  distance_pay_held?: number;
   callout_fee: number;
   total: number;
+  route_distance_review_required?: boolean;
+  route_distance_review_reason?: string | null;
 }
 
 export interface DriverPaySummary {
@@ -144,10 +149,13 @@ export interface DriverPaySummary {
     hourly_pay: number;
     distance_total_km: number;
     distance_unrecorded_deliveries?: number;
+    distance_pay_held?: number;
+    distance_km_held?: number;
     distance_pay: number;
     callout_pay: number;
     grand_total: number;
     shifts_needing_review?: number;
+    deliveries_needing_review?: number;
   };
 }
 
@@ -473,35 +481,91 @@ type DeliveryPaySource = {
   locked_base_fee?: number | null;
   locked_total?: number | null;
   locked_calculated_distance?: number | null;
+  /** One-way straight-line distance from the order's dispatch kitchen pin. */
+  direct_distance_km?: number | null;
 };
 
+const GPS_DISTANCE_REVIEW_RATIO = 1.5;
+const GPS_DISTANCE_REVIEW_MIN_OVERAGE_KM = 5;
+
+function isMaterialGpsRouteOverage(actualDistanceKm: number | null | undefined, expectedDistanceKm: number): boolean {
+  const actual = Number(actualDistanceKm);
+  return Number.isFinite(actual)
+    && Number.isFinite(expectedDistanceKm)
+    && expectedDistanceKm > 0
+    && actual > expectedDistanceKm * GPS_DISTANCE_REVIEW_RATIO
+    && actual - expectedDistanceKm >= GPS_DISTANCE_REVIEW_MIN_OVERAGE_KM;
+}
+
 function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRates): DeliveryPayLine {
-  const oneWayKm = Math.max(0, Number(source.delivery_distance_km) || 0);
+  const sourceOneWayKm = Number(source.delivery_distance_km);
+  const oneWayKm = Number.isFinite(sourceOneWayKm) && sourceOneWayKm > 0 ? sourceOneWayKm : 0;
+  const recordedGpsKm = Number(source.gps_distance_km);
+  const expectedRoundTripKm = Number(source.gps_expected_distance_km);
+  const gpsOverExpected = source.gps_distance_status === "complete"
+    && isMaterialGpsRouteOverage(recordedGpsKm, expectedRoundTripKm);
+  const routeNeedsReview = !!source.gps_distance_review_required || gpsOverExpected;
+  // gps_expected_distance_km is stored as the round-trip route estimate.
+  // A complete GPS trace can still be wrong (for example, repeated GPS
+  // jumps that each look plausible on their own), so a flagged route must
+  // settle against this estimate until an admin reviews it.
+  const reviewDistanceKm = Number.isFinite(expectedRoundTripKm) && expectedRoundTripKm > 0
+    ? expectedRoundTripKm
+    : +(oneWayKm * 2).toFixed(2);
   const label = {
     order_number: source.order_number ?? null,
     event_date: source.event_date ?? null,
     event_name: source.event_name ?? null,
     line_id: source.line_id || source.id,
     sitting_sequence: source.sitting_sequence ?? null,
-    distance_source: source.gps_distance_status === "complete" && Number(source.gps_distance_km) > 0
-      ? "gps_actual" as const
-      : source.distance_source || "order" as const,
+    distance_source: routeNeedsReview
+      ? source.sitting_sequence != null ? "booking_route_split" as const : "order" as const
+      : source.gps_distance_status === "complete" && Number(source.gps_distance_km) > 0
+        ? "gps_actual" as const
+        : source.distance_source || "order" as const,
     gps_distance_km: source.gps_distance_km ?? null,
     gps_trip_duration_minutes: source.gps_trip_duration_minutes ?? null,
     gps_distance_status: source.gps_distance_status ?? "not_available",
     gps_expected_distance_km: source.gps_expected_distance_km ?? null,
-    gps_distance_review_required: !!source.gps_distance_review_required,
-    gps_distance_review_reason: source.gps_distance_review_reason ?? null,
+    gps_distance_review_required: routeNeedsReview,
+    gps_distance_review_reason: source.gps_distance_review_reason
+      ?? (gpsOverExpected
+        ? `GPS recorded ${recordedGpsKm.toFixed(1)} km against an estimated ${expectedRoundTripKm.toFixed(1)} km round trip. Review the route before approving settlement.`
+        : null),
+  };
+  const reviewRouteDistance = (line: DeliveryPayLine): DeliveryPayLine => {
+    if (!needsDeliveryDistanceReview(line.distance_km, source.direct_distance_km)) return line;
+    const heldPay = line.distance_pay;
+    return {
+      ...line,
+      // Keep questionable mileage visible for investigation, but do not
+      // include it in the payable total until an admin verifies the pins.
+      distance_pay: 0,
+      distance_pay_held: heldPay,
+      total: +line.callout_fee.toFixed(2),
+      route_distance_review_required: true,
+      route_distance_review_reason: source.direct_distance_km != null && Number.isFinite(Number(source.direct_distance_km))
+        ? `Saved mileage is ${line.distance_km.toFixed(2)} km round trip, far above the ${(Number(source.direct_distance_km) * 2).toFixed(2)} km straight-line round trip from the dispatch kitchen pin. Verify the kitchen and venue before paying this distance.`
+        : `Saved mileage is ${line.distance_km.toFixed(2)} km round trip, but the dispatch kitchen or venue coordinates are missing. Verify the pins before paying this distance.`,
+    };
   };
 
   if (source.locked_total != null) {
     const hasCompleteGpsDistance = source.gps_distance_status === "complete"
       && Number(source.gps_distance_km) >= 0;
-    const distanceKm = hasCompleteGpsDistance
+    const lockedDistanceRate = source.locked_distance_fee != null
+      && Number(source.locked_calculated_distance) > 0
+      ? Number(source.locked_distance_fee) / Number(source.locked_calculated_distance)
+      : rates.distance_rate_per_km;
+    const distanceKm = routeNeedsReview
+      ? reviewDistanceKm
+      : hasCompleteGpsDistance
       ? Number(source.gps_distance_km)
       : resolveRoundTripDistanceKm(source.locked_calculated_distance, oneWayKm);
     const incompleteDistanceSnapshot = Number(source.locked_calculated_distance || 0) <= 0 && oneWayKm > 0;
-    const distancePay = hasCompleteGpsDistance
+    const distancePay = routeNeedsReview
+      ? +(distanceKm * lockedDistanceRate).toFixed(2)
+      : hasCompleteGpsDistance
       ? source.locked_distance_fee != null
         ? +Number(source.locked_distance_fee).toFixed(2)
         : +(distanceKm * rates.distance_rate_per_km).toFixed(2)
@@ -509,26 +573,42 @@ function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRat
       ? +(distanceKm * rates.distance_rate_per_km).toFixed(2)
       : +Number(source.locked_distance_fee || 0).toFixed(2);
     const calloutFee = +Number(source.locked_base_fee || 0).toFixed(2);
-    return {
+    return reviewRouteDistance({
       order_id: source.id,
       ...label,
       distance_km: distanceKm,
-      distance_rate: !incompleteDistanceSnapshot && distanceKm > 0 && source.locked_distance_fee != null
+      distance_rate: routeNeedsReview
+        ? lockedDistanceRate
+        : !incompleteDistanceSnapshot && distanceKm > 0 && source.locked_distance_fee != null
         ? +(Number(source.locked_distance_fee) / distanceKm).toFixed(2)
         : rates.distance_rate_per_km,
       distance_pay: distancePay,
       callout_fee: calloutFee,
-      total: incompleteDistanceSnapshot
+      total: routeNeedsReview || incompleteDistanceSnapshot
         ? +(distancePay + calloutFee).toFixed(2)
         : +Number(source.locked_total || 0).toFixed(2),
-    };
+    });
+  }
+
+  if (routeNeedsReview) {
+    const distancePay = +(reviewDistanceKm * rates.distance_rate_per_km).toFixed(2);
+    const calloutFee = +rates.base_callout_fee.toFixed(2);
+    return reviewRouteDistance({
+      order_id: source.id,
+      ...label,
+      distance_km: reviewDistanceKm,
+      distance_rate: rates.distance_rate_per_km,
+      distance_pay: distancePay,
+      callout_fee: calloutFee,
+      total: +(distancePay + calloutFee).toFixed(2),
+    });
   }
 
   if (source.gps_distance_status === "complete" && Number(source.gps_distance_km) >= 0) {
     const distanceKm = Number(source.gps_distance_km);
     const distancePay = +(distanceKm * rates.distance_rate_per_km).toFixed(2);
     const calloutFee = +rates.base_callout_fee.toFixed(2);
-    return {
+    return reviewRouteDistance({
       order_id: source.id,
       ...label,
       distance_km: distanceKm,
@@ -536,12 +616,44 @@ function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRat
       distance_pay: distancePay,
       callout_fee: calloutFee,
       total: +(distancePay + calloutFee).toFixed(2),
-    };
+    });
   }
 
-  return {
+  return reviewRouteDistance({
     ...calculateDeliveryPay({ id: source.id, delivery_distance_km: oneWayKm }, rates),
     ...label,
+  });
+}
+
+function isDeliveryRecordCompleted(record: {
+  status?: string | null;
+  delivered_at?: string | null;
+  completed_at?: string | null;
+} | null | undefined): boolean {
+  return ["delivered", "completed"].includes(String(record?.status || "").toLowerCase())
+    || !!record?.delivered_at
+    || !!record?.completed_at;
+}
+
+function deliverySourceFromAssignment(row: any, order: any): DeliveryPaySource & { driver_id: string } {
+  return {
+    id: order.id,
+    line_id: row.id || order.id,
+    driver_id: row.driver_id,
+    order_number: order.order_number ?? null,
+    event_date: order.event_date ?? null,
+    event_name: order.event_name ?? null,
+    delivery_distance_km: resolveDeliveryDistanceKm(order),
+    locked_distance_fee: row.distance_fee ?? null,
+    locked_base_fee: row.base_fee ?? null,
+    locked_total: row.total_earnings ?? null,
+    locked_calculated_distance: row.calculated_distance ?? null,
+    gps_distance_km: row.gps_distance_km == null ? null : Number(row.gps_distance_km),
+    gps_trip_duration_minutes: row.gps_trip_duration_minutes == null ? null : Number(row.gps_trip_duration_minutes),
+    gps_expected_distance_km: row.gps_expected_distance_km == null ? null : Number(row.gps_expected_distance_km),
+    gps_distance_status: row.gps_distance_status || "not_available",
+    gps_distance_review_required: !!row.gps_distance_review_required,
+    gps_distance_review_reason: row.gps_distance_review_reason ?? null,
   };
 }
 
@@ -553,6 +665,8 @@ type SittingOrderForPay = {
   event_name: string | null;
   delivery_distance_km: number | null;
   region_id: string | null;
+  dispatch_origin_lat?: number | null;
+  dispatch_origin_lng?: number | null;
   venue_lat: number | null;
   venue_lng: number | null;
   quote?: DeliveryDistanceSource["quote"];
@@ -576,6 +690,28 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   const a = Math.sin(dLat / 2) ** 2
     + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLng / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function validPoint(row: { lat?: unknown; lng?: unknown } | null | undefined): { lat: number; lng: number } | null {
+  if (!row || row.lat == null || row.lng == null) return null;
+  const lat = Number(row.lat);
+  const lng = Number(row.lng);
+  return Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180
+    ? { lat, lng }
+    : null;
+}
+
+function directRouteDistanceKm(
+  order: { region_id?: string | null; dispatch_origin_lat?: number | null; dispatch_origin_lng?: number | null; venue_lat?: number | null; venue_lng?: number | null },
+  regions: Map<string, { lat: number | null; lng: number | null }>,
+  companyOrigin: { lat: number | null; lng: number | null } | null,
+): number | null {
+  const origin = validPoint({ lat: order.dispatch_origin_lat, lng: order.dispatch_origin_lng })
+    || validPoint(order.region_id ? regions.get(order.region_id) : null)
+    || validPoint(companyOrigin);
+  const destination = validPoint({ lat: order.venue_lat, lng: order.venue_lng });
+  if (!origin || !destination) return null;
+  return haversineKm(origin.lat, origin.lng, destination.lat, destination.lng);
 }
 
 /**
@@ -632,7 +768,7 @@ async function listCompletedSittingDeliveries(
   if (opts.driverIds.length === 0) return [];
   const { data, error } = await (client as any)
     .from("driver_assignments")
-    .select("id,order_id,driver_id,service_sitting_id,base_fee,distance_fee,total_earnings,calculated_distance,gps_distance_km,gps_trip_duration_minutes,gps_expected_distance_km,gps_distance_status,gps_distance_review_required,gps_distance_review_reason,sitting:service_sittings!driver_assignments_service_sitting_id_fkey(id,sequence_number,venue_lat,venue_lng),order:orders!driver_assignments_order_id_fkey(id,event_date,status,order_number,event_name,delivery_distance_km,region_id,venue_lat,venue_lng,quote:quotes!orders_quote_id_fkey(delivery_distance_km),service_sittings(id,sequence_number,status,venue_lat,venue_lng))")
+    .select("id,order_id,driver_id,service_sitting_id,base_fee,distance_fee,total_earnings,calculated_distance,gps_distance_km,gps_trip_duration_minutes,gps_expected_distance_km,gps_distance_status,gps_distance_review_required,gps_distance_review_reason,sitting:service_sittings!driver_assignments_service_sitting_id_fkey(id,sequence_number,venue_lat,venue_lng),order:orders!driver_assignments_order_id_fkey(id,event_date,status,order_number,event_name,delivery_distance_km,region_id,dispatch_origin_lat,dispatch_origin_lng,venue_lat,venue_lng,quote:quotes!orders_quote_id_fkey(delivery_distance_km),service_sittings(id,sequence_number,status,venue_lat,venue_lng))")
     .eq("company_id", opts.companyId)
     .in("driver_id", opts.driverIds)
     .eq("assignment_type", "delivery")
@@ -645,7 +781,7 @@ async function listCompletedSittingDeliveries(
 
   const assignments = (data || []).flatMap((row: any) => {
     const order = relationOne(row.order) as SittingOrderForPay | null;
-    const sitting = relationOne(row.sitting) as { id: string; sequence_number: number } | null;
+    const sitting = relationOne(row.sitting) as { id: string; sequence_number: number; venue_lat?: number | null; venue_lng?: number | null } | null;
     if (!order || !sitting || order.event_date < opts.range.from || order.event_date > opts.range.to) return [];
     return [{ row, order, sitting }];
   });
@@ -666,14 +802,17 @@ async function listCompletedSittingDeliveries(
   const company = companyResult.data as { headquarters_lat: number | null; headquarters_lng: number | null } | null;
 
   const distanceByOrder = new Map<string, Map<string, number>>();
+  const originByOrder = new Map<string, { lat: number; lng: number } | null>();
   for (const { order } of assignments) {
     if (distanceByOrder.has(order.id)) continue;
     const region = order.region_id ? regionById.get(order.region_id) : null;
-    const origin = region?.lat != null && region.lng != null
+    const origin = validPoint({ lat: order.dispatch_origin_lat, lng: order.dispatch_origin_lng })
+      || (region?.lat != null && region.lng != null
       ? { lat: Number(region.lat), lng: Number(region.lng) }
       : company?.headquarters_lat != null && company.headquarters_lng != null
         ? { lat: Number(company.headquarters_lat), lng: Number(company.headquarters_lng) }
-        : null;
+        : null);
+    originByOrder.set(order.id, validPoint(origin));
     distanceByOrder.set(order.id, splitBookingDistanceAcrossSittings(order, origin));
   }
 
@@ -687,6 +826,14 @@ async function listCompletedSittingDeliveries(
     sitting_sequence: sitting.sequence_number,
     distance_source: row.gps_distance_status === "complete" ? "gps_actual" : "booking_route_split",
     delivery_distance_km: distanceByOrder.get(order.id)?.get(sitting.id) || 0,
+    direct_distance_km: (() => {
+      const origin = originByOrder.get(order.id);
+      const destination = validPoint({
+        lat: sitting.venue_lat ?? order.venue_lat,
+        lng: sitting.venue_lng ?? order.venue_lng,
+      });
+      return origin && destination ? haversineKm(origin.lat, origin.lng, destination.lat, destination.lng) : null;
+    })(),
     gps_distance_km: row.gps_distance_km == null ? null : Number(row.gps_distance_km),
     gps_trip_duration_minutes: row.gps_trip_duration_minutes == null ? null : Number(row.gps_trip_duration_minutes),
     gps_expected_distance_km: row.gps_expected_distance_km == null ? null : Number(row.gps_expected_distance_km),
@@ -1058,7 +1205,7 @@ export const driverPayService = {
     const payableShiftLines = shiftLines.filter((shift) => !shift.needs_review);
     const hoursTotal = +payableShiftLines.reduce((sum, s) => sum + s.hours, 0).toFixed(2);
     const hourlyPay = +payableShiftLines.reduce((sum, s) => sum + s.pay, 0).toFixed(2);
-    const distanceTotalKm = +deliveryLines.reduce((sum, d) => sum + d.distance_km, 0).toFixed(2);
+    const distanceTotalKm = +deliveryLines.filter((d) => !d.route_distance_review_required).reduce((sum, d) => sum + d.distance_km, 0).toFixed(2);
     const distancePay = +deliveryLines.reduce((sum, d) => sum + d.distance_pay, 0).toFixed(2);
     const calloutPay = +deliveryLines.reduce((sum, d) => sum + d.callout_fee, 0).toFixed(2);
 
@@ -1071,10 +1218,13 @@ export const driverPayService = {
         hourly_pay: hourlyPay,
         distance_total_km: distanceTotalKm,
         distance_unrecorded_deliveries: deliveryLines.filter((delivery) => delivery.distance_km <= 0).length,
+        distance_pay_held: +deliveryLines.reduce((sum, delivery) => sum + (delivery.distance_pay_held || 0), 0).toFixed(2),
+        distance_km_held: +deliveryLines.filter((delivery) => delivery.route_distance_review_required).reduce((sum, delivery) => sum + delivery.distance_km, 0).toFixed(2),
         distance_pay: distancePay,
         callout_pay: calloutPay,
         grand_total: +(hourlyPay + distancePay + calloutPay).toFixed(2),
         shifts_needing_review: shiftLines.filter((shift) => shift.needs_review).length,
+        deliveries_needing_review: deliveryLines.filter((delivery) => delivery.route_distance_review_required).length,
       },
     };
   },
@@ -1083,8 +1233,8 @@ export const driverPayService = {
    * WAGE-B (wages deferred, 2026-05-23): one-shot pay totals for
    * many drivers in a single fetch wave. Replaces the N+1 pattern
    * the /admin/wages page used (1 round trip per driver via
-   * getPaySummary). For a 20-driver tenant that's 20+ round trips
-   * vs 5 with the bulk call.
+   * getPaySummary). For a 20-driver tenant this keeps database reads
+   * to a fixed batch instead of repeating them for every driver.
    *
    * Returns the same totals shape getPaySummary surfaces, keyed by
    * driver_id. Per-shift / per-delivery breakdowns are NOT computed
@@ -1101,10 +1251,13 @@ export const driverPayService = {
     hourly_pay: number;
     distance_total_km: number;
     distance_unrecorded_deliveries: number;
+    distance_pay_held: number;
+    distance_km_held: number;
     distance_pay: number;
     callout_pay: number;
     grand_total: number;
     shifts_needing_review: number;
+    deliveries_needing_review: number;
   }>> {
     const out = new Map<string, {
       rates: ReturnType<typeof resolveEffectiveRates>;
@@ -1112,15 +1265,20 @@ export const driverPayService = {
       hourly_pay: number;
       distance_total_km: number;
       distance_unrecorded_deliveries: number;
+      distance_pay_held: number;
+      distance_km_held: number;
       distance_pay: number;
       callout_pay: number;
       grand_total: number;
       shifts_needing_review: number;
+      deliveries_needing_review: number;
     }>();
     if (opts.driverIds.length === 0) return out;
 
-    // Five parallel fetches, regardless of driver count.
-    const [defaults, profileRows, shiftRows, orderRows, sittingDeliveries, holidayRows] = await Promise.all([
+    // Batch source rows by date window plus assignment history, regardless
+    // of driver count. Assignment history is included because the order's
+    // current driver can differ from the driver who completed the delivery.
+    const [defaults, profileRows, shiftRows, orderRows, assignmentRowsRaw, sittingDeliveries, holidayRows] = await Promise.all([
       this.getCompanyDefaults(opts.companyId, client),
       (client as any)
         .from("profiles")
@@ -1143,7 +1301,7 @@ export const driverPayService = {
         .then((r: any) => (r.data || []) as DriverShift[]),
       (client as any)
         .from("orders")
-        .select("id, assigned_driver_id, status, delivered_at, completed_at, delivery_distance_km, quote:quotes!orders_quote_id_fkey(delivery_distance_km)")
+        .select("id, assigned_driver_id, event_date, order_number, event_name, status, delivered_at, completed_at, delivery_distance_km, region_id, dispatch_origin_lat, dispatch_origin_lng, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km)")
         .eq("company_id", opts.companyId)
         .in("assigned_driver_id", opts.driverIds)
         .is("deleted_at", null)
@@ -1152,12 +1310,34 @@ export const driverPayService = {
         .then((r: any) => (r.data || []) as Array<{
           id: string;
           assigned_driver_id: string;
+          event_date: string | null;
+          order_number: string | null;
+          event_name: string | null;
           status: string | null;
           delivered_at: string | null;
           completed_at: string | null;
           delivery_distance_km: number | null;
+          region_id: string | null;
+          dispatch_origin_lat: number | null;
+          dispatch_origin_lng: number | null;
+          venue_lat: number | null;
+          venue_lng: number | null;
           quote?: { delivery_distance_km: number | null } | Array<{ delivery_distance_km: number | null }> | null;
         }>),
+      (client as any)
+        .from("driver_assignments")
+        .select("id, order_id, driver_id, status, delivered_at, completed_at, base_fee, distance_fee, total_earnings, calculated_distance, gps_distance_km, gps_trip_duration_minutes, gps_expected_distance_km, gps_distance_status, gps_distance_review_required, gps_distance_review_reason, order:orders!driver_assignments_order_id_fkey(id, event_date, order_number, event_name, status, delivered_at, completed_at, deleted_at, delivery_distance_km, region_id, dispatch_origin_lat, dispatch_origin_lng, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km))")
+        .eq("company_id", opts.companyId)
+        .in("driver_id", opts.driverIds)
+        .eq("assignment_type", "delivery")
+        .is("service_sitting_id", null)
+        .gte("order.event_date", opts.range.from)
+        .lte("order.event_date", opts.range.to)
+        .is("order.deleted_at", null)
+        .then((r: any) => {
+          if (r.error) console.warn("[driverPayService.getBulkPayTotals] delivery assignment lookup failed:", r.error);
+          return r.data || [];
+        }),
       listCompletedSittingDeliveries(opts, client),
       (client as any)
         .from("public_holidays")
@@ -1177,32 +1357,29 @@ export const driverPayService = {
 
     const profileById = new Map(profileRows.map((p) => [p.id, p] as const));
 
-    // One bulk fetch for the locked-rate snapshots across every
-    // order the batch hit. Without this we'd otherwise pay per-
-    // driver again to resolve assignments.
-    const orderIds = orderRows.map((o) => o.id);
     type AssignmentRow = {
       order_id: string; driver_id: string; status: string | null; delivered_at: string | null; completed_at: string | null; base_fee: number | null; distance_fee: number | null;
       total_earnings: number | null; calculated_distance: number | null; gps_distance_km: number | null;
       gps_trip_duration_minutes: number | null;
       gps_expected_distance_km: number | null; gps_distance_status: string | null;
       gps_distance_review_required: boolean | null; gps_distance_review_reason: string | null;
+      order?: any;
     };
-    let assignmentRows: AssignmentRow[] = [];
-    if (orderIds.length > 0) {
-      const { data } = await (client as any)
-        .from("driver_assignments")
-        .select("order_id, driver_id, status, delivered_at, completed_at, base_fee, distance_fee, total_earnings, calculated_distance, gps_distance_km, gps_trip_duration_minutes, gps_expected_distance_km, gps_distance_status, gps_distance_review_required, gps_distance_review_reason")
-        .in("driver_id", opts.driverIds)
-        .in("order_id", orderIds)
-        .eq("assignment_type", "delivery")
-        .is("service_sitting_id", null);
-      assignmentRows = ((data || []) as AssignmentRow[]);
-    }
+    const assignmentRows = (assignmentRowsRaw || []) as AssignmentRow[];
     const assignmentByKey = new Map<string, AssignmentRow>();
     for (const a of assignmentRows) {
       assignmentByKey.set(`${a.driver_id}::${a.order_id}`, a);
     }
+    const inRangeOrder = (order: any) => !!order?.id
+      && !order.deleted_at
+      && !!order.event_date
+      && order.event_date >= opts.range.from
+      && order.event_date <= opts.range.to;
+    const relevantAssignmentRows = assignmentRows.filter((row) => inRangeOrder(relationOne(row.order)));
+    const orderIds = [...new Set([
+      ...orderRows.map((order) => order.id),
+      ...relevantAssignmentRows.map((row) => relationOne(row.order)?.id),
+    ].filter(Boolean))] as string[];
     let sittingOrderIds = new Set<string>();
     if (orderIds.length > 0) {
       const { data: sittingAssignments, error: sittingAssignmentsError } = await (client as any)
@@ -1216,8 +1393,31 @@ export const driverPayService = {
       sittingOrderIds = new Set<string>((sittingAssignments || []).map((assignment: any) => assignment.order_id));
     }
 
+    const routeOrders = [
+      ...orderRows,
+      ...relevantAssignmentRows.map((row) => relationOne(row.order)).filter(Boolean),
+    ] as any[];
+    const routeRegionIds = [...new Set(routeOrders.map((order) => order.region_id).filter(Boolean))] as string[];
+    const [routeRegionsResult, routeCompanyResult] = await Promise.all([
+      routeRegionIds.length
+        ? (client as any).from("regions").select("id,lat,lng").eq("company_id", opts.companyId).in("id", routeRegionIds)
+        : Promise.resolve({ data: [], error: null }),
+      (client as any).from("companies").select("headquarters_lat,headquarters_lng").eq("id", opts.companyId).maybeSingle(),
+    ]);
+    if (routeRegionsResult.error) console.warn("[driverPayService] bulk delivery region origins lookup failed:", routeRegionsResult.error);
+    if (routeCompanyResult.error) console.warn("[driverPayService] bulk delivery HQ origin lookup failed:", routeCompanyResult.error);
+    const routeRegionById = new Map<string, { lat: number | null; lng: number | null }>(
+      ((routeRegionsResult.data || []) as Array<{ id: string; lat: number | null; lng: number | null }>).map((region) => [region.id, region] as const),
+    );
+    const routeCompanyOrigin = validPoint(routeCompanyResult.data);
+    const withDirectDistance = (source: DeliveryPaySource, order: any): DeliveryPaySource => ({
+      ...source,
+      direct_distance_km: directRouteDistanceKm(order, routeRegionById, routeCompanyOrigin),
+    });
+
     // Group rows by driver_id then run the same calc the per-
-    // driver path uses.
+    // driver path uses. Completed assignment history comes first; the
+    // order-driver relation fills gaps for legacy rows without snapshots.
     const shiftsByDriver = new Map<string, DriverShift[]>();
     for (const s of shiftRows) {
       const list = shiftsByDriver.get(s.driver_id) || [];
@@ -1225,38 +1425,44 @@ export const driverPayService = {
       shiftsByDriver.set(s.driver_id, list);
     }
     const ordersByDriver = new Map<string, DeliveryPaySource[]>();
+    const seenDeliveryKeys = new Set<string>();
+    const addDelivery = (driverId: string, delivery: DeliveryPaySource) => {
+      // Sitting orders can have multiple paid delivery lines for the same
+      // order; retain those by assignment line, while standard deliveries
+      // remain unique by order id.
+      const lineKey = delivery.sitting_sequence != null
+        ? delivery.line_id || delivery.id
+        : delivery.id;
+      const key = `${driverId}::${lineKey}`;
+      if (seenDeliveryKeys.has(key)) return;
+      seenDeliveryKeys.add(key);
+      const list = ordersByDriver.get(driverId) || [];
+      list.push(delivery);
+      ordersByDriver.set(driverId, list);
+    };
+    for (const assignment of relevantAssignmentRows) {
+      const order = relationOne(assignment.order);
+      if (!inRangeOrder(order) || sittingOrderIds.has(order.id) || !isDeliveryRecordCompleted(assignment)) continue;
+      addDelivery(assignment.driver_id, withDirectDistance(deliverySourceFromAssignment(assignment, order), order));
+    }
     for (const o of orderRows) {
       if (sittingOrderIds.has(o.id)) continue;
       const snap = assignmentByKey.get(`${o.assigned_driver_id}::${o.id}`);
-      const orderCompleted = ["delivered", "completed"].includes(String(o.status || "").toLowerCase())
-        || !!o.delivered_at || !!o.completed_at;
-      const assignmentCompleted = ["delivered", "completed"].includes(String(snap?.status || "").toLowerCase())
-        || !!snap?.delivered_at || !!snap?.completed_at;
-      if (!orderCompleted && !assignmentCompleted) continue;
-      const list = ordersByDriver.get(o.assigned_driver_id) || [];
-      list.push({
-        id: o.id,
-        line_id: o.id,
-        order_number: null,
-        event_name: null,
-        delivery_distance_km: resolveDeliveryDistanceKm(o),
-        locked_distance_fee: snap?.distance_fee ?? null,
-        locked_base_fee: snap?.base_fee ?? null,
-        locked_total: snap?.total_earnings ?? null,
-        locked_calculated_distance: snap?.calculated_distance ?? null,
-        gps_distance_km: snap?.gps_distance_km ?? null,
-        gps_trip_duration_minutes: snap?.gps_trip_duration_minutes ?? null,
-        gps_expected_distance_km: snap?.gps_expected_distance_km ?? null,
-        gps_distance_status: snap?.gps_distance_status ?? "not_available",
-        gps_distance_review_required: !!snap?.gps_distance_review_required,
-        gps_distance_review_reason: snap?.gps_distance_review_reason ?? null,
-      });
-      ordersByDriver.set(o.assigned_driver_id, list);
+      if (!isDeliveryRecordCompleted(o) && !isDeliveryRecordCompleted(snap)) continue;
+      const source = snap
+        ? deliverySourceFromAssignment(snap, o)
+        : {
+          id: o.id,
+          line_id: o.id,
+          order_number: o.order_number ?? null,
+          event_date: o.event_date ?? null,
+          event_name: o.event_name ?? null,
+          delivery_distance_km: resolveDeliveryDistanceKm(o),
+        };
+      addDelivery(o.assigned_driver_id, withDirectDistance(source, o));
     }
     for (const delivery of sittingDeliveries) {
-      const list = ordersByDriver.get(delivery.driver_id) || [];
-      list.push(delivery);
-      ordersByDriver.set(delivery.driver_id, list);
+      addDelivery(delivery.driver_id, delivery);
     }
 
     for (const driverId of opts.driverIds) {
@@ -1270,7 +1476,7 @@ export const driverPayService = {
       const payableShiftLines = shiftLines.filter((shift) => !shift.needs_review);
       const hoursTotal = +payableShiftLines.reduce((sum, s) => sum + s.hours, 0).toFixed(2);
       const hourlyPay = +payableShiftLines.reduce((sum, s) => sum + s.pay, 0).toFixed(2);
-      const distanceTotalKm = +deliveryLines.reduce((sum, d) => sum + d.distance_km, 0).toFixed(2);
+      const distanceTotalKm = +deliveryLines.filter((d) => !d.route_distance_review_required).reduce((sum, d) => sum + d.distance_km, 0).toFixed(2);
       const distancePay = +deliveryLines.reduce((sum, d) => sum + d.distance_pay, 0).toFixed(2);
       const calloutPay = +deliveryLines.reduce((sum, d) => sum + d.callout_fee, 0).toFixed(2);
 
@@ -1280,10 +1486,13 @@ export const driverPayService = {
         hourly_pay: hourlyPay,
         distance_total_km: distanceTotalKm,
         distance_unrecorded_deliveries: deliveryLines.filter((delivery) => delivery.distance_km <= 0).length,
+        distance_pay_held: +deliveryLines.reduce((sum, delivery) => sum + (delivery.distance_pay_held || 0), 0).toFixed(2),
+        distance_km_held: +deliveryLines.filter((delivery) => delivery.route_distance_review_required).reduce((sum, delivery) => sum + delivery.distance_km, 0).toFixed(2),
         distance_pay: distancePay,
         callout_pay: calloutPay,
         grand_total: +(hourlyPay + distancePay + calloutPay).toFixed(2),
         shifts_needing_review: shiftLines.filter((shift) => shift.needs_review).length,
+        deliveries_needing_review: deliveryLines.filter((delivery) => delivery.route_distance_review_required).length,
       });
     }
 
@@ -1480,6 +1689,7 @@ export const driverPayService = {
       }
       if (openShiftErr) {
         console.error("[driverPayService] driver_shifts fetch failed:", openShiftErr);
+        return { ok: false, error: openShiftErr.message || "Could not check the open work timer." };
       }
       if (!openShift) return { ok: true }; // nothing to close, fine
 
@@ -1491,9 +1701,12 @@ export const driverPayService = {
         startedAt: startIso,
         endedAt: nowIso,
       });
+      const isCollection = opts.assignmentType === "collection";
       const closeNote = await promptForAutomaticRoleClockNote(
         "driver",
-        "This delivery timer is closing automatically because the delivery is complete.",
+        isCollection
+          ? "This collection timer is closing automatically because the equipment is back at base."
+          : "This delivery timer is closing automatically because the delivery is complete.",
       );
 
       // Phase 2 #9: BCEA multiplier needs to look across every day the
@@ -1629,132 +1842,121 @@ export const driverPayService = {
   },
 
   /**
-   * Internal: deliveries this driver completed in the range. Uses
-   * orders.assigned_driver_id + status in (delivered, completed) - both
-   * terminal states, since orders auto-flip delivered->completed ~24h
-   * after delivery. delivery_distance_km already lives on orders.
-   *
-   * Returns shape includes optional locked snapshot from
-   * driver_assignments. When `locked_total` is set, the calc layer
-   * uses the snapshot instead of recomputing, so old deliveries
-   * don't shift when a driver's rates change going forward.
+   * Internal: deliveries completed by this driver in the range. Uses
+   * completed driver assignments as the main source so later changes to
+   * orders.assigned_driver_id don't erase historical work. Legacy orders
+   * still fall back to their assigned_driver_id and terminal order state.
+   * Locked assignment snapshots preserve the rates that applied then.
    */
   async _listCompletedDeliveries(
     opts: { companyId: string; driverId: string; range: DateRange },
     client: Sb = defaultClient,
   ): Promise<DeliveryPaySource[]> {
-    // Pull orders + assignment snapshot in parallel. The join goes
-    // through driver_assignments by (order_id, driver_id) so each
-    // order gets its own snapshot, even if the same order was
-    // re-assigned to another driver later.
-    const { data: orderRows, error: orderErr } = await (client as any)
-      .from("orders")
-      .select("id, event_date, order_number, event_name, status, delivered_at, completed_at, delivery_distance_km, quote:quotes!orders_quote_id_fkey(delivery_distance_km)")
-      .eq("company_id", opts.companyId)
-      .eq("assigned_driver_id", opts.driverId)
-      .is("deleted_at", null)
-      .gte("event_date", opts.range.from)
-      .lte("event_date", opts.range.to);
-    if (orderErr) {
-      console.warn("[driverPayService._listCompletedDeliveries]", orderErr);
-      return [];
-    }
-    const orders = (orderRows || []) as Array<{ id: string; event_date: string | null; order_number: string | null; event_name: string | null; status: string | null; delivered_at: string | null; completed_at: string | null; delivery_distance_km: number | null; quote?: { delivery_distance_km: number | null } | Array<{ delivery_distance_km: number | null }> | null }>;
-    if (orders.length === 0) return [];
+    // Use the driver's completed assignment rows as the main source. The
+    // order's assigned_driver_id is mutable, so filtering only through it
+    // drops completed work after an order is reassigned. Keep the direct
+    // order lookup as a legacy fallback for deliveries created before
+    // assignment snapshots were available.
+    const [orderResult, assignmentResult] = await Promise.all([
+      (client as any)
+        .from("orders")
+        .select("id, event_date, order_number, event_name, status, delivered_at, completed_at, deleted_at, delivery_distance_km, region_id, dispatch_origin_lat, dispatch_origin_lng, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km)")
+        .eq("company_id", opts.companyId)
+        .eq("assigned_driver_id", opts.driverId)
+        .is("deleted_at", null)
+        .gte("event_date", opts.range.from)
+        .lte("event_date", opts.range.to),
+      (client as any)
+        .from("driver_assignments")
+        .select("id, order_id, driver_id, status, delivered_at, completed_at, base_fee, distance_fee, total_earnings, calculated_distance, gps_distance_km, gps_trip_duration_minutes, gps_expected_distance_km, gps_distance_status, gps_distance_review_required, gps_distance_review_reason, order:orders!driver_assignments_order_id_fkey(id, event_date, order_number, event_name, status, delivered_at, completed_at, deleted_at, delivery_distance_km, region_id, dispatch_origin_lat, dispatch_origin_lng, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km))")
+        .eq("company_id", opts.companyId)
+        .eq("driver_id", opts.driverId)
+        .eq("assignment_type", "delivery")
+        .is("service_sitting_id", null)
+        .gte("order.event_date", opts.range.from)
+        .lte("order.event_date", opts.range.to)
+        .is("order.deleted_at", null),
+    ]);
+    if (orderResult.error) console.warn("[driverPayService._listCompletedDeliveries] order lookup failed:", orderResult.error);
+    if (assignmentResult.error) console.warn("[driverPayService._listCompletedDeliveries] assignment lookup failed:", assignmentResult.error);
 
-    const orderIds = orders.map((o) => o.id);
-    // Wave 49 B6 - restrict the join to assignment_type='delivery'.
-    // Without this filter the snapshot from the collection leg
-    // (different fee structure) could be picked up as the delivery
-    // pay locked total. Now each leg owns its own row.
-    const { data: assignmentRows, error: assignmentRowsErr } = await (client as any)
-      .from("driver_assignments")
-      .select("order_id, status, delivered_at, completed_at, base_fee, distance_fee, total_earnings, calculated_distance, gps_distance_km, gps_trip_duration_minutes, gps_expected_distance_km, gps_distance_status, gps_distance_review_required, gps_distance_review_reason")
-      .eq("driver_id", opts.driverId)
-      .eq("assignment_type", "delivery")
-      .is("service_sitting_id", null)
-      .in("order_id", orderIds);
-    if (assignmentRowsErr) {
-      console.error("[driverPayService] driver_assignments fetch failed:", assignmentRowsErr);
-    }
-    const { data: sittingAssignmentRows, error: sittingAssignmentError } = await (client as any)
-      .from("driver_assignments")
-      .select("order_id")
-      .eq("company_id", opts.companyId)
-      .eq("assignment_type", "delivery")
-      .not("service_sitting_id", "is", null)
-      .in("order_id", orderIds);
-    if (sittingAssignmentError) console.warn("[driverPayService] sitting assignment lookup failed:", sittingAssignmentError);
-    const sittingOrderIds = new Set<string>((sittingAssignmentRows || []).map((row: any) => row.order_id));
-    const lockedByOrder = new Map<string, {
-      status: string | null; deliveredAt: string | null; completedAt: string | null;
-      base: number | null; distance: number | null; total: number | null; calculated: number | null;
-      gpsDistance: number | null; gpsExpected: number | null; gpsStatus: string | null;
-      gpsDuration: number | null;
-      reviewRequired: boolean | null; reviewReason: string | null;
-    }>();
-    for (const a of (assignmentRows || []) as Array<{
-      order_id: string;
-      status: string | null;
-      delivered_at: string | null;
-      completed_at: string | null;
-      base_fee: number | null;
-      distance_fee: number | null;
-      total_earnings: number | null;
-      calculated_distance: number | null;
-      gps_distance_km: number | null;
-      gps_trip_duration_minutes: number | null;
-      gps_expected_distance_km: number | null;
-      gps_distance_status: string | null;
-      gps_distance_review_required: boolean | null;
-      gps_distance_review_reason: string | null;
-    }>) {
-      lockedByOrder.set(a.order_id, {
-        status: a.status,
-        deliveredAt: a.delivered_at,
-        completedAt: a.completed_at,
-        base: a.base_fee,
-        distance: a.distance_fee,
-        total: a.total_earnings,
-        calculated: a.calculated_distance,
-        gpsDistance: a.gps_distance_km,
-        gpsDuration: a.gps_trip_duration_minutes,
-        gpsExpected: a.gps_expected_distance_km,
-        gpsStatus: a.gps_distance_status,
-        reviewRequired: a.gps_distance_review_required,
-        reviewReason: a.gps_distance_review_reason,
-      });
-    }
+    const orders = (orderResult.data || []) as any[];
+    const assignmentRows = (assignmentResult.data || []) as any[];
+    const inRangeOrder = (order: any) => !!order?.id
+      && !order.deleted_at
+      && !!order.event_date
+      && order.event_date >= opts.range.from
+      && order.event_date <= opts.range.to;
+    const relevantAssignments = assignmentRows.filter((row) => inRangeOrder(relationOne(row.order)));
+    const relevantOrderIds = [...new Set([
+      ...orders.map((order) => order.id),
+      ...relevantAssignments.map((row) => relationOne(row.order)?.id),
+    ].filter(Boolean))] as string[];
 
-    return orders.filter((o) => {
-      if (sittingOrderIds.has(o.id)) return false;
-      const assignment = lockedByOrder.get(o.id);
-      const orderCompleted = ["delivered", "completed"].includes(String(o.status || "").toLowerCase())
-        || !!o.delivered_at || !!o.completed_at;
-      const assignmentCompleted = ["delivered", "completed"].includes(String(assignment?.status || "").toLowerCase())
-        || !!assignment?.deliveredAt || !!assignment?.completedAt;
-      return orderCompleted || assignmentCompleted;
-    }).map((o) => {
-      const locked = lockedByOrder.get(o.id);
-      return {
-        id: o.id,
-        line_id: o.id,
-        order_number: o.order_number ?? null,
-        event_date: o.event_date,
-        event_name: o.event_name ?? null,
-        delivery_distance_km: resolveDeliveryDistanceKm(o),
-        locked_distance_fee: locked?.distance ?? null,
-        locked_base_fee: locked?.base ?? null,
-        locked_total: locked?.total ?? null,
-        locked_calculated_distance: locked?.calculated ?? null,
-        gps_distance_km: locked?.gpsDistance ?? null,
-        gps_trip_duration_minutes: locked?.gpsDuration ?? null,
-        gps_expected_distance_km: locked?.gpsExpected ?? null,
-        gps_distance_status: locked?.gpsStatus ?? "not_available",
-        gps_distance_review_required: !!locked?.reviewRequired,
-        gps_distance_review_reason: locked?.reviewReason ?? null,
-      };
+    let regionById = new Map<string, { lat: number | null; lng: number | null }>();
+    let companyOrigin: { lat: number; lng: number } | null = null;
+    if (relevantOrderIds.length > 0) {
+      const regionIds = [...new Set([
+        ...orders.map((order) => order.region_id),
+        ...relevantAssignments.map((row) => relationOne(row.order)?.region_id),
+      ].filter(Boolean))] as string[];
+      const [regionsResult, companyResult] = await Promise.all([
+        regionIds.length
+          ? (client as any).from("regions").select("id,lat,lng").eq("company_id", opts.companyId).in("id", regionIds)
+          : Promise.resolve({ data: [], error: null }),
+        (client as any).from("companies").select("headquarters_lat,headquarters_lng").eq("id", opts.companyId).maybeSingle(),
+      ]);
+      if (regionsResult.error) console.warn("[driverPayService] delivery region origins lookup failed:", regionsResult.error);
+      if (companyResult.error) console.warn("[driverPayService] delivery HQ origin lookup failed:", companyResult.error);
+      regionById = new Map(((regionsResult.data || []) as Array<{ id: string; lat: number | null; lng: number | null }>).map((region) => [region.id, region] as const));
+      companyOrigin = validPoint(companyResult.data);
+    }
+    const withDirectDistance = (source: DeliveryPaySource, order: any): DeliveryPaySource => ({
+      ...source,
+      direct_distance_km: directRouteDistanceKm(order, regionById, companyOrigin),
     });
+
+    let sittingOrderIds = new Set<string>();
+    if (relevantOrderIds.length > 0) {
+      const { data: sittingAssignmentRows, error: sittingAssignmentError } = await (client as any)
+        .from("driver_assignments")
+        .select("order_id")
+        .eq("company_id", opts.companyId)
+        .eq("assignment_type", "delivery")
+        .not("service_sitting_id", "is", null)
+        .in("order_id", relevantOrderIds);
+      if (sittingAssignmentError) console.warn("[driverPayService] sitting assignment lookup failed:", sittingAssignmentError);
+      sittingOrderIds = new Set<string>((sittingAssignmentRows || []).map((row: any) => row.order_id));
+    }
+
+    const assignmentByOrder = new Map<string, any>();
+    const completedByOrder = new Map<string, DeliveryPaySource>();
+    for (const row of relevantAssignments) {
+      const order = relationOne(row.order);
+      if (!inRangeOrder(order)) continue;
+      assignmentByOrder.set(order.id, row);
+      if (sittingOrderIds.has(order.id) || !isDeliveryRecordCompleted(row)) continue;
+      completedByOrder.set(order.id, withDirectDistance(deliverySourceFromAssignment(row, order), order));
+    }
+
+    for (const order of orders) {
+      if (!inRangeOrder(order) || sittingOrderIds.has(order.id) || completedByOrder.has(order.id)) continue;
+      const assignment = assignmentByOrder.get(order.id);
+      if (!isDeliveryRecordCompleted(order) && !isDeliveryRecordCompleted(assignment)) continue;
+      const source = assignment
+        ? deliverySourceFromAssignment(assignment, order)
+        : {
+          id: order.id,
+          line_id: order.id,
+          order_number: order.order_number ?? null,
+          event_date: order.event_date,
+          event_name: order.event_name ?? null,
+          delivery_distance_km: resolveDeliveryDistanceKm(order),
+        };
+      completedByOrder.set(order.id, withDirectDistance(source, order));
+    }
+
+    return [...completedByOrder.values()];
   },
 };
 
@@ -1794,7 +1996,7 @@ async function snapshotDriverAssignmentForOrder(
   // multi-address booking's saved distance to this exact stop.
   const { data: orderRow, error: orderRowErr } = await (client as any)
     .from("orders")
-    .select("id, delivery_distance_km, region_id, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km), service_sittings(id,sequence_number,status,venue_lat,venue_lng)")
+    .select("id, delivery_distance_km, region_id, dispatch_origin_lat, dispatch_origin_lng, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km), service_sittings(id,sequence_number,status,venue_lat,venue_lng)")
     .eq("id", opts.orderId)
     .maybeSingle();
   if (orderRowErr) {
@@ -1805,7 +2007,10 @@ async function snapshotDriverAssignmentForOrder(
   let expectedOneWayKm = resolveDeliveryDistanceKm(orderRow as DeliveryDistanceSource);
   if (opts.serviceSittingId) {
     let origin: { lat: number; lng: number } | null = null;
-    if (orderRow.region_id) {
+    if (orderRow.dispatch_origin_lat != null && orderRow.dispatch_origin_lng != null) {
+      origin = validPoint({ lat: orderRow.dispatch_origin_lat, lng: orderRow.dispatch_origin_lng });
+    }
+    if (!origin && orderRow.region_id) {
       const { data: region } = await (client as any)
         .from("regions").select("lat,lng").eq("id", orderRow.region_id).maybeSingle();
       if (region?.lat != null && region?.lng != null) origin = { lat: Number(region.lat), lng: Number(region.lng) };
@@ -1836,15 +2041,18 @@ async function snapshotDriverAssignmentForOrder(
   const gpsDistance = opts.gpsDistance || { distanceKm: null, status: "not_available" as const, acceptedPoints: 0 };
   const expectedRoundTripKm = +(Math.max(0, expectedOneWayKm) * 2).toFixed(2);
   const hasCompleteGpsDistance = gpsDistance.status === "complete" && gpsDistance.distanceKm != null;
-  const billableDistanceKm = hasCompleteGpsDistance ? gpsDistance.distanceKm as number : expectedRoundTripKm;
+  const materialRouteOverage = hasCompleteGpsDistance
+    && isMaterialGpsRouteOverage(gpsDistance.distanceKm, expectedRoundTripKm);
+  // Keep raw GPS for the review record, but lock the expected route as the
+  // payable distance when GPS materially exceeds that estimate.
+  const billableDistanceKm = hasCompleteGpsDistance && !materialRouteOverage
+    ? gpsDistance.distanceKm as number
+    : expectedRoundTripKm;
   const distancePay = +(billableDistanceKm * rates.distance_rate_per_km).toFixed(2);
   const calloutFee = +rates.base_callout_fee.toFixed(2);
   const total = +(distancePay + calloutFee).toFixed(2);
-  const materialRouteOverage = hasCompleteGpsDistance && expectedRoundTripKm > 0
-    && billableDistanceKm > expectedRoundTripKm * 1.5
-    && billableDistanceKm - expectedRoundTripKm >= 5;
   const reviewReason = materialRouteOverage
-    ? `GPS recorded ${billableDistanceKm.toFixed(1)} km against an estimated ${expectedRoundTripKm.toFixed(1)} km round trip. Review the route before approving settlement.`
+    ? `GPS recorded ${(gpsDistance.distanceKm as number).toFixed(1)} km against an estimated ${expectedRoundTripKm.toFixed(1)} km round trip. Review the route before approving settlement.`
     : null;
 
   let existingQuery = (client as any)
