@@ -8,8 +8,7 @@
  * -secondary / -accent) set by TenantBrandingApplier from the
  * `companies.primary_color / secondary_color / accent_color`
  * columns. For tenants who never white-label, those vars fall back
- * to the CateringMS amber defaults (see src/lib/branding/applyBranding.ts),
- * so non-customised portals look exactly as they did before.
+ * to the approved CateringMS palette (see src/lib/branding/themePalette.ts).
  *
  * IMPORTANT: keep this as the single source of the portal accent.
  * The previous regression came from each nav config hardcoding its

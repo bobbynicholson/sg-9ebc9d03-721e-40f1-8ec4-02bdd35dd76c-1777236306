@@ -319,7 +319,7 @@ function PlatformDashboard() {
                           <span className="block text-sm font-medium text-slate-900 dark:text-white">{item.label}</span>
                           <span className="block text-xs text-slate-500 dark:text-slate-400">{active ? item.hint : "None right now"}</span>
                         </span>
-                        <span className={`text-lg font-semibold tabular-nums ${active ? "text-slate-900 dark:text-white" : "text-slate-400"}`}>{item.count}</span>
+                        <span className={`text-lg font-semibold tabular-nums ${active ? "text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-300"}`}>{item.count}</span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5" />
                       </Link>
                     );

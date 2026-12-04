@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { isWhiteLabelRow, type BrandingRow } from "./applyBranding";
 import { getBrandingRow, subscribeBranding } from "./store";
 
@@ -7,9 +7,7 @@ import { getBrandingRow, subscribeBranding } from "./store";
  * module-level store fed by `<TenantBrandingApplier />` in `_app.tsx`.
  */
 export function useBrandingRow(): BrandingRow | null {
-  const [row, setRow] = useState<BrandingRow | null>(getBrandingRow);
-  useEffect(() => subscribeBranding(setRow), []);
-  return row;
+  return useSyncExternalStore(subscribeBranding, getBrandingRow, () => null);
 }
 
 export function useIsWhiteLabeled(): boolean {

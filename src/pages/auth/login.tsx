@@ -346,9 +346,10 @@ export default function LoginPage() {
             <div className="mb-7">
               <h1 className="font-display text-3xl font-semibold tracking-tight text-stone-900">Welcome back</h1>
               <p className="text-sm text-stone-500 mt-1.5">
-                Sign in and choose any portal assigned to your email.
+                Use the email on your invitation. If you have more than one assigned role, you can choose a portal after signing in.
               </p>
             </div>
+              <details className="mb-5 rounded-xl border border-linen-200 bg-linen-50 px-4 py-3 text-sm"><summary className="cursor-pointer font-semibold text-ink-950">Which portal should I choose?</summary><ul className="ml-4 mt-3 list-disc space-y-1 text-stone-700"><li>Admin: quotes, bookings and teams</li><li>Kitchen and shopping: prep lists and stock</li><li>Driver and service: deliveries and event tasks</li><li>Cleaning: equipment returns and closeout</li><li>Client: quotes, payments and event updates</li></ul></details>
               <form onSubmit={handleNormalLogin} className="space-y-5">
                 {error && (() => {
                   const lines = error.split("\n").filter(Boolean);
@@ -390,13 +391,13 @@ export default function LoginPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2">
                     <Label htmlFor="password" className="text-stone-700 font-medium text-sm">
                       Password
                     </Label>
                     <Link
                       href="/auth/reset-password?request=1"
-                      className="text-xs font-medium text-amber-700 hover:text-amber-800"
+                      className="text-xs font-medium text-[var(--brand-link)] underline-offset-4 hover:underline"
                     >
                       Forgot password?
                     </Link>
@@ -417,7 +418,7 @@ export default function LoginPage() {
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 hover:text-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 disabled:pointer-events-none disabled:opacity-50"
+                      className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-stone-600 hover:bg-stone-100 hover:text-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 disabled:pointer-events-none disabled:opacity-50"
                       aria-label={showPassword ? "Hide password" : "Show password"}
                       aria-pressed={showPassword}
                       disabled={loading}
@@ -429,7 +430,7 @@ export default function LoginPage() {
 
                 <Button
                   type="submit"
-                  className="w-full h-12 bg-gradient-to-r from-amber-500 to-orange-600 hover:opacity-95 hover:shadow-lg hover:shadow-amber-500/25 text-white font-semibold text-base rounded-xl"
+                  className="w-full h-12 bg-brand-primary text-primary-foreground hover:bg-[var(--brand-primary-hover)] font-semibold text-base rounded-xl"
                   disabled={loading}
                 >
                   {loading ? (
@@ -444,17 +445,18 @@ export default function LoginPage() {
 
                 <div className="mt-2 text-center space-y-3">
                   <p className="text-sm text-stone-500">
-                    Need an account? Your company administrator sends staff invitations.{" "}
-                    <Link href="/contact" className="font-medium text-amber-700 hover:text-amber-800">
-                      Contact us about company setup
+                    New to CateringMS?{" "}
+                    <Link href="/company-signup" className="font-semibold text-[var(--brand-link)] underline underline-offset-4">
+                      Request a company trial
                     </Link>
                   </p>
-                  <p className="text-xs text-stone-400 leading-relaxed">
+                  <p className="text-xs text-[var(--linen-600)]">Joining an existing company? Ask your administrator for an invitation.</p>
+                  <p className="text-xs text-[var(--linen-600)] leading-relaxed">
                     Tip: bookmark the URL in your browser bar after you sign in. It includes your company name and takes you straight to the right portal next time.
                   </p>
-                  <p className="text-xs text-stone-400">
+                  <p className="text-xs text-[var(--linen-600)]">
                     Need help?{" "}
-                    <Link href="/support" className="text-amber-700 hover:text-amber-800 font-medium">
+                    <Link href="/support" className="text-[var(--brand-link)] underline-offset-4 hover:underline font-medium">
                       Contact support
                     </Link>
                   </p>

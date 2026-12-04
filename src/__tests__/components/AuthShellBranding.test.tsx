@@ -1,3 +1,5 @@
+import { act } from "@testing-library/react";
+import { setBrandingRow } from "@/lib/branding/store";
 import { render } from "@testing-library/react";
 import { AuthShell } from "@/components/auth/AuthShell";
 
@@ -16,4 +18,22 @@ test("tenant sign-in keeps the tenant's own logo", () => {
 test("a tenant without a logo does not show the platform mark", () => {
   const { container } = render(<AuthShell brandName="Acme Catering">Sign in</AuthShell>);
   expect(container.querySelector('img[src*="cateringms-mark"]')).toBeNull();
+});
+
+test("general sign-in follows the active company and returns to platform defaults", () => {
+  setBrandingRow(null);
+  const { container, getByText } = render(<AuthShell>Sign in</AuthShell>);
+  expect(getByText("Sign in")).toBeInTheDocument();
+  const shell = container.querySelector<HTMLElement>("[style*='--brand-primary']")!;
+  expect(shell.style.getPropertyValue("--brand-primary")).toBe("#c8500f");
+  try {
+    act(() => setBrandingRow({ id: "sample-co", companyName: "Sample Company", logoUrl: null,
+      primaryColor: "#8731ce", secondaryColor: null, accentColor: "#ffdf10" }));
+    expect(shell.style.getPropertyValue("--brand-primary")).toBe("#8731ce");
+    expect(shell.style.getPropertyValue("--brand-secondary")).toBe("#4bb102");
+    expect(shell.style.getPropertyValue("--brand-accent")).toBe("#ffdf10");
+  } finally {
+    act(() => setBrandingRow(null));
+  }
+  expect(shell.style.getPropertyValue("--brand-primary")).toBe("#c8500f");
 });

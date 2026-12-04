@@ -198,7 +198,7 @@ function SuperAdminDashboard() {
       <PageWorkbench />
       <div className="w-full py-6">
         {/* Platform Overview */}
-        <Card className="mb-8 border-0 bg-gradient-to-r from-brand-primary via-brand-secondary to-brand-accent text-white shadow-2xl">
+        <Card className="mb-8 border-0 portal-brand-band text-white shadow-2xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-white text-2xl">
               <BarChart3 className="w-7 h-7" />

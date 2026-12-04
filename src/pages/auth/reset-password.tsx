@@ -253,7 +253,7 @@ export default function ResetPassword() {
         <Card className="w-full max-w-md">
           <CardContent className="pt-6">
             <div className="flex flex-col items-center justify-center py-8">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-amber-600 mb-4"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-primary mb-4"></div>
               <p className="text-slate-600">Validating reset link...</p>
             </div>
           </CardContent>
@@ -268,7 +268,7 @@ export default function ResetPassword() {
         <Card className="w-full max-w-md">
           <CardContent className="pt-6">
             <div className="flex flex-col items-center justify-center py-8">
-              <CheckCircle2 className="h-16 w-16 text-brand-primary mb-4" />
+              <CheckCircle2 className="h-16 w-16 text-[var(--brand-link)] mb-4" />
               <h2 className="text-2xl font-bold text-slate-900 mb-2">
                 {isInvite ? "You're all set!" : "Password Reset Successful!"}
               </h2>
@@ -301,7 +301,7 @@ export default function ResetPassword() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
-            <Link href="/auth/login" className="block text-center text-sm text-amber-700 hover:text-amber-800 hover:underline">
+            <Link href="/auth/login" className="block text-center text-sm text-[var(--brand-link)] hover:underline hover:underline">
               Back to Login
             </Link>
           </CardContent>
@@ -316,8 +316,8 @@ export default function ResetPassword() {
         <Card className="w-full max-w-md shadow-xl">
           <CardHeader className="space-y-1 text-center">
             <div className="flex justify-center mb-4">
-              <div className="bg-amber-100 p-3 rounded-full">
-                <Lock className="h-8 w-8 text-amber-600" />
+              <div className="bg-brand-primary/10 p-3 rounded-full">
+                <Lock className="h-8 w-8 text-[var(--brand-link)]" />
               </div>
             </div>
             <CardTitle className="font-display text-2xl font-bold text-stone-900">
@@ -365,7 +365,7 @@ export default function ResetPassword() {
               </form>
             )}
             <div className="mt-6 text-center">
-              <Link href="/auth/login" className="text-sm text-amber-700 hover:text-amber-800 hover:underline">
+              <Link href="/auth/login" className="text-sm text-[var(--brand-link)] hover:underline hover:underline">
                 Back to Login
               </Link>
             </div>
@@ -380,8 +380,8 @@ export default function ResetPassword() {
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="space-y-1 text-center">
           <div className="flex justify-center mb-4">
-            <div className="bg-amber-100 p-3 rounded-full">
-              <Lock className="h-8 w-8 text-amber-600" />
+            <div className="bg-brand-primary/10 p-3 rounded-full">
+              <Lock className="h-8 w-8 text-[var(--brand-link)]" />
             </div>
           </div>
           <CardTitle className="font-display text-2xl font-bold text-stone-900">
@@ -483,7 +483,7 @@ export default function ResetPassword() {
           <div className="mt-6 text-center">
             <Link
               href="/auth/login"
-              className="text-sm text-amber-700 hover:text-amber-800 hover:underline"
+              className="text-sm text-[var(--brand-link)] hover:underline hover:underline"
             >
               ← Back to Login
             </Link>

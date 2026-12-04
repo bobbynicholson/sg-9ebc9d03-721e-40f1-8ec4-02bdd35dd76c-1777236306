@@ -170,7 +170,7 @@ function RoleSelectionContent() {
           {/* Same brand band as the admin portal header (PortalHeader
               hero, appearance="brand") so the tenant colours carry
               through instead of a fixed amber/orange. */}
-          <div className="relative overflow-hidden bg-[linear-gradient(130deg,rgb(var(--brand-primary-rgb)),rgb(var(--brand-secondary-rgb)))] px-6 py-7 text-white sm:px-8">
+          <div className="relative overflow-hidden portal-brand-band px-6 py-7 text-white sm:px-8">
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(2,6,23,0.14),rgba(2,6,23,0.32))]" />
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_150%_at_0%_0%,rgba(255,255,255,0.16),transparent_55%)]" />
             <div className="relative flex items-start justify-between gap-4">

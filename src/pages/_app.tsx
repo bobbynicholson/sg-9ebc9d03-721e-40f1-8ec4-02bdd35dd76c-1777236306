@@ -2,9 +2,13 @@ import "@/lib/installLogRedaction";
 import type { AppProps } from "next/app";
 import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
-import { useRouter } from "next/router";
 import Head from "next/head";
-import { Fraunces, Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { CATERINGMS_ICON_REVISION } from "@/lib/pwa/metadata";
+import { useRouter } from "next/router";
+import { applyBrandingToDOM, loadBrandFonts } from "@/lib/branding/applyBranding";
+import { setBrandingRow } from "@/lib/branding/store";
+import { isCompanyThemeRoute } from "@/lib/branding/themePalette";
+import { Fraunces, Plus_Jakarta_Sans, Inter } from "next/font/google";
 import type { InitialBranding } from "@/lib/branding/serverBrandingForSlug";
 import { ThemeProvider } from "@/contexts/ThemeProvider";
 import { NoIndexMeta } from "@/components/NoIndexMeta";
@@ -21,23 +25,15 @@ import "@/styles/globals.css";
 const ProductShell = dynamic(() => import("@/components/app/ProductShell"));
 const loadProductShell = () => import("@/components/app/ProductShell");
 
-// Warm modern display serif for marketing headings (opt-in via Tailwind's
-// `font-display`). Self-hosted by next/font - no external request, no layout
-// shift. Exposed as the --font-display CSS variable on the wrapper below.
-const fraunces = Fraunces({
+// Approved shared display and body fonts. Tenant fonts override these tokens.
+const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  // Upright only: no page sets display text in italic, and the italic file
-  // was a third font download on every page.
-  style: ["normal"],
+  weight: ["600", "700", "800"],
   variable: "--font-display",
   display: "swap",
 });
 
-// Clean, neutral body sans for marketing surfaces (opt-in via `font-body`).
-// Self-hosted by next/font. Pairs with Fraunces for a modern, warm, editorial
-// voice - without changing the default app/dashboard font.
-const marketingDisplay = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-marketing-display", display: "swap", preload: false });
+const tenantDisplay = Fraunces({ subsets: ["latin"], weight: ["500", "600", "700"], style: ["normal"], variable: "--font-existing-company-display", display: "swap", preload: false });
 
 const inter = Inter({
   subsets: ["latin"],
@@ -241,6 +237,13 @@ export default function App({ Component, pageProps }: AppProps) {
   // touching a link into it), and at the latest when that navigation
   // starts - so "Sign in" and friends render without waiting for it.
   const onMarketingPage = isMarketingPath(router.pathname);
+  const companyThemePage = isCompanyThemeRoute(router.asPath || router.pathname) || Boolean(initialBranding && /^\/\[company_slug\]\//.test(router.pathname));
+  useEffect(() => {
+    if (!onMarketingPage || companyThemePage) return;
+    setBrandingRow(null);
+    applyBrandingToDOM(null);
+    loadBrandFonts(null);
+  }, [onMarketingPage, companyThemePage]);
   useEffect(() => {
     if (!onMarketingPage) return;
     const warm = () => { void loadProductShell().catch(() => {}); };
@@ -264,11 +267,16 @@ export default function App({ Component, pageProps }: AppProps) {
     };
   }, [onMarketingPage, router.events]);
 
-  const publicMarketingTheme = onMarketingPage || router.pathname === "/company-signup";
   const page = <Component {...pageProps} />;
   return (
-    <div className={[fraunces.variable, inter.variable, publicMarketingTheme ? marketingDisplay.variable + " public-marketing-theme" : ""].filter(Boolean).join(" ")}>
-      {publicMarketingTheme && <Head><link key="marketing-icon" rel="icon" type="image/svg+xml" sizes="any" href="/icons/cateringms-ring-favicon.svg?v=2" /></Head>}
+    <div className={[inter.variable, companyThemePage ? tenantDisplay.variable + " company-theme-fonts" : jakarta.variable + " font-body", /^\/admin\/platform(?:\/|$)/.test(router.pathname) ? "platform-owner-surface" : ""].filter(Boolean).join(" ")}>
+      <Head>
+        {companyThemePage ? <>
+          <link rel="shortcut icon" href={`/favicon.ico?v=${CATERINGMS_ICON_REVISION}`} />
+          <link rel="icon" type="image/png" sizes="16x16" href={`/icons/cateringms-favicon-16.png?v=${CATERINGMS_ICON_REVISION}`} />
+          <link rel="icon" type="image/png" sizes="32x32" href={`/icons/cateringms-favicon-32.png?v=${CATERINGMS_ICON_REVISION}`} />
+        </> : <link key="platform-icon" rel="icon" type="image/svg+xml" sizes="any" href="/icons/cateringms-ring-favicon.svg?v=2" />}
+      </Head>
       <NoIndexMeta />
       <ThemeProvider>
         {onMarketingPage

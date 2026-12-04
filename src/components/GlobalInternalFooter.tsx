@@ -22,7 +22,8 @@
  * super_admin platform views).
  */
 import { useRouter } from "next/router";
-import { SlimInternalFooter, classifyFooterRoute } from "@/components/Footer";
+import { SlimInternalFooter } from "@/components/Footer";
+import { classifyFooterRoute } from "@/components/footerRoute";
 import { useBrandingRow } from "@/lib/branding/useBranding";
 import { isWhiteLabelRow } from "@/lib/branding/applyBranding";
 import { useResolvedTenantSlug } from "@/lib/tenantUrl";

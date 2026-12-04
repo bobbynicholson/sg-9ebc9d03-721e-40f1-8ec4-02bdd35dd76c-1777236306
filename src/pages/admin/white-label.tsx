@@ -38,12 +38,12 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import {  UserRole  } from "@/types/app";
 import { useToast } from "@/hooks/use-toast";
 import {
-  DEFAULT_PALETTE,
   DEFAULT_ORG_NAME,
   isWhiteLabelRow,
   loadBrandFonts,
   type BrandingRow,
 } from "@/lib/branding/applyBranding";
+import { EXISTING_COMPANY_PALETTE as DEFAULT_PALETTE } from "@/lib/branding/themePalette";
 import { BRAND_FONTS, fontFamilyValue, googleFontsHref } from "@/lib/branding/fonts";
 import { clearBrandingCache, publishBrandingUpdate } from "@/lib/branding/store";
 import { useResolvedTenantSlug, useTenantHref } from "@/lib/tenantUrl";
@@ -265,9 +265,9 @@ function WhiteLabelPage() {
   const companyId: string | undefined = resolvedSlug ? slugCompanyId : authCompanyId;
 
   const [organizationName, setOrganizationName] = useState("");
-  const [primaryColor, setPrimaryColor] = useState(DEFAULT_PALETTE.primary);
-  const [secondaryColor, setSecondaryColor] = useState(DEFAULT_PALETTE.secondary);
-  const [accentColor, setAccentColor] = useState(DEFAULT_PALETTE.accent);
+  const [primaryColor, setPrimaryColor] = useState<string>(DEFAULT_PALETTE.primary);
+  const [secondaryColor, setSecondaryColor] = useState<string>(DEFAULT_PALETTE.secondary);
+  const [accentColor, setAccentColor] = useState<string>(DEFAULT_PALETTE.accent);
   const [logoUrl, setLogoUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   // "" = use the CateringMS default font (stored as NULL).

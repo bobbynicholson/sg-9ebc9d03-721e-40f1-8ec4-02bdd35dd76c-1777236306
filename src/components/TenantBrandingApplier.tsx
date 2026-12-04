@@ -27,6 +27,7 @@ import {
   writeBrandingCache,
 } from "@/lib/branding/store";
 import { clearBrandPending } from "@/lib/branding/bootScript";
+import { isCompanyThemeRoute } from "@/lib/branding/themePalette";
 import type { InitialBranding } from "@/lib/branding/serverBrandingForSlug";
 import { getTenantSlugFromPathname } from "@/lib/tenantRoute";
 
@@ -45,8 +46,8 @@ const initialToRow = (b: InitialBranding): BrandingRow => ({
 // Apply both halves of the theme together: colour CSS vars (sync) +
 // the Google Fonts <link> for the chosen families. Every call site uses
 // this so fonts can never drift out of sync with colours.
-const paint = (row: BrandingRow | null): void => {
-  applyBrandingToDOM(row);
+const paint = (row: BrandingRow | null, companyTheme: boolean): void => {
+  applyBrandingToDOM(row, companyTheme);
   loadBrandFonts(row);
   // The boot script may be holding a first-visit tenant page blank until
   // its real palette is known; the palette (or intended default) is now on.
@@ -61,15 +62,17 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth() as any;
   const companyId: string | null = user?.company_id ?? null;
-  const tenantSlug = getTenantSlugFromPathname(router.asPath);
+  const pathname = router.asPath || router.pathname || "";
+  const tenantSlug = getTenantSlugFromPathname(pathname);
+  const isCompany = isCompanyThemeRoute(pathname) || Boolean(initialBranding && /^\/\[company_slug\]\//.test(router.pathname));
 
   // Apply seeded branding from getStaticProps on first mount so SSR
   // markup matches the first client paint on tenant pre-auth pages.
   useEffect(() => {
-    if (!initialBranding) return;
+    if (!initialBranding || !isCompany) return;
     const row = initialToRow(initialBranding);
     setBrandingRow(row);
-    paint(row);
+    paint(row, isCompany);
     writeBrandingCache(row, initialBranding.slug);
     // Run once - subsequent updates flow via auth/companyId.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,6 +82,12 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
   useEffect(() => {
     let cancelled = false;
 
+    if (!isCompany) {
+      setBrandingRow(null);
+      paint(null, isCompany);
+      return;
+    }
+
     // A tenant slug in the URL is authoritative, especially for super-admin
     // tenant browsing where user.company_id can still point at the platform's
     // default company. Resolve that slug before falling back to the signed-in
@@ -86,9 +95,13 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
     if (tenantSlug) {
       // Show this company's saved palette now; the fetch below refreshes it.
       const cachedForSlug = readBrandingCacheForSlug(tenantSlug);
-      if (cachedForSlug && getBrandingRow()?.id !== cachedForSlug.id) {
+      const activeRow = getBrandingRow();
+      if (cachedForSlug && (activeRow?.id !== cachedForSlug.id || activeRow?.slug !== tenantSlug)) {
         setBrandingRow(cachedForSlug);
-        paint(cachedForSlug);
+        paint(cachedForSlug, isCompany);
+      } else if (!cachedForSlug && activeRow && activeRow.slug !== tenantSlug) {
+        setBrandingRow(null);
+        paint(null, isCompany);
       }
       (async () => {
         // Read the full row by slug alongside the RPC (one round trip on a
@@ -135,7 +148,7 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
           fontDisplay: source.brand_font_display ?? null,
         };
         setBrandingRow(row);
-        paint(row);
+        paint(row, isCompany);
         writeBrandingCache(row, tenantSlug);
       })();
       return () => {
@@ -155,7 +168,7 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
       const currentId = getBrandingRow()?.id || null;
       if (!initialBranding || currentId !== seededId || user) {
         setBrandingRow(null);
-        paint(null);
+        paint(null, isCompany);
       }
       return;
     }
@@ -163,7 +176,10 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
     const cached = readBrandingCache(companyId);
     if (cached) {
       setBrandingRow(cached);
-      paint(cached);
+      paint(cached, isCompany);
+    } else if (getBrandingRow()?.id !== companyId) {
+      setBrandingRow(null);
+      paint(null, isCompany);
     }
 
     (async () => {
@@ -178,7 +194,7 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
       if (cancelled) return;
       if (error) {
         console.warn("[TenantBrandingApplier] fetch failed:", error);
-        if (!getBrandingRow()) paint(null);
+        if (!getBrandingRow()) paint(null, isCompany);
         return;
       }
 
@@ -197,24 +213,25 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
         fontDisplay: r.brand_font_display ?? null,
       };
       setBrandingRow(row);
-      paint(row);
+      paint(row, isCompany);
       writeBrandingCache(row, user?.company_slug);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [companyId, initialBranding, tenantSlug, user, authLoading]);
+  }, [companyId, initialBranding, tenantSlug, user, authLoading, isCompany]);
 
   // Live re-paint hook. White-label admin dispatches `branding:updated`
   // after a successful save (or with `null` to reset) so the running
   // page reflects the new palette without a reload.
   useEffect(() => {
+    if (!isCompany) return;
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<(Partial<BrandingRow> & Pick<BrandingRow, "id">) | null>).detail ?? null;
       const row = detail ? mergeBrandingRow(detail) : null;
       setBrandingRow(row);
-      paint(row);
+      paint(row, isCompany);
       if (row) writeBrandingCache(row, row.slug);
     };
     const onStorage = (event: StorageEvent) => {
@@ -225,7 +242,7 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
         if (update.id !== active.id) return;
         const row = mergeBrandingRow(update);
         setBrandingRow(row);
-        paint(row);
+        paint(row, isCompany);
       } catch {
         // Ignore malformed local cache data; the next company fetch repairs it.
       }
@@ -236,7 +253,7 @@ export function TenantBrandingApplier({ initialBranding }: Props) {
       window.removeEventListener("branding:updated", handler);
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [isCompany]);
 
   return null;
 }

@@ -1,16 +1,10 @@
-import Image from "next/image";
-import { CATERINGMS_ICON_REVISION } from "@/lib/pwa/metadata";
+import brand from "@/components/landing/CateringHomeBrand.module.css";
+import { cn } from "@/lib/utils";
 
 export function CateringMark({ className = "" }: { className?: string }) {
   return (
-    <Image
-      src={`/icons/cateringms-mark-128-${CATERINGMS_ICON_REVISION}.png`}
-      alt=""
-      aria-hidden="true"
-      width={128}
-      height={128}
-      unoptimized
-      className={className}
-    />
+    <span aria-hidden="true" data-cateringms-brand-mark className={cn("inline-grid size-8 shrink-0 place-items-center", className)}>
+      <span className={brand.ringMark + " " + brand.scalableRingMark} />
+    </span>
   );
 }

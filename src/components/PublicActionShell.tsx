@@ -11,7 +11,7 @@ export function PublicActionShell({
   return (
     <main
       className={cn(
-        "relative flex min-h-screen items-start justify-center overflow-hidden bg-[linear-gradient(180deg,#eef2f6_0%,#f8fafc_260px,#f8fafc_100%)] px-4 py-8 dark:bg-[linear-gradient(180deg,#020617_0%,#0f172a_260px,#0f172a_100%)]",
+        "relative flex min-h-screen items-start justify-center overflow-hidden portal-brand-canvas px-4 py-8",
         className,
       )}
     >

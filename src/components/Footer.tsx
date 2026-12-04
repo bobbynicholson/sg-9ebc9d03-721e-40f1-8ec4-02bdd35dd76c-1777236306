@@ -19,32 +19,8 @@ import { LandingFooter } from "@/components/landing/LandingFooter";
  * The detection strips any tenant slug prefix (/{slug}/admin/...)
  * before matching, mirroring what the middleware does.
  */
-export function classifyFooterRoute(pathname: string): "marketing" | "internal" {
-  return classifyRoute(pathname);
-}
-
-function classifyRoute(pathname: string): "marketing" | "internal" {
-  // Strip leading /{slug} if it precedes a known internal namespace.
-  const stripped = pathname.replace(
-    /^\/[^/]+(?=\/(?:admin|team-portal|client-portal|client|c|account|subscription)(?:\/|$))/,
-    "",
-  );
-  // Note (2026-06-12): /auth/* is deliberately NOT internal anymore.
-  // The sign-in / sign-up pages now use the full-height AuthShell
-  // split-panel layout, which carries its own in-flow footer. The
-  // global FIXED slim footer overlapped that design and looked
-  // broken, so auth pages opt out of it here.
-  const isInternal =
-    stripped === "/admin" ||
-    stripped.startsWith("/admin/") ||
-    stripped.startsWith("/team-portal/") ||
-    stripped.startsWith("/client-portal/") ||
-    stripped.startsWith("/client/") ||
-    stripped.startsWith("/c/") ||
-    stripped.startsWith("/account/") ||
-    stripped.startsWith("/subscription/");
-  return isInternal ? "internal" : "marketing";
-}
+import { classifyFooterRoute as classifyRoute } from "./footerRoute";
+export { classifyFooterRoute } from "./footerRoute";
 
 /**
  * Slim internal footer for /admin, /team-portal/* and /client-portal/*.
@@ -95,10 +71,10 @@ export function SlimInternalFooter({
           </div>
           {/* New tab, so reading the legal text never loses unsaved work. */}
           <nav aria-label="Legal information" className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
-            <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-md px-2 underline-offset-2 transition-colors hover:bg-slate-50 hover:text-slate-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50">
+            <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-md px-2 font-semibold text-[var(--brand-link)] underline underline-offset-4 transition-colors hover:bg-[var(--linen-100)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50">
               Privacy policy
             </Link>
-            <Link href={termsHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-md px-2 underline-offset-2 transition-colors hover:bg-slate-50 hover:text-slate-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50">
+            <Link href={termsHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-md px-2 font-semibold text-[var(--brand-link)] underline underline-offset-4 transition-colors hover:bg-[var(--linen-100)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50">
               Terms and conditions
             </Link>
           </nav>

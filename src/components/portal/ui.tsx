@@ -39,7 +39,7 @@ export function PortalShell({
   return (
     <div
       className={cn(
-        "relative min-h-screen w-full max-w-full min-w-0 overflow-x-hidden bg-[linear-gradient(180deg,#e9edf3_0%,#f6f8fb_320px,#f6f8fb_100%)] dark:bg-[linear-gradient(180deg,#020617_0%,#0f172a_320px,#0f172a_100%)]",
+        "relative min-h-screen w-full max-w-full min-w-0 overflow-x-hidden portal-brand-canvas",
         className,
       )}
     >
@@ -132,12 +132,13 @@ export function PortalHeader({
         className={cn(
           "relative mb-4 overflow-hidden rounded-xl border px-3 py-3 text-white sm:px-5 sm:py-4",
           isBrand
-            ? "border-white/15 bg-[linear-gradient(130deg,rgb(var(--brand-primary-rgb)),rgb(var(--brand-secondary-rgb)))]"
-            : "border-slate-800 bg-slate-950",
+            ? "border-white/15 portal-brand-band"
+            : "border-white/10 portal-brand-command",
           "shadow-sm",
           className,
         )}
       >
+        <span aria-hidden="true" className="portal-brand-rule pointer-events-none absolute inset-x-0 top-0 z-[1] h-[2px]" />
         {isBrand ? (
           <>
             {/* Contrast scrim: deepens the tenant colour just enough for
@@ -151,7 +152,7 @@ export function PortalHeader({
               className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_150%_at_0%_0%,rgba(255,255,255,0.16),transparent_55%)]"
             />
           </>
-        ) : (
+        ) : !pathname.startsWith("/admin/platform") && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_150%_at_0%_0%,rgb(var(--brand-primary-rgb)/0.30),transparent_55%),radial-gradient(110%_140%_at_100%_0%,rgb(var(--brand-secondary-rgb)/0.18),transparent_60%)]"
@@ -245,7 +246,7 @@ export function PortalHeader({
           each page carries, everything else stays neutral. */}
       <span
         aria-hidden="true"
-        className="absolute -bottom-px left-0 h-[2px] w-24 rounded-full bg-gradient-to-r from-brand-primary via-brand-primary/70 to-transparent"
+        className="absolute -bottom-px left-0 h-[2px] w-24 rounded-full portal-brand-rule company-portal-underline"
       />
     </header>
   );

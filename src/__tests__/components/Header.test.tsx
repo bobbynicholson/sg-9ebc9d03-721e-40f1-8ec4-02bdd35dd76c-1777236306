@@ -31,6 +31,6 @@ describe('Header', () => {
   it('renders successfully without crashing', () => {
     const { container } = render(<Header />);
     const homeLink = container.querySelector('a[href="/"]');
-    expect(homeLink?.querySelector('img')?.getAttribute('src')).toContain('/icons/cateringms-mark-128-');
+    expect(homeLink?.querySelector('[data-cateringms-brand-mark]')).not.toBeNull();
   });
 });

@@ -9,6 +9,7 @@
  * ShoppingNav, CleaningNav) that diverged only in icons, accent
  * colours, and section data.
  */
+import { CateringMark } from "@/components/CateringMark";
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -154,35 +155,28 @@ interface PortalSidebarProps {
   config: PortalSidebarConfig;
 }
 
-function PortalLogoTile({
+export function PortalLogoTile({
   config,
+  platform,
   logoUrl,
   size,
 }: {
   config: PortalSidebarConfig;
+  platform: boolean;
   logoUrl: string | null;
   size: "sm" | "lg";
 }) {
   const [loadedLogoUrl, setLoadedLogoUrl] = useState<string | null>(null);
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
-  const BrandIcon = config.brandIcon;
   const box = size === "sm" ? "h-8 w-8 rounded-lg" : "h-9 w-9 rounded-lg shadow-sm";
+  const BrandIcon = config.brandIcon;
   const glyph = size === "sm" ? "h-4 w-4" : "h-5 w-5";
-
-  if (!logoUrl) {
-    return (
-      <div className={cn("flex shrink-0 items-center justify-center bg-gradient-to-br", box, config.accentGradientDark)}>
-        <BrandIcon className={cn(glyph, "text-white")} />
-      </div>
-    );
-  }
-
-  const showLogo = failedLogoUrl !== logoUrl;
-
+  if (!platform && !logoUrl) return <div className={cn("flex shrink-0 items-center justify-center bg-gradient-to-br", box, config.accentGradientDark)}><BrandIcon className={cn(glyph, "text-white")} /></div>;
+  const showLogo = Boolean(logoUrl && failedLogoUrl !== logoUrl);
   return (
-    <div className={cn("relative flex shrink-0 items-center justify-center overflow-hidden border border-slate-200 bg-white dark:border-slate-700", box)}>
-      <BrandIcon className={cn(glyph, "text-brand-primary", showLogo && loadedLogoUrl === logoUrl && "opacity-0")} />
-      {showLogo && (
+    <div className={cn("relative flex shrink-0 items-center justify-center overflow-hidden border border-[var(--linen-200)] bg-white dark:border-[var(--ink-800)]", box)}>
+      {platform ? <CateringMark className={cn(size === "sm" ? "size-5" : "size-6", showLogo && loadedLogoUrl === logoUrl && "opacity-0")} /> : <BrandIcon className={cn(glyph, "text-brand-primary", showLogo && loadedLogoUrl === logoUrl && "opacity-0")} />}
+      {showLogo && logoUrl && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={logoUrl}
@@ -260,7 +254,7 @@ export function PortalSidebar({ config }: PortalSidebarProps) {
   // the surface still clearly reads as the brand colour (never generic
   // dark). Written as full literals so Tailwind JIT emits them.
   const BRAND_SURFACE =
-    "bg-[linear-gradient(180deg,rgba(2,6,23,0.28),rgba(2,6,23,0.44)),linear-gradient(170deg,rgb(var(--brand-primary-rgb)),rgb(var(--brand-secondary-rgb)))]";
+    "portal-brand-band portal-sidebar-brand";
   // On the brand rail the config's brand-tinted hover/search classes are
   // tone-on-tone (invisible); swap them for white-glass equivalents.
   const searchAccent = forceBrand
@@ -366,10 +360,11 @@ export function PortalSidebar({ config }: PortalSidebarProps) {
   // Tenant logo. When the company has uploaded a white-label logo we
   // show it in the brand tile instead of the generic role glyph, so the
   // admin + team portals carry the tenant's identity (not just colour).
-  // Falls back to the gradient + BrandIcon for non-white-label tenants.
+  // The Platform Owner always uses CateringMS, never a cached tenant logo.
   const branding = useBrandingRow();
-  const logoUrl = branding?.logoUrl || null;
-  const companyName = branding?.companyName || config.mobileSubtitle || "Workspace";
+  const portalBranding = config.role === "platform" ? null : branding;
+  const logoUrl = portalBranding?.logoUrl || null;
+  const companyName = portalBranding?.companyName || config.mobileSubtitle || "Workspace";
 
   // Wave 70.7 - shared row renderer so the same row treatment is
   // used in the mobile drawer + desktop expanded + desktop collapsed
@@ -404,7 +399,7 @@ export function PortalSidebar({ config }: PortalSidebarProps) {
       : (
         badge?.tone === "critical" ? "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30" :
         badge?.tone === "warning"  ? "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30" :
-        badge?.tone === "info"     ? "bg-brand-accent/10 text-brand-accent border-brand-accent/20" :
+        badge?.tone === "info"     ? "bg-brand-accent/10 text-[var(--brand-accent-text)] border-brand-accent/20" :
         "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
       );
 
@@ -701,7 +696,7 @@ export function PortalSidebar({ config }: PortalSidebarProps) {
                   // wider sheet in the split-screen/DevTools range while
                   // keeping a small viewport from exceeding its width.
                   "w-[min(22rem,88vw)] sm:w-[min(26rem,88vw)] max-w-none min-w-0 overflow-x-hidden p-0 flex flex-col",
-                  forceDark && "dark border-slate-800 bg-slate-950 text-slate-100",
+                  forceDark && "dark border-white/10 portal-brand-command text-slate-100",
                   forceBrand && cn("dark border-black/10 text-white", BRAND_SURFACE),
                 )}
               >
@@ -719,7 +714,7 @@ export function PortalSidebar({ config }: PortalSidebarProps) {
                     onClick={() => setOpen(false)}
                     className="flex min-w-0 items-center gap-3 pr-16"
                   >
-                    <PortalLogoTile config={config} logoUrl={logoUrl} size="lg" />
+                    <PortalLogoTile config={config} platform={config.role === "platform"} logoUrl={logoUrl} size="lg" />
                     <div className="min-w-0">
                       <h2 className={cn("truncate text-[15px] font-semibold lg:text-sm", forceBrand ? "text-white" : "text-slate-950 dark:text-white")}>{config.title}</h2>
                     </div>
@@ -763,7 +758,7 @@ export function PortalSidebar({ config }: PortalSidebarProps) {
               </SheetContent>
             </Sheet>
             <Link href={withSlug(config.dashboardHref)} className="flex min-w-0 shrink-0 items-center gap-2" aria-label={`${config.title} home`}>
-              <PortalLogoTile config={config} logoUrl={logoUrl} size="lg" />
+              <PortalLogoTile config={config} platform={config.role === "platform"} logoUrl={logoUrl} size="lg" />
               <span className="truncate text-[15px] font-bold text-slate-900 lg:text-sm">{config.title}</span>
             </Link>
           </div>
@@ -792,7 +787,7 @@ export function PortalSidebar({ config }: PortalSidebarProps) {
           // Same descendant-selector caveat as the mobile bar: the rail's
           // own surface needs explicit dark classes when forced dark.
           forceDark
-            ? "dark lg:border-slate-800 lg:bg-slate-950"
+            ? "dark lg:border-white/10 portal-brand-command"
             : forceBrand
               ? cn("dark lg:border-black/10 text-white", BRAND_SURFACE)
               : "lg:border-slate-200 dark:lg:border-slate-700 lg:bg-white dark:lg:bg-slate-900",
@@ -816,7 +811,7 @@ export function PortalSidebar({ config }: PortalSidebarProps) {
               <>
                 <div className="flex items-center justify-between gap-2">
                   <Link href={withSlug(config.dashboardHref)} className="flex items-center gap-3 min-w-0 flex-1">
-                    <PortalLogoTile config={config} logoUrl={logoUrl} size="lg" />
+                    <PortalLogoTile config={config} platform={config.role === "platform"} logoUrl={logoUrl} size="lg" />
                     <div className="min-w-0">
                       <h1 className={cn("font-bold truncate", forceBrand ? "text-white" : "text-slate-900 dark:text-white")}>{config.title}</h1>
                       <p className={cn("text-[13px] truncate lg:text-xs", forceBrand ? "text-white/70" : "text-slate-600 dark:text-slate-400")}>{companyName}</p>
@@ -835,7 +830,7 @@ export function PortalSidebar({ config }: PortalSidebarProps) {
               </>
             ) : (
               <div className="flex flex-col items-center gap-3 w-full">
-                <PortalLogoTile config={config} logoUrl={logoUrl} size="lg" />
+                <PortalLogoTile config={config} platform={config.role === "platform"} logoUrl={logoUrl} size="lg" />
                 {canSwitchWorkspace && workspaceCompanySlug && (
                   <StaffViewSwitcher companySlug={workspaceCompanySlug} />
                 )}

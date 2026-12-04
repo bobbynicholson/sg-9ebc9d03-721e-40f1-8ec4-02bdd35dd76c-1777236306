@@ -18,7 +18,7 @@ export default function RegisterPage() {
       </Head>
       <Card className="w-full max-w-lg rounded-2xl border border-stone-200 shadow-xl shadow-stone-200/50">
         <CardHeader className="space-y-3 p-6 sm:p-8">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-primary/10 text-[var(--brand-link)]">
             <MailCheck className="h-6 w-6" aria-hidden="true" />
           </div>
           <CardTitle className="text-2xl font-semibold tracking-tight text-stone-950">
@@ -37,14 +37,14 @@ export default function RegisterPage() {
               </p>
             </div>
           </div>
-          <Button asChild className="h-12 w-full rounded-xl bg-amber-700 text-base font-semibold text-white hover:bg-amber-800">
+          <Button asChild className="h-12 w-full rounded-xl bg-brand-primary text-base font-semibold text-primary-foreground hover:bg-[var(--brand-primary-hover)]">
             <Link href="/auth/login">
               Go to sign in
               <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
             </Link>
           </Button>
           <p className="text-center text-sm text-stone-600">
-            Setting up a company? <Link href="/contact" className="font-semibold text-amber-800 underline-offset-4 hover:underline">Contact the platform team</Link>
+            Setting up a company? <Link href="/company-signup" className="font-semibold text-[var(--brand-link)] underline-offset-4 hover:underline">Request a company trial</Link>
           </p>
         </CardContent>
       </Card>

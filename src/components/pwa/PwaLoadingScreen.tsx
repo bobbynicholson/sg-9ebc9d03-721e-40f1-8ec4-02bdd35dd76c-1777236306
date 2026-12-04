@@ -1,4 +1,6 @@
+import { isPlatformThemeRoute, resolveBrandPalette } from "@/lib/branding/themePalette";
 import { useEffect, useLayoutEffect, useState } from "react";
+import brand from "@/components/landing/CateringHomeBrand.module.css";
 import { Building2, LoaderCircle } from "lucide-react";
 import { useAuth } from "@/contexts/authContextCore";
 import { useBrandingRow } from "@/lib/branding/useBranding";
@@ -6,9 +8,6 @@ import { readBrandingCache, readBrandingCacheForSlug } from "@/lib/branding/stor
 import type { InitialBranding } from "@/lib/branding/serverBrandingForSlug";
 import { useRouter } from "next/router";
 import { getTenantSlugFromPathname } from "@/lib/tenantRoute";
-
-const isHexColor = (value?: string | null): value is string =>
-  Boolean(value && /^#[\da-f]{6}$/i.test(value));
 
 // Keep server output deterministic, but resolve local branding before the
 // browser paints the first loading frame.
@@ -70,19 +69,21 @@ export function PwaLoadingScreen({
   const router = useRouter();
   const { company } = useAuth();
   const liveBrand = useBrandingRow();
-  const slug = getTenantSlugFromPathname(router.asPath || router.pathname || "");
+  const path = router.asPath || router.pathname || "";
+  const slug = getTenantSlugFromPathname(path);
+  const platform = isPlatformThemeRoute(path);
   const [cachedBrand, setCachedBrand] = useState<ReturnType<typeof readBrandingCacheForSlug>>(null);
   const [logoLoaded, setLogoLoaded] = useState(false);
 
   useClientLayoutEffect(() => {
-    setCachedBrand(readStartupBranding(slug, router.pathname.startsWith("/admin/platform")));
-  }, [slug, router.pathname]);
+    setCachedBrand(readStartupBranding(slug, platform));
+  }, [slug, platform]);
 
   const matchesSlug = (candidate?: { slug?: string | null } | null) =>
-    Boolean(candidate && (!slug || candidate.slug === slug));
+    Boolean(!platform && candidate && (!slug || candidate.slug === slug));
   const live = matchesSlug(liveBrand) ? liveBrand : null;
   const cached = matchesSlug(cachedBrand) ? cachedBrand : null;
-  const companyMatches = !slug || company?.slug === slug;
+  const companyMatches = !platform && (!slug || company?.slug === slug);
   const hasLiveBrand = Boolean(live);
   const name = (hasLiveBrand ? live?.companyName : null) ||
     (matchesSlug(initialBranding) ? initialBranding?.companyName : null) ||
@@ -91,12 +92,11 @@ export function PwaLoadingScreen({
     ? live?.logoUrl || null
     : (matchesSlug(initialBranding) ? initialBranding?.logoUrl : null) || cached?.logoUrl ||
       (companyMatches ? company?.logo_url : null) || null;
-  const accentValue = hasLiveBrand
-    ? live?.primaryColor || null
-    : (matchesSlug(initialBranding) ? initialBranding?.primaryColor : null) || cached?.primaryColor ||
-      (companyMatches ? company?.primary_color : null);
-  const accent = isHexColor(accentValue) ? accentValue : "#d97706";
+  const themeRow = live ?? (matchesSlug(initialBranding) ? initialBranding : null) ?? cached ??
+    (companyMatches && company ? { primaryColor: company.primary_color, secondaryColor: company.secondary_color, accentColor: company.accent_color } : null);
+  const accent = resolveBrandPalette(themeRow).primary;
   const isInline = variant === "inline";
+  const platformIdentity = !logo && name === "CateringMS";
 
   useEffect(() => setLogoLoaded(false), [logo]);
 
@@ -123,7 +123,7 @@ export function PwaLoadingScreen({
             className={`absolute inset-0 flex items-center justify-center text-lg font-semibold transition-opacity ${logoLoaded ? "opacity-0" : "opacity-100"}`}
             style={{ color: accent }}
           >
-            {logo ? initials(name) : <Building2 className="h-7 w-7" strokeWidth={1.8} />}
+            {platformIdentity ? <span data-cateringms-brand-mark className={brand.ringMark + " " + brand.authRingMark} /> : logo ? initials(name) : <Building2 className="h-7 w-7" strokeWidth={1.8} />}
           </span>
           {logo && (
             // Company logos may be stored on customer-owned HTTPS hosts; bypass Next image optimization here.

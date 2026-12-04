@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import animate from "tailwindcss-animate";
 
 const config: Config = {
   darkMode: ["class"],
@@ -92,13 +93,13 @@ const config: Config = {
         //   font-body    — Inter (clean, neutral copy)
         // --brand-font-* is set per white-label tenant (applyBranding);
         // when unset it falls through to the next/font default var.
-        display: ["var(--brand-font-display, var(--font-display))", "ui-serif", "Georgia", "Cambria", "serif"],
+        display: ["var(--brand-font-display, var(--font-display))", "ui-sans-serif", "system-ui", "sans-serif"],
         body: ["var(--brand-font-body, var(--font-body))", "ui-sans-serif", "system-ui", "sans-serif"],
         // App-header heading font. Applies the tenant's chosen display
         // font ONLY when set; otherwise inherits (so non-white-label
         // admin/portal headers keep their current sans look - we don't
         // force Fraunces on every dashboard heading). Used by PortalHeader.
-        "brand-display": ["var(--brand-font-display, inherit)"],
+        "brand-display": ["var(--brand-font-display, var(--font-display))", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -135,6 +136,6 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [animate],
 };
 export default config;
