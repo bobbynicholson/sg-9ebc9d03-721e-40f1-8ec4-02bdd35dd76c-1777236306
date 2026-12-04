@@ -29,6 +29,18 @@ function db(tables: Record<string, any[]>) {
 
 beforeEach(() => { pings.length = 0; broadcasts.length = 0; });
 
+test("does not send waiter return alerts after order close-out", async () => {
+  const sb = db({
+    orders: [{ id: "closed", company_id: "c", status: "completed", equipment_return_method: "waiter", event_date: "2026-10-10", event_time: "12:00" }],
+    equipment_bookings: [{ order_id: "closed", quantity: 10, returned_quantity: null, status: "booked" }],
+    event_attendance: [{ order_id: "closed", waiter_id: "w", event_complete_at: "2026-10-10T17:00:00", equipment_returned_at: null }],
+  });
+  const result = await runWaiterReturnReminders(sb, new Date("2026-10-11T07:00:00"));
+  expect(result.overdue).toBe(0);
+  expect(pings).toEqual([]);
+  expect(broadcasts).toEqual([]);
+});
+
 test("pings the waiter and admins only for overdue waiter returns", async () => {
   const sb = db({
     orders: [

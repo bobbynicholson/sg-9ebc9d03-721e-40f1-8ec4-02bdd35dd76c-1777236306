@@ -205,11 +205,11 @@ export function AdminNav(_: AdminNavProps = {}) {
             : null,
         },
         {
-          title: "Dispatch",
+          title: "Delivery assignments",
           href: "/admin/order-assignments",
           icon: ClipboardList,
-          description: "Driver assignments",
-          groupHeading: "Dispatch & team work",
+          description: "Assign drivers and staff",
+          groupHeading: "Deliveries & team work",
           loading: () => liveCounts.loading && liveCounts.refreshedAt === null,
           badge: () => liveCounts.dispatchGaps > 0
             ? { text: `${liveCounts.dispatchGaps} gap${liveCounts.dispatchGaps === 1 ? "" : "s"}`, tone: "critical" as const, pulse: portalMode.mode === "ops" }
@@ -232,10 +232,10 @@ export function AdminNav(_: AdminNavProps = {}) {
           groupHeading: "Planning",
         },
         {
-          title: "Daily operations",
+          title: "Tasks & schedules",
           href: "/admin/daily-operations",
           icon: ClipboardList,
-          description: "Schedules and assigned team tasks",
+          description: "Cleaning schedules and team tasks",
         },
       ],
     },
@@ -303,7 +303,6 @@ export function AdminNav(_: AdminNavProps = {}) {
       items: [
         { title: "Finance overview", href: "/admin/financial-dashboard", icon: Banknote, description: "Revenue, collections, costs and margin", groupHeading: "Overview" },
         { title: "Cashflow & costs", href: "/admin/cashflow-dashboard", icon: TrendingUp, description: "Forecast, supplier payables and fixed costs", groupHeading: "Planning & costs" },
-        { title: "Recurring invoices", href: "/admin/recurring-invoices", icon: Receipt, description: "Repeat client billing", groupHeading: "Client money" },
         { title: "Balances", href: "/admin/outstanding-balances", icon: Wallet, description: "Unpaid client invoices" },
         { title: "Refunds", href: "/admin/refunds", icon: CreditCard, description: "Cancellation refunds and payouts" },
         ...(profile && canManagePayroll(effectiveRole) ? [

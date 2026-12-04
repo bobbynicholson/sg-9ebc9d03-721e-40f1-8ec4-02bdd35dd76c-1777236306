@@ -32,7 +32,9 @@ import { NoIndexMeta } from "@/components/NoIndexMeta";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Calendar, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Plus, Loader2, Download, RefreshCw, AlertTriangle, Users, Clock, UserPlus } from "lucide-react";
-import { toLocalISO } from "@/lib/localDate";
+import { filterRosterStaff, rosterDepartmentAliases, type RosterStaffProfile } from "@/lib/rosterStaff";
+import { rosterRoleStartForDay, type KitchenRoleAttendance, roleAttendanceWindow, projectCompletedRoleAttendance } from "@/lib/kitchenRoleAttendance";
+import { toLocalISO, toZonedISO, DEFAULT_TENANT_TIMEZONE } from "@/lib/localDate";
 import { LogDriverShiftModal, type ExistingShiftForEdit } from "@/components/admin/LogDriverShiftModal";
 import { ShiftTasksChips } from "@/components/admin/ShiftTasksChips";
 import { WhatsAppTemplateSend } from "@/components/messaging/WhatsAppTemplateSend";
@@ -144,12 +146,12 @@ function DriverScheduleGrid() {
     try {
       const fromIso = toLocalISO(weekStart);
       const toIso = toLocalISO(addDays(weekStart, 6));
-      const [driversRes, shiftsRes] = await Promise.all([
+      const clockWindow = roleAttendanceWindow(fromIso, toIso);
+      const [driversRes, shiftsRes, departmentsRes, roleAttendanceRes, companyRes] = await Promise.all([
         (supabase as any)
           .from("profiles")
-          .select("id, full_name, email, phone_number, mobile_number")
+          .select("id, full_name, email, role, active_role, is_active, phone_number, mobile_number")
           .eq("company_id", companyId)
-          .eq("role", "driver")
           .is("deleted_at", null)
           .order("full_name", { ascending: true }),
         (supabase as any)
@@ -159,6 +161,13 @@ function DriverScheduleGrid() {
           .gte("shift_date", fromIso)
           .lte("shift_date", toIso)
           .is("deleted_at", null),
+        (supabase as any).from("user_departments")
+          .select("user_id, department").eq("company_id", companyId)
+          .in("department", rosterDepartmentAliases("driver")),
+        (supabase as any).from("role_work_sessions")
+          .select("user_id, role, started_at, ended_at").eq("company_id", companyId)
+          .eq("role", "driver").gte("started_at", clockWindow.from).lt("started_at", clockWindow.to),
+        (supabase as any).from("companies").select("timezone").eq("id", companyId).maybeSingle(),
       ]);
       // supabase-js never throws on a query error; it returns it on the
       // result. The old catch-only handling meant a rejected filter fell
@@ -166,9 +175,40 @@ function DriverScheduleGrid() {
       // roster forever.
       if (driversRes.error) throw driversRes.error;
       if (shiftsRes.error) throw shiftsRes.error;
-      setDrivers((driversRes.data || []) as Driver[]);
+      if (departmentsRes.error) throw departmentsRes.error;
+      if (roleAttendanceRes.error) throw roleAttendanceRes.error;
+      if (companyRes.error) throw companyRes.error;
       const shiftRows = (shiftsRes.data || []) as ShiftRow[];
-      setShifts(shiftRows);
+      const profiles = (driversRes.data || []) as (Driver & RosterStaffProfile & { is_active?: boolean | null })[];
+      const assignedIds = new Set(filterRosterStaff(profiles, departmentsRes.data || [], "driver").map((p) => p.id));
+      // Existing roster assignments remain visible even after a role change.
+      const rosterIds = new Set(shiftRows.map((shift) => shift.driver_id));
+      const sessions = (roleAttendanceRes.data || []) as KitchenRoleAttendance[];
+      const liveIds = new Set(sessions.map((session) => session.user_id));
+      const rosterDrivers = profiles.filter((p) => rosterIds.has(p.id) || (p.is_active !== false && (assignedIds.has(p.id) || liveIds.has(p.id))));
+      setDrivers(rosterDrivers);
+      const timezone = companyRes.data?.timezone || DEFAULT_TENANT_TIMEZONE;
+      const startByDriver = new Map<string, string>();
+      for (const session of sessions) {
+        const date = toZonedISO(new Date(session.started_at), timezone);
+        const start = rosterRoleStartForDay(sessions, session.user_id, date, "driver", timezone);
+        if (start) startByDriver.set(session.user_id, start);
+      }
+      const scheduleRows = shiftRows.map((shift) => {
+        const start = startByDriver.get(shift.driver_id);
+        if (!start || shift.actual_end || ["cancelled", "completed"].includes(shift.status) || toZonedISO(new Date(start), timezone) !== shift.shift_date) return shift;
+        return { ...shift, actual_start: shift.actual_start || start, status: "active" };
+      });
+      for (const driver of rosterDrivers) {
+        const start = startByDriver.get(driver.id);
+        if (!start) continue;
+        const date = toZonedISO(new Date(start), timezone);
+        if (date < fromIso || date > toIso || scheduleRows.some((s) => s.driver_id === driver.id && s.shift_date === date)) continue;
+        scheduleRows.push({ id: `live:${driver.id}:${date}`, driver_id: driver.id, shift_date: date,
+          planned_start: null, planned_end: null, actual_start: start, actual_end: null,
+          status: "active", rate_multiplier: null, notes: null });
+      }
+      setShifts(projectCompletedRoleAttendance(scheduleRows, sessions, "driver", (row) => row.driver_id, timezone));
       const shiftIds = shiftRows.map((s) => s.id);
       if (shiftIds.length > 0) {
         const taskMap = await listTasksForShifts(supabase as any, shiftIds);
@@ -188,7 +228,7 @@ function DriverScheduleGrid() {
   };
 
   const refreshTasks = async () => {
-    const shiftIds = shifts.map((s) => s.id);
+    const shiftIds = shifts.filter((s) => !s.id.startsWith("live:")).map((s) => s.id);
     if (shiftIds.length === 0) return;
     try {
       const taskMap = await listTasksForShifts(supabase as any, shiftIds);
@@ -202,6 +242,32 @@ function DriverScheduleGrid() {
 
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, weekStart]);
+
+  useEffect(() => {
+    if (!companyId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void load(), 400);
+    };
+    const channel = supabase.channel(`driver-roster-${companyId}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "driver_shifts", filter: `company_id=eq.${companyId}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "role_work_sessions", filter: `company_id=eq.${companyId}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "profiles", filter: `company_id=eq.${companyId}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "user_departments" }, refresh)
+      .subscribe();
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.clearInterval(poll);
+      window.removeEventListener("focus", refresh);
+      void supabase.removeChannel(channel);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId, weekStart]);
 
@@ -543,7 +609,7 @@ function DriverScheduleGrid() {
                                               key={s.id}
                                               role="button"
                                               tabIndex={0}
-                                              onClick={() => setEditTarget({
+                                              onClick={() => !s.id.startsWith("live:") && setEditTarget({
                                                 driverId: d.id,
                                                 driverName: d.full_name || d.email,
                                                 shift: {
@@ -555,7 +621,7 @@ function DriverScheduleGrid() {
                                                 },
                                               })}
                                               onKeyDown={(e) => {
-                                                if (e.key === "Enter" || e.key === " ") {
+                                                if (!s.id.startsWith("live:") && (e.key === "Enter" || e.key === " ")) {
                                                   e.preventDefault();
                                                   setEditTarget({
                                                     driverId: d.id,
@@ -570,7 +636,7 @@ function DriverScheduleGrid() {
                                                   });
                                                 }
                                               }}
-                                              title="Tap to edit or delete this shift"
+                                              title={s.id.startsWith("live:") ? "Live driver attendance" : "Tap to edit or delete this shift"}
                                               className={`cursor-pointer rounded-md border px-2.5 py-2 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-brand-primary/50 ${
                                                 isMissed
                                                   ? "border-rose-200 bg-rose-50"
@@ -590,7 +656,7 @@ function DriverScheduleGrid() {
                                                 )}
                                               </div>
                                               {hasActual ? (
-                                                <p className="mt-0.5 text-xs tabular-nums text-brand-primary">Actual {actualHours.toFixed(1)}h</p>
+                                                <p className="mt-0.5 text-xs tabular-nums text-brand-primary">{s.actual_end ? `Actual ${actualHours.toFixed(1)}h` : "On duty"}</p>
                                               ) : isMissed ? (
                                                 <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-rose-700">
                                                   <AlertTriangle className="h-3 w-3" /> Missed
@@ -599,11 +665,11 @@ function DriverScheduleGrid() {
                                                 <p className="mt-0.5 text-xs tabular-nums text-brand-primary">{plannedHours.toFixed(1)}h planned</p>
                                               )}
                                               <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                                                <ShiftTasksChips
+                                                {!s.id.startsWith("live:") && <ShiftTasksChips
                                                   tasks={tasksByShift.get(s.id) || []}
                                                   onAddClick={() => setAddTaskTarget({ shiftId: s.id, assignedUserId: s.driver_id })}
                                                   onChanged={refreshTasks}
-                                                />
+                                                />}
                                               </div>
                                               <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                                                 <WhatsAppTemplateSend
@@ -708,7 +774,7 @@ function DriverScheduleGrid() {
                                               key={s.id}
                                               role="button"
                                               tabIndex={0}
-                                              onClick={() => setEditTarget({
+                                              onClick={() => !s.id.startsWith("live:") && setEditTarget({
                                                 driverId: d.id,
                                                 driverName: d.full_name || d.email,
                                                 shift: {
@@ -720,7 +786,7 @@ function DriverScheduleGrid() {
                                                 },
                                               })}
                                               onKeyDown={(e) => {
-                                                if (e.key === "Enter" || e.key === " ") {
+                                                if (!s.id.startsWith("live:") && (e.key === "Enter" || e.key === " ")) {
                                                   e.preventDefault();
                                                   setEditTarget({
                                                     driverId: d.id,
@@ -774,11 +840,11 @@ function DriverScheduleGrid() {
                                                 </div>
                                               )}
                                               <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                                                <ShiftTasksChips
+                                                {!s.id.startsWith("live:") && <ShiftTasksChips
                                                   tasks={tasksByShift.get(s.id) || []}
                                                   onAddClick={() => setAddTaskTarget({ shiftId: s.id, assignedUserId: s.driver_id })}
                                                   onChanged={refreshTasks}
-                                                />
+                                                />}
                                               </div>
                                               <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                                                 <WhatsAppTemplateSend

@@ -20,20 +20,18 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useTenantHref } from "@/lib/tenantUrl";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Banknote, Clock, Download, ExternalLink, Loader2, RefreshCw, Route, TrendingUp, Truck, MessageCircle,
+  Banknote, Clock, Download, Loader2, RefreshCw, Route, TrendingUp, Truck,
 } from "lucide-react";
 import { PortalCard, PortalCardHeader, PortalOverview } from "@/components/portal/ui";
 import { DriverPageShell } from "@/components/driver/DriverPageShell";
 import { DriverDetailsDisclosure } from "@/components/driver/DriverDetailsDisclosure";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { UserRole } from "@/types/app";
-import { useTenantHref } from "@/lib/tenantUrl";
-import { staffOrderHref } from "@/lib/orderUrls";
 import { useAuth } from "@/contexts/AuthContext";
 import { toLocalISO } from "@/lib/localDate";
 import {
@@ -41,6 +39,8 @@ import {
   type DriverPaySummary,
 } from "@/services/driverPayService";
 import { useTenantCurrency } from "@/hooks/useTenantCurrency";
+import { formatWorkDuration } from "@/lib/workDuration";
+import { SettlementDayDetails } from "@/components/driver/SettlementDayDetails";
 
 type Preset = "last_7" | "last_30" | "month_to_date" | "last_month" | "custom";
 
@@ -73,14 +73,6 @@ function lastMonthRange(): { from: string; to: string } {
   };
 }
 
-/** Event name is sometimes stored as the literal "Untitled"
- *  placeholder; treat that as no name. */
-function cleanEventName(name?: string | null): string | null {
-  const trimmed = (name || "").trim();
-  if (!trimmed || /^untitled$/i.test(trimmed)) return null;
-  return trimmed;
-}
-
 /** Quote a CSV cell only when needed; always escapes embedded quotes. */
 function csvCell(v: string | number): string {
   const s = String(v);
@@ -88,13 +80,13 @@ function csvCell(v: string | number): string {
 }
 
 function DriverEarningsInner() {
+  const { withSlug } = useTenantHref();
   const { user, profile } = useAuth() as any;
   const companyId: string | null = profile?.company_id ?? user?.company_id ?? null;
   // Tenant-currency formatter - same source as the dashboard earnings
   // tile so a figure never renders two different ways.
   const tenantCurrency = useTenantCurrency(companyId);
   const formatR = tenantCurrency.format;
-  const { withSlug } = useTenantHref();
 
   const [preset, setPreset] = useState<Preset>("last_30");
   const [from, setFrom] = useState(daysAgoIso(30));
@@ -169,10 +161,11 @@ function DriverEarningsInner() {
     lines.push(`Currency,${csvCell(tenantCurrency.code)}`);
     lines.push("");
     lines.push("Shifts");
-    lines.push(["Date", "Hours", "Multiplier", "Hourly rate", "Pay"].join(","));
+    lines.push(["Date", "Role", "Hours (decimal)", "Multiplier", "Hourly rate", "Pay"].join(","));
     for (const s of summary.shifts) {
       lines.push([
         csvCell(s.shift_date || s.shift_id),
+        csvCell(s.role || "driver"),
         s.hours.toFixed(2),
         s.multiplier.toFixed(2),
         s.hourly_rate.toFixed(2),
@@ -185,7 +178,7 @@ function DriverEarningsInner() {
     for (const d of summary.deliveries) {
       lines.push([
         csvCell(d.order_number || d.order_id),
-        csvCell(cleanEventName(d.event_name) || ""),
+        csvCell(d.event_name && !/^untitled$/i.test(d.event_name.trim()) ? d.event_name.trim() : ""),
         d.distance_km.toFixed(2),
         d.distance_pay.toFixed(2),
         d.callout_fee.toFixed(2),
@@ -217,7 +210,7 @@ function DriverEarningsInner() {
     <DriverPageShell
       pageTitle="My earnings - CateringMS"
       heading="My earnings"
-      subheading="Hours, distance and callout pay for the period below."
+      subheading="Your driver and waiter hours, distance and callout pay for this period."
       icon={Banknote}
       width="wide"
       headerAction={
@@ -238,7 +231,7 @@ function DriverEarningsInner() {
           description={`${PRESET_LABELS[preset]} · ${from} to ${to}. Your total includes shift hours, delivery distance, and callout pay.`}
           items={[
             { label: "Total pay", value: ready ? formatR(stats!.grandTotal) : "-", helper: "For this period", icon: TrendingUp, tone: ready && stats!.grandTotal > 0 ? "brand" : "neutral" },
-            { label: "Hours worked", value: ready ? `${stats!.hoursTotal.toFixed(1)}h` : "-", helper: ready ? `${stats!.shiftCount} shifts` : "Waiting for data", icon: Clock, tone: "neutral" },
+            { label: "Hours worked", value: ready ? formatWorkDuration(stats!.hoursTotal) : "-", helper: ready ? `${stats!.shiftCount} shifts` : "Waiting for data", icon: Clock, tone: "neutral" },
             { label: "Distance", value: ready ? `${stats!.distanceKm.toFixed(1)} km` : "-", helper: "Recorded delivery distance", icon: Route, tone: "neutral" },
             { label: "Deliveries", value: ready ? stats!.deliveryCount : "-", helper: "Completed delivery entries", icon: Truck, tone: "neutral" },
           ]}
@@ -322,140 +315,12 @@ function DriverEarningsInner() {
             <p className="-mt-2 mb-4 text-xs text-slate-500 dark:text-slate-400">
               Every shift and delivery in this period
             </p>
-            <Tabs defaultValue="shifts">
-              <TabsList className="mb-4">
-                <TabsTrigger id="driver-shifts" data-chat-section="driver.earnings.shifts" data-chat-section-label="Driver shifts" value="shifts" className="data-[state=active]:bg-brand-primary data-[state=active]:text-white">Shifts ({stats.shiftCount})</TabsTrigger>
-                <TabsTrigger id="driver-deliveries" data-chat-section="driver.earnings.deliveries" data-chat-section-label="Driver delivery pay" value="deliveries" className="data-[state=active]:bg-brand-primary data-[state=active]:text-white">Deliveries ({stats.deliveryCount})</TabsTrigger>
-              </TabsList>
-              <TabsContent value="shifts">
-                <ShiftTable summary={summary} formatR={formatR} />
-              </TabsContent>
-              <TabsContent value="deliveries">
-                <DeliveryTable summary={summary} formatR={formatR} withSlug={withSlug} />
-              </TabsContent>
-            </Tabs>
+            {summary && <SettlementDayDetails summary={summary} formatMoney={formatR} portalRole="driver" />}
           </PortalCard>
           </DriverDetailsDisclosure>
         </>
       )}
     </DriverPageShell>
-  );
-}
-
-function ShiftTable({ summary, formatR }: { summary: DriverPaySummary | null; formatR: (n: number) => string }) {
-  if (!summary || summary.shifts.length === 0) {
-    return (
-      <div className="py-12 text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
-          <Clock className="h-6 w-6 text-slate-400 dark:text-slate-500" />
-        </div>
-        <p className="text-sm text-slate-600 dark:text-slate-400">No shifts in this period.</p>
-      </div>
-    );
-  }
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
-          <tr>
-            <th className="text-left px-4 py-2 font-medium">Date</th>
-            <th className="text-left px-4 py-2 font-medium">Hours</th>
-            <th className="text-left px-4 py-2 font-medium">Multiplier</th>
-            <th className="text-right px-4 py-2 font-medium">Rate</th>
-            <th className="text-right px-4 py-2 font-medium">Pay</th>
-          </tr>
-        </thead>
-        <tbody>
-          {summary.shifts.map((s) => (
-            <tr key={s.shift_id} className="border-t border-slate-100 dark:border-slate-800">
-              <td className="px-4 py-2 text-slate-700 dark:text-slate-300 whitespace-nowrap">{s.shift_date || "-"}</td>
-              <td className="px-4 py-2 text-slate-700 dark:text-slate-300">{s.hours.toFixed(2)}h</td>
-              <td className="px-4 py-2 text-slate-600 dark:text-slate-400">{s.multiplier === 1 ? "Standard" : `${s.multiplier}x`}</td>
-              <td className="px-4 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{formatR(s.hourly_rate)}/hr</td>
-              <td className="px-4 py-2 text-right font-semibold text-slate-900 tabular-nums dark:text-white">{formatR(s.pay)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function DeliveryTable({ summary, formatR, withSlug }: { summary: DriverPaySummary | null; formatR: (n: number) => string; withSlug: (href: string) => string }) {
-  if (!summary || summary.deliveries.length === 0) {
-    return (
-      <div className="py-12 text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
-          <Truck className="h-6 w-6 text-slate-400 dark:text-slate-500" />
-        </div>
-        <p className="text-sm text-slate-600 dark:text-slate-400">No completed deliveries in this period.</p>
-      </div>
-    );
-  }
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
-          <tr>
-            <th className="text-left px-4 py-2 font-medium">Order</th>
-            <th className="text-right px-4 py-2 font-medium">Distance</th>
-            <th className="text-right px-4 py-2 font-medium">Distance pay</th>
-            <th className="text-right px-4 py-2 font-medium">Callout</th>
-            <th className="text-right px-4 py-2 font-medium">Total</th>
-            <th className="text-right px-4 py-2 font-medium" />
-          </tr>
-        </thead>
-        <tbody>
-          {summary.deliveries.map((d) => {
-            const eventName = cleanEventName(d.event_name);
-            return (
-              <tr key={d.line_id || d.order_id} className="border-t border-slate-100 dark:border-slate-800">
-                <td className="px-4 py-2 max-w-[180px]">
-                  <span className="block truncate font-semibold text-slate-800 dark:text-slate-200">
-                    {d.order_number || `${d.order_id.slice(0, 8)}...`}
-                  </span>
-                  {eventName && (
-                    <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{eventName}</span>
-                  )}
-                  {d.sitting_sequence && <span className="block text-xs text-slate-500 dark:text-slate-400">Sitting {d.sitting_sequence}</span>}
-                </td>
-                <td className="px-4 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300" title={d.gps_distance_review_reason || (d.distance_source === "booking_route_split" ? "Allocated from the booking's saved total route distance using sitting locations." : undefined)}>
-                  {d.distance_km.toFixed(1)} km
-                  {d.gps_trip_duration_minutes != null && <span className="block text-[10px] text-slate-500 dark:text-slate-400">Timer {Math.floor(d.gps_trip_duration_minutes / 60)}h {d.gps_trip_duration_minutes % 60}m</span>}
-                  {d.distance_source === "gps_actual" && <span className="block text-[10px] text-emerald-700 dark:text-emerald-400">GPS actual</span>}
-                  {d.distance_source === "booking_route_split" && <span className="block text-[10px] text-amber-700 dark:text-amber-400">Allocated route share</span>}
-                  {d.gps_distance_status === "partial" && <span className="block text-[10px] text-amber-700 dark:text-amber-400">GPS partial · {d.gps_distance_km == null ? "no reliable points" : `${d.gps_distance_km.toFixed(1)} km captured`} · estimate used</span>}
-                  {d.gps_distance_review_required && <span className="block text-[10px] font-semibold text-red-700 dark:text-red-400">Route flagged for admin review</span>}
-                </td>
-                <td className="px-4 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{formatR(d.distance_pay)}</td>
-                <td className="px-4 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{formatR(d.callout_fee)}</td>
-                <td className="px-4 py-2 text-right font-semibold text-slate-900 tabular-nums dark:text-white">{formatR(d.total)}</td>
-                <td className="px-4 py-2 text-right">
-                  <div className="flex items-center justify-end gap-2">
-                    <Link
-                      href={withSlug(staffOrderHref(d.order_id, "driver"))}
-                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-brand-primary/30 bg-brand-primary/5 hover:bg-brand-primary/10 text-brand-primary font-semibold min-h-[32px] dark:border-brand-primary/30 dark:bg-brand-primary/10 dark:text-brand-primary dark:hover:bg-brand-primary/20"
-                      title="Open the driver brief for this order"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Open brief
-                    </Link>
-                    <Link
-                      href={withSlug(staffOrderHref(d.order_id, "driver", { openChat: true }))}
-                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold min-h-[32px] dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
-                      title="Message the client about this order"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      Chat
-                    </Link>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

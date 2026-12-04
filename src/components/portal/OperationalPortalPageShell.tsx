@@ -23,6 +23,7 @@ export interface OperationalPortalPageShellProps {
   headerAction?: ReactNode;
   meta?: ReactNode;
   overview?: ReactNode;
+  topContent?: ReactNode;
   children: ReactNode;
   hideFooter?: boolean;
   navigation: ReactNode;
@@ -45,6 +46,7 @@ export function OperationalPortalPageShell({
   headerAction,
   meta,
   overview,
+  topContent,
   children,
   hideFooter = false,
   navigation,
@@ -64,7 +66,12 @@ export function OperationalPortalPageShell({
 
       {navigation}
 
-      <div className="operational-portal-shell min-h-screen overflow-x-hidden pt-16 lg:pl-72 lg:pt-0 xl:pl-80">
+      <div className="operational-portal-shell min-h-screen overflow-x-clip pt-16 lg:pl-72 lg:pt-0 xl:pl-80">
+        {topContent && (
+          <div className="sticky top-[calc(65px+env(safe-area-inset-top,0px))] z-40 w-full bg-white shadow-[0_3px_10px_rgb(15_23_42/0.06)] dark:bg-slate-900 sm:top-[calc(69px+env(safe-area-inset-top,0px))] lg:top-0" data-testid="portal-sticky-status">
+            {topContent}
+          </div>
+        )}
         <PortalShell width={width === "narrow" ? "narrow" : "default"}>
           <StaffPreviewBanner />
           <PortalRoleSwitchBar

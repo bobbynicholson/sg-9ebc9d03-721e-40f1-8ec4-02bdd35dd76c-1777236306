@@ -36,7 +36,7 @@ import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Loader2, Downlo
 import Link from "next/link";
 import { useTenantHref } from "@/lib/tenantUrl";
 import { staffOrderHref } from "@/lib/orderUrls";
-import { DEFAULT_TENANT_TIMEZONE, tenantToday, toLocalISO } from "@/lib/localDate";
+import { DEFAULT_TENANT_TIMEZONE, tenantToday, toLocalISO, toZonedISO } from "@/lib/localDate";
 import { LogKitchenShiftModal, type EditableShift } from "@/components/admin/LogKitchenShiftModal";
 import { ShiftTasksChips } from "@/components/admin/ShiftTasksChips";
 import { WhatsAppTemplateSend } from "@/components/messaging/WhatsAppTemplateSend";
@@ -55,6 +55,8 @@ import {
   resolveRosterProfileId,
   type RosterDepartmentRow,
 } from "@/lib/rosterStaff";
+
+import { kitchenRoleStartForDay, type KitchenRoleAttendance, roleAttendanceWindow, projectCompletedRoleAttendance } from "@/lib/kitchenRoleAttendance";
 
 interface Staffer {
   id: string;
@@ -303,7 +305,8 @@ function KitchenScheduleGrid() {
     try {
       const fromIso = toLocalISO(fetchRange.from);
       const toIso = toLocalISO(fetchRange.to);
-      const [staffRes, shiftsRes, ordersRes, dutyAttendanceRes, tileAttendanceRes, kitchenMembersRes] = await Promise.all([
+      const clockWindow = roleAttendanceWindow(fromIso, toIso);
+      const [staffRes, shiftsRes, ordersRes, dutyAttendanceRes, tileAttendanceRes, kitchenMembersRes, roleAttendanceRes] = await Promise.all([
         // Kitchen roster eligibility is department-specific. Admins
         // can manage the page, but they should not appear as chefs
         // unless their assigned role or department includes kitchen.
@@ -358,7 +361,14 @@ function KitchenScheduleGrid() {
           .eq("is_active", true)
           .contains("departments", ["kitchen"])
           .is("deleted_at", null),
+        (supabase as any)
+          .from("role_work_sessions")
+          .select("user_id, role, started_at, ended_at")
+          .eq("company_id", companyId)
+          .in("role", ["kitchen", "kitchen_manager"])
+          .gte("started_at", clockWindow.from).lt("started_at", clockWindow.to),
       ]);
+      if (roleAttendanceRes.error) throw roleAttendanceRes.error;
       if (staffRes.error) throw staffRes.error;
       if (shiftsRes.error) throw shiftsRes.error;
       if (ordersRes.error) throw ordersRes.error;
@@ -369,7 +379,7 @@ function KitchenScheduleGrid() {
       if (tileAttendanceRes.error) console.warn("Could not load kitchen tablet attendance:", tileAttendanceRes.error);
       if (kitchenMembersRes.error) console.warn("Could not load kitchen staff directory:", kitchenMembersRes.error);
       const staffRows = ((staffRes.data || []) as Array<Omit<Staffer, "profile_id" | "staff_member_id"> & { is_active?: boolean | null }>)
-        .filter((row) => row.is_active !== false)
+        .filter((row) => row.is_active !== false || ((shiftsRes.data || []) as ShiftRow[]).some((shift) => shift.staff_id === row.id))
         .map((row) => ({
         ...row,
         profile_id: row.id,
@@ -396,6 +406,14 @@ function KitchenScheduleGrid() {
       const kitchenProfileIds = new Set(
         filterRosterStaff(staffRows, departmentRows, "kitchen").map((row) => row.id),
       );
+      // A saved roster assignment is evidence of department membership too.
+      // Keep scheduled managers visible even if their primary role changed.
+      for (const shift of (shiftsRes.data || []) as ShiftRow[]) {
+        if (shift.staff_id) kitchenProfileIds.add(shift.staff_id);
+      }
+      for (const session of (roleAttendanceRes.data || []) as KitchenRoleAttendance[]) {
+        kitchenProfileIds.add(session.user_id);
+      }
       const kitchenProfileForMember = (member: StaffMemberLinkRow) =>
         resolveRosterProfileId(member, staffRows, kitchenProfileIds);
       const rosterStaff = new Map<string, Staffer>();
@@ -475,12 +493,25 @@ function KitchenScheduleGrid() {
         recordActiveStart(staffRosterKey(null, row.staff_member_id), row.shift_start);
       }
 
+      const roleAttendance = (roleAttendanceRes.data || []) as KitchenRoleAttendance[];
+      const attendanceTimezone = tenantTimezone || DEFAULT_TENANT_TIMEZONE;
+      for (const row of roleAttendance) {
+        const date = toZonedISO(new Date(row.started_at), attendanceTimezone);
+        const start = kitchenRoleStartForDay(roleAttendance, row.user_id, date, attendanceTimezone);
+        recordActiveStart(staffRosterKey(row.user_id, null), start);
+        for (const member of staffMemberLinks) {
+          if (kitchenProfileForMember(member) === row.user_id) {
+            recordActiveStart(staffRosterKey(null, member.id), start);
+          }
+        }
+      }
+
       const scheduleRows = shiftRows.map((shift) => {
         const liveStart = activeStartByStaff.get(staffRosterKey(shift.staff_id, shift.staff_member_id));
         // Attendance only belongs on the roster shift for the date on which
         // it started; otherwise an overnight/open clock would incorrectly
         // mark a future shift as active.
-        if (!liveStart || toLocalISO(new Date(liveStart)) !== shift.shift_date) return shift;
+        if (!liveStart || shift.actual_end || ["cancelled", "completed"].includes(shift.status) || toZonedISO(new Date(liveStart), attendanceTimezone) !== shift.shift_date) return shift;
         return {
           ...shift,
           actual_start: shift.actual_start || liveStart,
@@ -493,7 +524,7 @@ function KitchenScheduleGrid() {
       // migration reaches the database; these synthetic rows are read-only.
       const scheduledKeys = new Set(scheduleRows.map((shift) => `${staffRosterKey(shift.staff_id, shift.staff_member_id)}|${shift.shift_date}`));
       for (const [key, liveStart] of activeStartByStaff) {
-        const shiftDate = toLocalISO(new Date(liveStart));
+        const shiftDate = toZonedISO(new Date(liveStart), attendanceTimezone);
         if (shiftDate < fromIso || shiftDate > toIso || scheduledKeys.has(`${key}|${shiftDate}`)) continue;
         const person = rosterStaff.get(key);
         if (!person) continue;
@@ -512,7 +543,7 @@ function KitchenScheduleGrid() {
           order_id: null,
         });
       }
-      setShifts(scheduleRows);
+      setShifts(projectCompletedRoleAttendance(scheduleRows, roleAttendance, "kitchen", (row) => row.staff_id || profileIdByStaffMember.get(row.staff_member_id || "") || null, attendanceTimezone));
       setOrders((ordersRes.data || []) as OrderForCal[]);
       // Phase 3: pull tasks for every shift in this week in one
       // batch. Empty map until shifts exist, no extra round-trip.
@@ -546,7 +577,7 @@ function KitchenScheduleGrid() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, weekStart, monthCursor, viewMode, refreshSignal]);
+  }, [companyId, weekStart, monthCursor, viewMode, refreshSignal, tenantTimezone]);
 
   useEffect(() => {
     if (!companyId) return;
@@ -584,6 +615,12 @@ function KitchenScheduleGrid() {
       .on("postgres_changes" as any, {
         event: "*",
         schema: "public",
+        table: "role_work_sessions",
+        filter: `company_id=eq.${companyId}`,
+      }, refresh)
+      .on("postgres_changes" as any, {
+        event: "*",
+        schema: "public",
         table: "kitchen_staff_shifts",
         filter: `company_id=eq.${companyId}`,
       }, refresh)
@@ -601,14 +638,18 @@ function KitchenScheduleGrid() {
       }, refresh)
       .subscribe();
 
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, 30000);
     window.addEventListener("focus", refresh);
     return () => {
+      window.clearInterval(poll);
       window.removeEventListener("focus", refresh);
       if (debounceTimer) clearTimeout(debounceTimer);
       void channel.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, weekStart, monthCursor, viewMode]);
+  }, [companyId, weekStart, monthCursor, viewMode, tenantTimezone]);
 
   const shiftIndex = useMemo(() => {
     const map: Record<string, ShiftRow[]> = {};

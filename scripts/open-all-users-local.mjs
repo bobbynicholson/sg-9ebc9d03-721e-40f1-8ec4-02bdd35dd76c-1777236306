@@ -40,8 +40,8 @@ const admin = svc
   ? createClient(url, svc, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
 const devPassword = env.SUPABASE_DEV_USER_PASSWORD;
-if (!devPassword) {
-  console.error("Set SUPABASE_DEV_USER_PASSWORD in .env.local before opening test accounts.");
+if (!devPassword && !admin) {
+  console.error("Set SUPABASE_SERVICE_ROLE_KEY or SUPABASE_DEV_USER_PASSWORD in .env.local before opening test accounts.");
   process.exit(1);
 }
 const storageKey = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`;
@@ -75,13 +75,15 @@ async function mint(email) {
   if (admin) {
     try {
       const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email, options: { redirectTo: "https://cateringms.com/auth/callback" } });
-      if (error || !data?.properties?.action_link) throw new Error(error?.message || "no link");
-      const r = await fetch(data.properties.action_link, { redirect: "manual" });
-      const p = new URLSearchParams(new URL(r.headers.get("location") || "").hash.replace(/^#/, ""));
-      const { data: s, error: se } = await anonC.auth.setSession({ access_token: p.get("access_token"), refresh_token: p.get("refresh_token") });
+      if (error || !data?.properties?.hashed_token) throw new Error(error?.message || "no login token");
+      const { data: s, error: se } = await anonC.auth.verifyOtp({
+        token_hash: data.properties.hashed_token,
+        type: "magiclink",
+      });
       if (se || !s?.session) throw new Error(se?.message || "no session");
       return s.session;
     } catch (magicLinkError) {
+      if (!devPassword) throw magicLinkError;
       // The local role launcher must still work when a provider blocks or
       // delays a magic-link redirect. The dev users share a local password,
       // so fall back to a normal authenticated sign-in rather than opening a

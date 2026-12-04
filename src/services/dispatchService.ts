@@ -1273,6 +1273,7 @@ export const dispatchService = {
     const now = Date.now();
     let atRisk = 0;
     for (const o of unassigned || []) {
+      if (!(o as any).event_time) continue;
       const dt = (o as any).event_time
         ? (tenantDateTime((o as any).event_date, (o as any).event_time) ?? new Date(NaN))
         : (tenantDateTime((o as any).event_date, "12:00") ?? new Date(NaN));

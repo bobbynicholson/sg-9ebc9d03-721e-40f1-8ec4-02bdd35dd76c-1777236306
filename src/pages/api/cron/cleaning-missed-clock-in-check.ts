@@ -1,3 +1,5 @@
+import { DEFAULT_TENANT_TIMEZONE } from "@/lib/localDate";
+import { hasRosterAttendance } from "@/services/rosterAttendanceService";
 /**
  * GET /api/cron/cleaning-missed-clock-in-check
  *
@@ -49,7 +51,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
   const { data: rows, error } = await supabase
     .from("kitchen_shifts")
-    .select("id, company_id, staff_id, shift_date, planned_start, planned_end, actual_start, status, shift_type")
+    .select("id, company_id, staff_id, staff_member_id, shift_date, planned_start, planned_end, actual_start, status, shift_type")
     .eq("shift_date", todayIso)
     .eq("status", "scheduled")
     .in("shift_type", ["cleaning", "kitchen_and_cleaning"])
@@ -85,6 +87,17 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   for (const shift of rows || []) {
     try {
       if (!shift.planned_start || shift.planned_start > cutoffHM) {
+        continue;
+      }
+
+      const company = await supabase.from("companies").select("timezone").eq("id", shift.company_id).maybeSingle();
+      if (company.error) throw company.error;
+      if (await hasRosterAttendance(supabase, {
+        companyId: shift.company_id, profileId: shift.staff_id,
+        staffMemberId: shift.staff_member_id,
+        date: shift.shift_date, department: "cleaning", timezone: company.data?.timezone || DEFAULT_TENANT_TIMEZONE,
+      })) {
+        skipped += 1;
         continue;
       }
 

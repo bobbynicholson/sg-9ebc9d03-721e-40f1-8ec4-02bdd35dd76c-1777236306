@@ -1,3 +1,4 @@
+import { assignmentDelayLabel, assignmentEventTiming } from "@/lib/assignmentTiming";
 import { ServiceSittingsOperations } from "@/components/order/ServiceSittingsOperations";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { tenantDateTime } from "@/lib/portalTime";
@@ -37,7 +38,6 @@ import {
   type DispatchSettings,
   type DispatchSuggestion,
   minutesUntilSlaBreach,
-  formatMinutesAsCountdown,
 } from "@/services/dispatchService";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { useSortable, type ColumnDef } from "@/lib/useSortable";
@@ -47,7 +47,8 @@ import { ScheduleConflictConfirm, freeDriverAlternatives, type ScheduleConflictC
 import { toLocalISO, tenantToday } from "@/lib/localDate";
 import { useTenantHref } from "@/lib/tenantUrl";
 import { staffOrderHref } from "@/lib/orderUrls";
-import { emitOrderUpdated } from "@/lib/events/orderEvents";import { formatClock } from "@/lib/portalTime";
+import { emitOrderUpdated } from "@/lib/events/orderEvents";
+import { formatClock } from "@/lib/portalTime";
 import {
   orderDriverInterestService,
   type DriverInterestSummary,
@@ -99,7 +100,7 @@ const STATUSES: Array<{ value: string; label: string }> = [
   { value: "all",        label: "All confirmed" },
   { value: "unassigned", label: "No driver" },
   { value: "assigned",   label: "Driver assigned" },
-  { value: "at_risk",    label: "At risk (SLA)" },
+  { value: "at_risk",    label: "Driver needed soon" },
 ];
 
 function formatDriverRating(interest: DriverInterestSummary): string {
@@ -378,7 +379,7 @@ function DispatchQueuePage() {
       // is intentionally handled separately so it cannot block the queue.
       if (requestId === loadRequestRef.current) {
         console.error("[admin/order-assignments] loadAll failed:", e);
-        setLoadError(e?.message || "The dispatch queue couldn't be loaded.");
+        setLoadError(e?.message || "Delivery assignments couldn't be loaded.");
       }
     } finally {
       if (requestId === loadRequestRef.current) setLoading(false);
@@ -549,7 +550,8 @@ function DispatchQueuePage() {
     else if (statusFilter === "at_risk" && settings) {
       list = list.filter(o => {
         if (o.assigned_driver_id) return false;
-        return minutesUntilSlaBreach(o.event_date, o.event_time, settings.slaAssignMinutes) <= 0;
+        const timing = assignmentEventTiming(o.event_date, o.event_time, tenantTimezone);
+        return timing.minutesUntil != null && timing.minutesUntil > 0 && minutesUntilSlaBreach(o.event_date, o.event_time, settings.slaAssignMinutes) <= 0;
       });
     }
     if (debouncedSearch.trim()) {
@@ -563,7 +565,7 @@ function DispatchQueuePage() {
       );
     }
     return list;
-  }, [orders, statusFilter, debouncedSearch, settings]);
+  }, [orders, statusFilter, debouncedSearch, settings, tenantTimezone]);
 
   // Click-to-sort on every queue column. Default to event date so the
   // soonest events bubble to the top when dispatch opens the page.
@@ -899,7 +901,7 @@ function DispatchQueuePage() {
   return (
     <>
       <NoIndexMeta />
-      <Head><title>Dispatch queue - CateringMS</title></Head>
+      <Head><title>Delivery assignments - CateringMS</title></Head>
       <AdminNav />
 
       <div className="admin-page-shell">
@@ -907,7 +909,7 @@ function DispatchQueuePage() {
 
           <PortalHeader
             variant="hero"
-            title="Dispatch queue"
+            title="Delivery assignments"
             icon={Truck}
             subtitle="Assign drivers and staff, then check that booked orders have coverage."
             meta={
@@ -919,7 +921,7 @@ function DispatchQueuePage() {
                   {kpis.unassignedAtRisk > 0 && (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-400/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200">
                       <AlertTriangle className="h-3 w-3" />
-                      {kpis.unassignedAtRisk} at SLA risk
+                      {kpis.unassignedAtRisk} need a driver soon
                     </span>
                   )}
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
@@ -1034,8 +1036,8 @@ function DispatchQueuePage() {
             >
               <div className="flex items-center justify-between mb-2">
                 <p className="min-w-0 text-[10px] leading-4 font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1 sm:text-xs sm:gap-1.5">
-                  At risk (SLA)
-                  <InfoTooltip content={"Unassigned orders whose event is within the SLA window. The number that should be zero by end of day."} />
+                  Driver needed soon
+                  <InfoTooltip content={"Upcoming events within the assignment window that still need a driver."} />
                 </p>
                 <AlertTriangle className={`w-4 h-4 ${(kpis?.unassignedAtRisk ?? 0) > 0 ? "text-rose-500" : "text-slate-300"}`} />
               </div>
@@ -1073,23 +1075,15 @@ function DispatchQueuePage() {
             <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
               <div className="flex items-center justify-between mb-2">
                 <p className="min-w-0 text-[10px] leading-4 font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1 sm:text-xs sm:gap-1.5">
-                  Median time to assign
-                  <InfoTooltip content={"From order confirmed to driver assigned. Last 14 days. Shorter is better."} />
+                  Typical assignment delay
+                  <InfoTooltip content={"Median elapsed time from order confirmation to driver assignment over the last 14 days. This includes calendar days and is not driving time or staff hours."} />
                 </p>
                 <Clock className="w-4 h-4 text-blue-500" />
               </div>
               <p className="break-words text-xl font-semibold sm:text-2xl text-slate-900">
-                {kpis?.medianTimeToAssignMinutes != null
-                  // Wave 70.59: clamp to 0 instead of strip-sign.
-                  // The math in dispatchService already filters
-                  // a >= c, so negative deltas shouldn't reach
-                  // here, but if they do .replace("-", "") was
-                  // silently turning -5m into 5m. Math.max keeps
-                  // the formatter honest.
-                  ? formatMinutesAsCountdown(Math.max(0, kpis.medianTimeToAssignMinutes))
-                  : "-"}
+                {assignmentDelayLabel(kpis?.medianTimeToAssignMinutes)}
               </p>
-              <p className="text-[11px] text-slate-500 mt-1 sm:text-xs">last 14 days</p>
+              <p className="text-[11px] text-slate-500 mt-1 sm:text-xs">Confirmation to assignment · last 14 days</p>
             </div>
 
             <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
@@ -1134,7 +1128,7 @@ function DispatchQueuePage() {
                     variant="outline"
                     className="h-11 shrink-0 gap-2 px-3 lg:hidden"
                     aria-label={activeFilterCount ? `Filters, ${activeFilterCount} active` : "Filters"}
-                    title="Filter dispatch queue"
+                    title="Filter delivery assignments"
                   >
                     <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
                     <span className="text-sm">Filters</span>
@@ -1193,7 +1187,7 @@ function DispatchQueuePage() {
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden lg:inline">Export CSV</span>
               </Button>
-              <Button variant="outline" size="sm" className="h-11 w-11 shrink-0 px-0 lg:h-9 lg:w-auto lg:gap-1.5 lg:px-3" onClick={printVisibleQueue} aria-label="Print dispatch run sheet" title="Print dispatch run sheet">
+              <Button variant="outline" size="sm" className="h-11 w-11 shrink-0 px-0 lg:h-9 lg:w-auto lg:gap-1.5 lg:px-3" onClick={printVisibleQueue} aria-label="Print delivery assignment sheet" title="Print delivery assignment sheet">
                 <Printer className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden lg:inline">Print run sheet</span>
               </Button>
@@ -1362,16 +1356,11 @@ function DispatchQueuePage() {
                 const slaSlack = settings
                   ? minutesUntilSlaBreach(order.event_date, order.event_time, settings.slaAssignMinutes)
                   : Number.POSITIVE_INFINITY;
-                const isAtRisk = !order.assigned_driver_id && slaSlack <= 0;
+                const timing = assignmentEventTiming(order.event_date, order.event_time, tenantTimezone);
+                const isAtRisk = !order.assigned_driver_id && timing.minutesUntil != null && timing.minutesUntil > 0 && slaSlack <= 0;
                 const interestedDrivers = interestByOrder[order.id] || [];
-                const eventDt = order.event_time
-                  ? (tenantDateTime(order.event_date, order.event_time) ?? new Date(NaN))
-                  : (tenantDateTime(order.event_date, "12:00") ?? new Date(NaN));
-                const minsToEvent = (eventDt.getTime() - Date.now()) / 60_000;
-                const countdownTone =
-                  isAtRisk        ? "text-rose-700 font-semibold" :
-                  minsToEvent < 1440 ? "text-amber-700 font-semibold" :
-                                       "text-slate-700";
+                const countdownTone = isAtRisk ? "text-rose-700 font-semibold"
+                  : timing.minutesUntil != null && timing.minutesUntil < 0 ? "text-slate-500" : "text-slate-700";
 
                 // Amber is a contained "driver needed" state below; a
                 // full-height amber bar was too easy to mistake for an
@@ -1382,7 +1371,7 @@ function DispatchQueuePage() {
                 const isExpanded = expandedRowId === order.id;
 
                 return (
-                  <div key={order.id} id={`dispatch-row-${order.id}`} className={`border-b border-slate-100 border-l-4 ${leftBorder}`}>
+                  <div key={order.id} id={`dispatch-row-${order.id}`} className={`border-b border-slate-100 border-l ${leftBorder}`}>
                     {/* Desktop row */}
                     <div
                       // Wave 70.59: row is now keyboard-activable
@@ -1444,18 +1433,18 @@ function DispatchQueuePage() {
                         </div>
                       </div>
                       <div>
-                        <p className="text-xs text-slate-700 tabular-nums">{order.event_date}</p>
+                        <p className="text-xs font-medium text-slate-900 tabular-nums">{timing.dateLabel} · {timing.clockLabel}</p>
                         <p className={`text-xs tabular-nums flex items-center gap-1 ${countdownTone}`}>
                           {isAtRisk ? (
                             <>
-                              <span className="font-semibold">SLA breached</span>
+                              <span className="font-semibold">Driver needed now</span>
                               <InfoTooltip
-                                content={`Service Level Agreement: every confirmed order must have a driver assigned at least ${settings ? Math.round(settings.slaAssignMinutes / 60) : 24}h before the event. We're past that cutoff and this row still has no driver, so dispatch should jump on it now.\n\nChange the cutoff in Dispatch settings (top right of this page).`}
+                                content={`A driver should be assigned at least ${settings ? Math.round(settings.slaAssignMinutes / 60) : 24}h before the event. We're past that cutoff and this row still has no driver, so assign a driver now.\n\nChange the cutoff in assignment settings (top right of this page).`}
                               />
                               <span>·</span>
                             </>
                           ) : null}
-                          {formatMinutesAsCountdown(minsToEvent).replace("-", "in ")}
+                          {timing.relativeLabel}
                         </p>
                       </div>
                       <div className="min-w-0">
@@ -1616,9 +1605,9 @@ function DispatchQueuePage() {
                           <p className="text-sm font-medium text-slate-900 truncate">{order.client_name}</p>
                           <p className="text-xs text-slate-500 truncate">{order.venue}</p>
                           <p className={`text-xs tabular-nums mt-0.5 ${countdownTone}`}>
-                            {order.event_date}
+                            {timing.dateLabel} · {timing.clockLabel}
                             {" · "}
-                            {formatMinutesAsCountdown(minsToEvent).replace("-", "in ")}
+                            {timing.relativeLabel}
                           </p>
                           <div className="flex items-center gap-3 mt-1" onClick={(e) => e.stopPropagation()}>
                             <Link
@@ -2066,7 +2055,7 @@ function DispatchQueuePage() {
           what prints. */}
       <div id="print-dispatch-sheet" className="print-only">
         <h1 style={{ fontSize: "18pt", marginBottom: "6pt", fontFamily: "sans-serif" }}>
-          Dispatch run sheet
+          Delivery assignment sheet
         </h1>
         <p style={{ fontSize: "10pt", color: "#475569", marginBottom: "14pt", fontFamily: "sans-serif" }}>
           {new Date().toLocaleDateString("en-ZA", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
@@ -2128,7 +2117,7 @@ function DispatchQueuePage() {
           </tbody>
         </table>
         <p style={{ marginTop: "18pt", fontSize: "9pt", color: "#64748b", fontFamily: "sans-serif" }}>
-          Generated {new Date().toLocaleString("en-ZA")} from CateringMS Dispatch
+          Generated {new Date().toLocaleString("en-ZA")} from CateringMS Delivery assignments
         </p>
       </div>
 

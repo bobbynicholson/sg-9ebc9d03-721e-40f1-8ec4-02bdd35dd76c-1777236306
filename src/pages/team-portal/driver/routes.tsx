@@ -1,5 +1,8 @@
-import { useState, useEffect } from "react";
-import { formatClock } from "@/lib/portalTime";
+import { DriverDayItinerary } from "@/components/driver/DriverDayItinerary";
+import { RouteDayPicker, routeDayLabel } from "@/components/driver/RouteDayPicker";
+import { DEFAULT_TENANT_TIMEZONE, toZonedISO } from "@/lib/localDate";
+import { useState, useEffect, useRef } from "react";
+import { formatClock, getPortalTimeSettings } from "@/lib/portalTime";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +41,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DriverPageShell } from "@/components/driver/DriverPageShell";
+import { LiveDriverRouteMap } from "@/components/driver/LiveDriverRouteMap";
 import { DriverDetailsDisclosure } from "@/components/driver/DriverDetailsDisclosure";
 import { PortalCard, PortalCardHeader } from "@/components/portal/ui";
 import { useAuth } from "@/contexts/AuthContext";
@@ -47,7 +51,6 @@ import driverService from "@/services/driverService";
 import { notificationService } from "@/services/notificationService";
 import { useDriverPayRates } from "@/hooks/useDriverPayRates";
 import { useToast } from "@/hooks/use-toast";
-import dynamic from "next/dynamic";
 import { DeliveryStatusModal } from "@/components/driver/DeliveryStatusModal";
 import { OrderClientChatPanel } from "@/components/chat/OrderClientChatPanel";
 import { openNavigation as openMapsNavigation } from "@/lib/driverNavigation";
@@ -60,11 +63,6 @@ import { UserRole } from "@/types/app";
 import { supabase } from "@/integrations/supabase/client";
 import { emitOrderUpdated } from "@/lib/events/orderEvents";
 import { dbErrorMessage } from "@/lib/errors/dbErrorMessage";
-
-const RouteMap = dynamic(
-  () => import("@/components/tracking/RouteOptimizationMap"),
-  { ssr: false }
-);
 
 const ACTIVE_STOP_STATUSES = new Set(["in_transit", "in_progress", "at_venue", "picked_up", "en_route"]);
 
@@ -106,11 +104,13 @@ function DriverRouteSummary({
   today,
   leftToDo,
   alerts,
+  dayLabel = "Today",
 }: {
   assigned: number;
   today: number;
   leftToDo: number;
   alerts: number;
+  dayLabel?: string;
 }) {
   const cards = [
     { label: "Assigned", value: assigned, helper: "Your active deliveries", icon: Truck, iconClassName: "text-slate-500" },
@@ -121,7 +121,7 @@ function DriverRouteSummary({
   return (
     <>
       <PortalCard className="mb-4 sm:mb-6">
-        <p className="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">Today</p>
+        <p className="text-xs font-semibold uppercase tracking-normal text-slate-500 dark:text-slate-400">{dayLabel}</p>
         <h2 className="mt-1 text-lg font-semibold leading-tight text-slate-950 dark:text-white">Your daily snapshot</h2>
       </PortalCard>
       <PortalCard className="mb-4 sm:mb-6">
@@ -146,6 +146,15 @@ function DriverRoutesInner() {
   const { user } = useAuth();
   const { toast } = useToast();
   const { withSlug } = useTenantHref();
+  const today = toZonedISO(new Date(), getPortalTimeSettings().timeZone || DEFAULT_TENANT_TIMEZONE);
+  const [selectedDate, setSelectedDate] = useState("");
+  const routeDate = selectedDate || today;
+  const [routeDates, setRouteDates] = useState<Record<string, number>>({});
+  const isTodayRoute = routeDate === today;
+  const routeHeading = isTodayRoute ? "Today's Routes" : `Route for ${routeDayLabel(routeDate)}`;
+  const itinerary = <DriverDayItinerary driverId={user?.id || ""} companyId={user?.company_id || ""} date={routeDate} driverName={user?.full_name} />;
+  const datePicker = <RouteDayPicker today={today} selected={routeDate} dates={routeDates} onChange={setSelectedDate} />;
+  const routeRequest = useRef(0);
   const [route, setRoute] = useState<OptimizedRoute | null>(null);
   const [loading, setLoading] = useState(true);
   // Recovery-card state: a failed route load must surface a Retry
@@ -201,7 +210,7 @@ function DriverRoutesInner() {
     if (user?.id && user?.company_id) {
       loadOptimizedRoute();
     }
-  }, [user]);
+  }, [user?.id, user?.company_id, routeDate]);
 
   useEffect(() => {
     if (loading || window.location.hash !== "#current") return;
@@ -218,12 +227,21 @@ function DriverRoutesInner() {
   const loadOptimizedRoute = async () => {
     if (!user?.id || !user?.company_id) return;
 
+    const request = ++routeRequest.current;
     setLoading(true);
     setLoadError(null);
     try {
       // Tenant-scoped: the service now requires company_id so a
       // driver can only ever see their own company's stops.
-      const optimizedRoute = await routeOptimizationService.getDriverOptimizedRoute(user.id, user.company_id);
+      const pendingStops = await routeOptimizationService.getDriverPendingOrders(user.id, user.company_id);
+      const counts: Record<string, number> = {};
+      for (const stop of pendingStops) {
+        if (stop.event_date) counts[stop.event_date] = (counts[stop.event_date] || 0) + 1;
+      }
+      const optimizedRoute = await routeOptimizationService.getDriverOptimizedRoute(user.id, user.company_id, routeDate);
+      if (request !== routeRequest.current) return;
+      if (optimizedRoute?.stops.length) counts[routeDate] = optimizedRoute.stops.length;
+      setRouteDates(counts);
       setRoute(optimizedRoute);
       
       if (optimizedRoute) {
@@ -252,6 +270,7 @@ function DriverRoutesInner() {
         setTripCompleted(allCompleted);
       }
     } catch (error) {
+      if (request !== routeRequest.current) return;
       console.error("Error loading route:", error);
       setLoadError(
         error instanceof Error && error.message
@@ -264,7 +283,7 @@ function DriverRoutesInner() {
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      if (request === routeRequest.current) setLoading(false);
     }
   };
 
@@ -490,8 +509,8 @@ function DriverRoutesInner() {
       : originForOrder(stopOrAddress);
     const opened = openMapsNavigation(dest, pickupOrigin);
     if (!opened) toast({
-      title: "Kitchen location missing",
-      description: "Set kitchen and delivery map coordinates before opening directions. The phone location is not used as a fallback.",
+      title: "Pickup location missing",
+      description: "Set a pickup pin and delivery pin before opening directions. The phone location is not used as a fallback.",
       variant: "destructive",
     });
   };
@@ -557,8 +576,8 @@ function DriverRoutesInner() {
         originForOrder(stop),
       );
       if (!opened) toast({
-        title: "Kitchen location missing",
-        description: "Set kitchen and delivery map coordinates before opening directions. The phone location is not used as a fallback.",
+        title: "Pickup location missing",
+        description: "Set a pickup pin and delivery pin before opening directions. The phone location is not used as a fallback.",
         variant: "destructive",
       });
     } else {
@@ -574,8 +593,8 @@ function DriverRoutesInner() {
     return (
       <DriverPageShell
         pageTitle="My Routes - Driver Portal"
-        heading="Today's Routes"
-        subheading="Optimised delivery sequence with the current stop, manifest and trip clock"
+        heading={routeHeading}
+        subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Upcoming route preview. These deliveries are scheduled for the selected day."}
         icon={RouteIcon}
         width="full"
       >
@@ -599,8 +618,8 @@ function DriverRoutesInner() {
     return (
       <DriverPageShell
         pageTitle="My Routes - Driver Portal"
-        heading="Today's Routes"
-        subheading="Optimised delivery sequence with the current stop, manifest and trip clock"
+        heading={routeHeading}
+        subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Upcoming route preview. These deliveries are scheduled for the selected day."}
         icon={RouteIcon}
         width="full"
         hideFooter
@@ -626,8 +645,8 @@ function DriverRoutesInner() {
     return (
       <DriverPageShell
         pageTitle="My Routes - Driver Portal"
-        heading="Today's Routes"
-        subheading="Optimised delivery sequence with the current stop, manifest and trip clock"
+        heading={routeHeading}
+        subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Upcoming route preview. These deliveries are scheduled for the selected day."}
         icon={RouteIcon}
         width="full"
         hideFooter
@@ -643,15 +662,19 @@ function DriverRoutesInner() {
             </Link>
           </Button>
         </div>
-        <DriverRouteSummary assigned={0} today={0} leftToDo={0} alerts={unreadCount} />
+        {datePicker}
+        {itinerary}
+        <DriverRouteSummary dayLabel={isTodayRoute ? "Today" : routeDayLabel(routeDate)} assigned={0} today={0} leftToDo={0} alerts={unreadCount} />
         <PortalCard id="current" className="scroll-mt-24" padded={false}>
           <div className="py-16 px-6 text-center">
             <div className="w-12 h-12 mx-auto mb-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-center">
               <RouteIcon className="w-6 h-6 text-slate-400 dark:text-slate-500" />
             </div>
-            <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-1.5">No route assigned</h3>
+            <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-1.5">{isTodayRoute ? "No deliveries remaining today" : "No route for this date"}</h3>
             <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-              You don&apos;t have any optimised routes right now. Check back later or contact dispatch.
+              {Object.keys(routeDates).some((date) => date > today)
+                ? "Your upcoming work is listed in the route day selector above. Choose a date to preview it, or open Today to review completed deliveries."
+                : "There are no remaining deliveries for this day. Open Today to review completed work, or check with dispatch."}
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               <Button
@@ -664,7 +687,7 @@ function DriverRoutesInner() {
                 Refresh route
               </Button>
               <Button asChild size="sm" variant="outline">
-                <Link href={withSlug("/team-portal/driver/deliveries")}>View deliveries</Link>
+                <Link href={withSlug("/team-portal/driver/dashboard#today")}>View today?s deliveries</Link>
               </Button>
             </div>
           </div>
@@ -786,11 +809,11 @@ function DriverRoutesInner() {
   return (
     <DriverPageShell
       pageTitle="My Routes - Driver Portal"
-      heading="Today's Routes"
-      subheading="Optimised delivery sequence with the current stop, manifest and trip clock"
+      heading={routeHeading}
+      subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Upcoming route preview. These deliveries are scheduled for the selected day."}
       icon={RouteIcon}
       width="full"
-      headerAction={tripControls}
+      headerAction={isTodayRoute ? tripControls : undefined}
       meta={metaChips}
       hideFooter
     >
@@ -805,7 +828,9 @@ function DriverRoutesInner() {
               </Link>
             </Button>
           </div>
-          <DriverRouteSummary assigned={route.stops.length} today={route.stops.length} leftToDo={remainingStops} alerts={unreadCount} />
+          {datePicker}
+        {itinerary}
+          <DriverRouteSummary dayLabel={isTodayRoute ? "Today" : routeDayLabel(routeDate)} assigned={route.stops.length} today={isTodayRoute ? route.stops.length : 0} leftToDo={remainingStops} alerts={unreadCount} />
           <div className="mb-6 lg:mb-8">
             {/* Progress Banner */}
             <PortalCard>
@@ -852,6 +877,192 @@ function DriverRoutesInner() {
                 )}
             </PortalCard>
           </div>
+
+          {/* All Stops List */}
+          <DriverDetailsDisclosure label="Route stops" count={`${route.stops.length} stops | ${routeDayLabel(routeDate)}`} className="mb-6" defaultOpen>
+          <PortalCard>
+            <PortalCardHeader
+              title={
+                <span className="flex items-center gap-2">
+                  <RouteIcon className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                  Delivery sequence | {routeDayLabel(routeDate)}
+                </span>
+              }
+            />
+              <div className="space-y-3">
+                {route.stops.map((stop, index) => {
+                  const isCompleted = stop.status === "completed" || stop.status === "delivered";
+                  const isCurrent = index === currentStopIndex && hasCurrentStop && !tripCompleted;
+                  const isPending = !isCompleted && !isCurrent && (index > currentStopIndex || !tripStarted);
+
+                  return (
+                    <div
+                      key={stop.id}
+                      className={`p-4 rounded-xl border transition-colors duration-150 ${
+                        isCurrent
+                          ? "border-brand-primary/40 bg-brand-primary/10 dark:border-brand-primary/40 dark:bg-brand-primary/20"
+                          : isCompleted
+                          ? "border-brand-primary/20 bg-brand-primary/10 dark:border-brand-primary/30 dark:bg-brand-primary/10"
+                          : isPending
+                          ? "border-slate-200 bg-slate-50 opacity-70 dark:border-slate-800 dark:bg-slate-900"
+                          : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                      }`}
+                    >
+                      <div className="flex items-start gap-4">
+                        <div className="flex-shrink-0">
+                          <div
+                            className={`w-10 h-10 rounded-full flex items-center justify-center font-semibold text-lg tabular-nums ${
+                              isCompleted
+                                ? "bg-brand-primary text-white"
+                                : isCurrent
+                                ? "bg-brand-primary text-white ring-4 ring-brand-primary/20 dark:ring-brand-primary/30"
+                                : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
+                            }`}
+                          >
+                            {isCompleted ? <CheckCircle className="w-5 h-5" /> : index + 1}
+                          </div>
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between mb-2">
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                <h4 className="font-semibold text-slate-900 dark:text-white">{stop.client_name}</h4>
+                                {isCurrent && (
+                                  <Badge className="bg-brand-primary/10 text-brand-primary border border-brand-primary/20 dark:bg-brand-primary/20 dark:text-brand-primary">
+                                    <Navigation className="w-3 h-3 mr-1 animate-pulse" />
+                                    Current stop
+                                  </Badge>
+                                )}
+                                {isCompleted && (
+                                  <Badge className="bg-brand-primary/10 text-brand-primary border border-brand-primary/20 dark:bg-brand-primary/10 dark:text-brand-primary dark:border-brand-primary/30">
+                                    <CheckCircle className="w-3 h-3 mr-1" />
+                                    Completed
+                                  </Badge>
+                                )}
+                                {isPending && !tripStarted && (
+                                  <Badge className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                    {isTodayRoute ? "Pending" : "Scheduled"}
+                                  </Badge>
+                                )}
+                                <Badge
+                                  className={
+                                    stop.priority === 1
+                                      ? "bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-900"
+                                      : stop.priority === 3
+                                      ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                      : "bg-brand-primary/10 text-brand-primary border border-brand-primary/20 dark:bg-brand-primary/20 dark:text-brand-primary"
+                                  }
+                                >
+                                  {stop.priority === 1 ? "High" : stop.priority === 3 ? "Low" : "Normal"}
+                                </Badge>
+                                <Link
+                                  href={withSlug(staffOrderHref(stop.order_id, "driver"))}
+                                  className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-brand-primary/30 bg-brand-primary/10 hover:bg-brand-primary/5 text-brand-primary font-semibold min-h-[32px] transition-colors duration-150 dark:border-brand-primary/30 dark:bg-brand-primary/20 dark:text-brand-primary"
+                                  title="Open the driver brief for this order"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  Open brief
+                                </Link>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => setChatStop(stop)}
+                                  className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border-blue-200 bg-blue-50 text-blue-700 font-semibold min-h-[32px] hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
+                                  title="Message the client about this order"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  Chat
+                                </Button>
+                              </div>
+                              <p className="text-sm text-slate-600 dark:text-slate-400 mb-2 flex items-start gap-1">
+                                <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 text-slate-400 dark:text-slate-500" />
+                                {stop.venue_address}
+                              </p>
+                              <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+                                {/* Collect time leads the row because
+                                    that's the actionable next step for
+                                    the driver. Delivery follows. */}
+                                {stop.pickup_time && (
+                                  <span className="flex items-center gap-1 text-brand-primary font-medium">
+                                    <Clock className="w-3 h-3" />
+                                    Pickup scheduled {formatClock(stop.pickup_time)}
+                                  </span>
+                                )}
+                                <span className="flex items-center gap-1">
+                                  <Clock className="w-3 h-3 text-slate-400 dark:text-slate-500" />
+                                  Delivery due {new Date(stop.delivery_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                </span>
+                                <span className="flex items-center gap-1 tabular-nums">
+                                  <Banknote className="w-3 h-3 text-slate-400 dark:text-slate-500" />
+                                  {tenantCurrency.format(calloutFee, 0)} callout
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {!isCompleted && isCurrent && (() => {
+                            const rolling = isStopInProgress(stop.status);
+                            return (
+                              <div className="flex gap-2 mt-3">
+                                {!rolling && (
+                                  <Button
+                                    size="sm"
+                                    onClick={() => startStopDelivery(index)}
+                                    className="flex-1 sm:flex-none bg-brand-primary hover:opacity-90 text-white"
+                                  >
+                                    <Play className="w-4 h-4 sm:mr-2" />
+                                    <span className="hidden sm:inline">Start delivery</span>
+                                  </Button>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => openNavigation(stop)}
+                                  disabled={!rolling}
+                                  className="flex-1 sm:flex-none"
+                                >
+                                  <Navigation className="w-4 h-4 sm:mr-2" />
+                                  <span className="hidden sm:inline">Navigate</span>
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  onClick={() => markStopComplete(index)}
+                                  disabled={!rolling}
+                                  className="flex-1 sm:flex-none"
+                                >
+                                  <CheckCircle className="w-4 h-4 sm:mr-2" />
+                                  <span className="hidden sm:inline">
+                                    {rolling ? "Complete" : "Start delivery first"}
+                                  </span>
+                                </Button>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      </div>
+
+                      {index < route.stops.length - 1 && (
+                        <div className="ml-5 mt-3 pl-5 border-l-2 border-dashed border-slate-300 dark:border-slate-700 py-2">
+                          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                            <ChevronRight className="w-4 h-4" />
+                            <span>
+                              ~{routeOptimizationService.calculateDistance(
+                                stop.venue_lat,
+                                stop.venue_lng,
+                                route.stops[index + 1].venue_lat,
+                                route.stops[index + 1].venue_lng
+                              ).toFixed(1)} km to next stop
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+          </PortalCard>
+          </DriverDetailsDisclosure>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* The current-stop shortcut and the old /tracking redirect
@@ -1128,7 +1339,7 @@ function DriverRoutesInner() {
 
             {/* Route Map */}
             <div className="lg:col-span-2">
-              <DriverDetailsDisclosure label="Route map" count="Open map">
+              <DriverDetailsDisclosure label="Route map and driver GPS" count="Interactive" defaultOpen>
               <PortalCard className="h-[500px] lg:h-[700px] flex flex-col">
                 <PortalCardHeader
                   title={
@@ -1139,198 +1350,19 @@ function DriverRoutesInner() {
                   }
                 />
                 <div className="flex-1 min-h-0">
-                  <RouteMap route={route} />
+                  <LiveDriverRouteMap
+                    route={route}
+                    companyId={user?.company_id || ""}
+                    driverId={user?.id || ""}
+                    currentOrderId={currentStop?.order_id}
+                  />
                 </div>
               </PortalCard>
               </DriverDetailsDisclosure>
             </div>
           </div>
 
-          {/* All Stops List */}
-          <DriverDetailsDisclosure label={`Complete route (${route.stops.length} stops)`} count="Open list" className="mt-4">
-          <PortalCard>
-            <PortalCardHeader
-              title={
-                <span className="flex items-center gap-2">
-                  <RouteIcon className="h-4 w-4 text-slate-400 dark:text-slate-500" />
-                  Complete route ({route.stops.length} stops)
-                </span>
-              }
-            />
-              <div className="space-y-3">
-                {route.stops.map((stop, index) => {
-                  const isCompleted = stop.status === "completed" || stop.status === "delivered";
-                  const isCurrent = index === currentStopIndex && hasCurrentStop && !tripCompleted;
-                  const isPending = !isCurrent && (index > currentStopIndex || !tripStarted);
-                  
-                  return (
-                    <div
-                      key={stop.id}
-                      className={`p-4 rounded-xl border transition-colors duration-150 ${
-                        isCurrent
-                          ? "border-brand-primary/40 bg-brand-primary/10 dark:border-brand-primary/40 dark:bg-brand-primary/20"
-                          : isCompleted
-                          ? "border-brand-primary/20 bg-brand-primary/10 dark:border-brand-primary/30 dark:bg-brand-primary/10"
-                          : isPending
-                          ? "border-slate-200 bg-slate-50 opacity-70 dark:border-slate-800 dark:bg-slate-900"
-                          : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
-                      }`}
-                    >
-                      <div className="flex items-start gap-4">
-                        <div className="flex-shrink-0">
-                          <div
-                            className={`w-10 h-10 rounded-full flex items-center justify-center font-semibold text-lg tabular-nums ${
-                              isCompleted
-                                ? "bg-brand-primary text-white"
-                                : isCurrent
-                                ? "bg-brand-primary text-white ring-4 ring-brand-primary/20 dark:ring-brand-primary/30"
-                                : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
-                            }`}
-                          >
-                            {isCompleted ? <CheckCircle className="w-5 h-5" /> : index + 1}
-                          </div>
-                        </div>
 
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-start justify-between mb-2">
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <h4 className="font-semibold text-slate-900 dark:text-white">{stop.client_name}</h4>
-                                {isCurrent && (
-                                  <Badge className="bg-brand-primary/10 text-brand-primary border border-brand-primary/20 dark:bg-brand-primary/20 dark:text-brand-primary">
-                                    <Navigation className="w-3 h-3 mr-1 animate-pulse" />
-                                    Current stop
-                                  </Badge>
-                                )}
-                                {isCompleted && (
-                                  <Badge className="bg-brand-primary/10 text-brand-primary border border-brand-primary/20 dark:bg-brand-primary/10 dark:text-brand-primary dark:border-brand-primary/30">
-                                    <CheckCircle className="w-3 h-3 mr-1" />
-                                    Completed
-                                  </Badge>
-                                )}
-                                {isPending && !tripStarted && (
-                                  <Badge className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                    Pending
-                                  </Badge>
-                                )}
-                                <Badge
-                                  className={
-                                    stop.priority === 1
-                                      ? "bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-900"
-                                      : stop.priority === 3
-                                      ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                      : "bg-brand-primary/10 text-brand-primary border border-brand-primary/20 dark:bg-brand-primary/20 dark:text-brand-primary"
-                                  }
-                                >
-                                  {stop.priority === 1 ? "High" : stop.priority === 3 ? "Low" : "Normal"}
-                                </Badge>
-                                <Link
-                                  href={withSlug(staffOrderHref(stop.order_id, "driver"))}
-                                  className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-brand-primary/30 bg-brand-primary/10 hover:bg-brand-primary/5 text-brand-primary font-semibold min-h-[32px] transition-colors duration-150 dark:border-brand-primary/30 dark:bg-brand-primary/20 dark:text-brand-primary"
-                                  title="Open the driver brief for this order"
-                                >
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                  Open brief
-                                </Link>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  onClick={() => setChatStop(stop)}
-                                  className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border-blue-200 bg-blue-50 text-blue-700 font-semibold min-h-[32px] hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
-                                  title="Message the client about this order"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                  Chat
-                                </Button>
-                              </div>
-                              <p className="text-sm text-slate-600 dark:text-slate-400 mb-2 flex items-start gap-1">
-                                <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 text-slate-400 dark:text-slate-500" />
-                                {stop.venue_address}
-                              </p>
-                              <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
-                                {/* Collect time leads the row because
-                                    that's the actionable next step for
-                                    the driver. Delivery follows. */}
-                                {stop.pickup_time && (
-                                  <span className="flex items-center gap-1 text-brand-primary font-medium">
-                                    <Clock className="w-3 h-3" />
-                                    Collect {formatClock(stop.pickup_time)}
-                                  </span>
-                                )}
-                                <span className="flex items-center gap-1">
-                                  <Clock className="w-3 h-3 text-slate-400 dark:text-slate-500" />
-                                  Deliver {new Date(stop.delivery_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                                </span>
-                                <span className="flex items-center gap-1 tabular-nums">
-                                  <Banknote className="w-3 h-3 text-slate-400 dark:text-slate-500" />
-                                  {tenantCurrency.format(calloutFee, 0)} callout
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {!isCompleted && isCurrent && (() => {
-                            const rolling = isStopInProgress(stop.status);
-                            return (
-                              <div className="flex gap-2 mt-3">
-                                {!rolling && (
-                                  <Button
-                                    size="sm"
-                                    onClick={() => startStopDelivery(index)}
-                                    className="flex-1 sm:flex-none bg-brand-primary hover:opacity-90 text-white"
-                                  >
-                                    <Play className="w-4 h-4 sm:mr-2" />
-                                    <span className="hidden sm:inline">Start delivery</span>
-                                  </Button>
-                                )}
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => openNavigation(stop)}
-                                  disabled={!rolling}
-                                  className="flex-1 sm:flex-none"
-                                >
-                                  <Navigation className="w-4 h-4 sm:mr-2" />
-                                  <span className="hidden sm:inline">Navigate</span>
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  onClick={() => markStopComplete(index)}
-                                  disabled={!rolling}
-                                  className="flex-1 sm:flex-none"
-                                >
-                                  <CheckCircle className="w-4 h-4 sm:mr-2" />
-                                  <span className="hidden sm:inline">
-                                    {rolling ? "Complete" : "Start delivery first"}
-                                  </span>
-                                </Button>
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      </div>
-
-                      {index < route.stops.length - 1 && (
-                        <div className="ml-5 mt-3 pl-5 border-l-2 border-dashed border-slate-300 dark:border-slate-700 py-2">
-                          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                            <ChevronRight className="w-4 h-4" />
-                            <span>
-                              ~{routeOptimizationService.calculateDistance(
-                                stop.venue_lat,
-                                stop.venue_lng,
-                                route.stops[index + 1].venue_lat,
-                                route.stops[index + 1].venue_lng
-                              ).toFixed(1)} km to next stop
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-          </PortalCard>
-          </DriverDetailsDisclosure>
 
       {/* Delivery Status Modal */}
       {selectedDelivery && (

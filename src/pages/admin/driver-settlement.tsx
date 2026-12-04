@@ -36,7 +36,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTenantCurrency } from "@/hooks/useTenantCurrency";
 import Link from "next/link";
 import { useTenantHref } from "@/lib/tenantUrl";
-import { staffOrderHref } from "@/lib/orderUrls";
 import { useRegionFilter } from "@/contexts/RegionFilterContext";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -48,8 +47,12 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { toLocalISO } from "@/lib/localDate";
+import { toLocalISO, toZonedISO } from "@/lib/localDate";
+import { getPortalTimeSettings } from "@/lib/portalTime";
 import { captureException } from "@/lib/observability";
+import { formatWorkDuration, workClockInput, workClockISO } from "@/lib/workDuration";
+import { listSettlementPeople } from "@/services/driver/settlementPeople";
+import { SettlementDayDetails } from "@/components/driver/SettlementDayDetails";
 import {
   driverPayService,
   type DriverPaySummary,
@@ -73,9 +76,9 @@ const roundSettlementValue = (value: number) => Number((Number(value) || 0).toFi
 const settlementValueChanged = (current: number, recorded: number) =>
   roundSettlementValue(current) !== roundSettlementValue(recorded);
 
-type Preset = "last_7" | "last_30" | "month_to_date" | "last_month" | "custom";
+type Preset = "today" | "last_7" | "last_30" | "month_to_date" | "last_month" | "custom";
 
-function todayIso() { return toLocalISO(new Date()); }
+function todayIso() { return toZonedISO(new Date(), getPortalTimeSettings().timeZone); }
 function daysAgoIso(d: number) {
   const dt = new Date();
   dt.setDate(dt.getDate() - d);
@@ -172,6 +175,7 @@ function DriverSettlementPage() {
   const [from, setFrom] = useState(daysAgoIso(30));
   const [to, setTo] = useState(todayIso());
   const [rows, setRows] = useState<SettlementRow[]>([]);
+  const driverIdsKey = rows.map(row => row.driver.id).sort().join(",");
   const [loadingDrivers, setLoadingDrivers] = useState(true);
   // Command-centre audit: persist the driver-list load failure so the
   // page shows a Retry card instead of the misleading "No drivers
@@ -279,7 +283,8 @@ function DriverSettlementPage() {
   }, [user?.company_id]);
 
   useEffect(() => {
-    if (preset === "last_7") { setFrom(daysAgoIso(7)); setTo(todayIso()); }
+    if (preset === "today") { setFrom(todayIso()); setTo(todayIso()); }
+    else if (preset === "last_7") { setFrom(daysAgoIso(7)); setTo(todayIso()); }
     else if (preset === "last_30") { setFrom(daysAgoIso(30)); setTo(todayIso()); }
     else if (preset === "month_to_date") { setFrom(startOfMonthIso()); setTo(todayIso()); }
     else if (preset === "last_month") { const r = lastMonthRange(); setFrom(r.from); setTo(r.to); }
@@ -315,19 +320,7 @@ function DriverSettlementPage() {
       setLoadingDrivers(true);
       setDriversError(null);
       try {
-        let q = (supabase as any)
-          .from("profiles")
-          .select("id, full_name, email, phone, phone_number, mobile_number, is_active, deleted_at, region_id, last_sign_in_at")
-          .eq("company_id", user.company_id)
-          .eq("role", "driver");
-        // DRV-B region filter: when the global filter is set, match
-        // the driver's region_id OR include driver rows with no
-        // region tag (NULL = cross-region driver, visible everywhere).
-        if (regionFilterId) {
-          q = q.or(`region_id.eq.${regionFilterId},region_id.is.null`);
-        }
-        const { data, error } = await q;
-        if (error) throw error;
+        const data = await listSettlementPeople(supabase, user.company_id, regionFilterId);
         const drivers: DriverRow[] = (data || []).map((d: any) => ({
           id: d.id,
           full_name: d.full_name || d.email || "Unnamed",
@@ -415,11 +408,10 @@ function DriverSettlementPage() {
       }
     })();
     return () => { cancelled = true; };
-    // We deliberately depend on rows.length (not rows itself) so the
-    // recompute fires when the list shape changes, not on every
-    // setRows in the inner effect.
+    // Reload when people change, including a region switch with the same
+    // number of people. Summary updates leave the ID key unchanged.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.company_id, from, to, rows.length, refreshTick]);
+  }, [user?.company_id, from, to, driverIdsKey, refreshTick]);
 
   // DRV-C (task #216, 2026-05-25): previous-period totals fetch.
   // Same shape as the bulk current-period call, range shifted by
@@ -463,7 +455,7 @@ function DriverSettlementPage() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.company_id, from, to, rows.length, refreshTick]);
+  }, [user?.company_id, from, to, driverIdsKey, refreshTick]);
 
   // DRV-B: payouts overlapping the window. Refreshed alongside pay
   // totals so the "Paid" chip on each row stays in sync after a
@@ -503,6 +495,8 @@ function DriverSettlementPage() {
     const channel = supabase
       .channel(`driver-settlement:${user.company_id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "driver_shifts", filter: `company_id=eq.${user.company_id}` }, bump)
+      .on("postgres_changes", { event: "*", schema: "public", table: "role_work_sessions", filter: `company_id=eq.${user.company_id}` }, bump)
+      .on("postgres_changes", { event: "*", schema: "public", table: "event_attendance", filter: `company_id=eq.${user.company_id}` }, bump)
       .on("postgres_changes", { event: "*", schema: "public", table: "driver_payouts", filter: `company_id=eq.${user.company_id}` }, bump)
       .subscribe();
     return () => {
@@ -881,7 +875,7 @@ function DriverSettlementPage() {
                 <span>Driver settlement</span>
               </span>
             }
-            subtitle="Driver shift hours and delivery pay for this period. Suspicious route mileage is excluded and held before payout."
+            subtitle="Driver and waiter hours together for each person, plus delivery pay. Flagged clocks and mileage are held for review."
             meta={
               !loadingDrivers && !driversError && totals.roster > 0 ? (
                 <>
@@ -967,6 +961,7 @@ function DriverSettlementPage() {
                   onChange={(e) => setPreset(e.target.value as Preset)}
                   className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm outline-none transition focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
                 >
+                  <option value="today">Today</option>
                   <option value="last_7">Last 7 days</option>
                   <option value="last_30">Last 30 days</option>
                   <option value="month_to_date">This month</option>
@@ -1206,14 +1201,14 @@ function DriverSettlementPage() {
               compact
               label="Hourly pay"
               value={formatR(totals.hourlyPay)}
-              hint={`${totals.hours.toFixed(1)}h worked this period`}
+              hint={`${formatWorkDuration(totals.hours)} recorded this period`}
               icon={Clock}
             />
             <StatTile
               compact
               label="Distance pay"
               value={formatR(totals.distancePay)}
-              hint={`${totals.distanceKm.toFixed(1)} km driven, round trip`}
+              hint={`${totals.distanceKm.toFixed(1)} km payable; see distance source`}
               icon={Route}
             />
             <StatTile
@@ -1404,7 +1399,7 @@ function DriverSettlementPage() {
                       <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700">{from} to {to}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-sm">
-                      <div className="rounded-lg bg-slate-50 p-2.5"><span className="block text-xs text-slate-500">Shift hours</span><span className="font-semibold tabular-nums text-slate-900">{payoutDialog.totals.hours_total.toFixed(2)}h</span></div>
+                      <div className="rounded-lg bg-slate-50 p-2.5"><span className="block text-xs text-slate-500">Shift hours</span><span className="font-semibold tabular-nums text-slate-900">{formatWorkDuration(payoutDialog.totals.hours_total)}</span></div>
                       <div className="rounded-lg bg-slate-50 p-2.5"><span className="block text-xs text-slate-500">Hourly pay</span><span className="font-semibold tabular-nums text-slate-900">{formatR(payoutDialog.totals.hourly_pay)}</span></div>
                       <div className="rounded-lg bg-slate-50 p-2.5"><span className="block text-xs text-slate-500">Distance pay</span><span className="font-semibold tabular-nums text-slate-900">{payoutDialog.totals.distance_total_km.toFixed(1)} km · {formatR(payoutDialog.totals.distance_pay)}</span></div>
                       <div className="rounded-lg bg-slate-50 p-2.5"><span className="block text-xs text-slate-500">Callout pay</span><span className="font-semibold tabular-nums text-slate-900">{formatR(payoutDialog.totals.callout_pay)}</span></div>
@@ -1524,7 +1519,7 @@ function FragmentRows({
   // 20+ drivers.
   const [detail, setDetail] = useState<DriverPaySummary | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  useEffect(() => { setDetail(null); }, [periodFrom, periodTo]);
+  useEffect(() => { setDetail(null); }, [periodFrom, periodTo, row.summary]);
   // TIGHTEN I.101 (2026-06-02): per-action busy guards. PDF + Email
   // buttons previously only gated on !hasPay, so a double-tap could
   // fire two PDF renders or two outbound emails to the driver. Now
@@ -1569,15 +1564,7 @@ function FragmentRows({
   const [deletingShiftId, setDeletingShiftId] = useState<string | null>(null);
   const [shiftBusy, setShiftBusy] = useState(false);
 
-  const toLocalForInput = (iso: string | null | undefined) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  };
-  const clockLabel = (iso: string | null | undefined) => iso
-    ? new Date(iso).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })
-    : "missing";
+  const toLocalForInput = workClockInput;
   const openEditShift = (s: any) => {
     setEditingShift({
       shift_id: s.shift_id,
@@ -1593,12 +1580,7 @@ function FragmentRows({
     const target = detailSummary.shifts.find((shift) => shift.shift_id === targetShiftId);
     if (!target) return;
     autoOpenedShiftRef.current = targetShiftId;
-    const toInputValue = (value: string | null) => {
-      if (!value) return "";
-      const date = new Date(value);
-      const pad = (part: number) => String(part).padStart(2, "0");
-      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-    };
+    const toInputValue = workClockInput;
     setEditingShift({
       shift_id: target.shift_id,
       actual_start: toInputValue(target.actual_start),
@@ -1609,8 +1591,8 @@ function FragmentRows({
   }, [isOpen, targetShiftId, detailSummary]);
   const saveShiftEdit = async () => {
     if (!editingShift) return;
-    const startMs = new Date(editingShift.actual_start).getTime();
-    const endMs = new Date(editingShift.actual_end).getTime();
+    const startMs = Date.parse(workClockISO(editingShift.actual_start));
+    const endMs = Date.parse(workClockISO(editingShift.actual_end));
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs || endMs - startMs > 24 * 60 * 60 * 1000) {
       toast({
         title: "Check the clock times",
@@ -1621,8 +1603,8 @@ function FragmentRows({
     }
     setShiftBusy(true);
     try {
-      const startIso = new Date(editingShift.actual_start).toISOString();
-      const endIso = new Date(editingShift.actual_end).toISOString();
+      const startIso = workClockISO(editingShift.actual_start);
+      const endIso = workClockISO(editingShift.actual_end);
       const res = await driverPayService.updateShift(
         editingShift.shift_id,
         {
@@ -1800,7 +1782,7 @@ function FragmentRows({
           <td colSpan={7} className="px-4 py-3 text-rose-500 italic">Failed to load</td>
         ) : (
           <>
-            <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{t.hours_total.toFixed(2)}h</td>
+            <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{formatWorkDuration(t.hours_total)}</td>
             <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{formatR(t.hourly_pay)}</td>
             <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{t.distance_total_km.toFixed(1)} km</td>
             <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{formatR(t.distance_pay)}</td>
@@ -1933,145 +1915,12 @@ function FragmentRows({
             ) : !detailSummary ? (
               <div className="text-sm text-rose-500 py-4">Failed to load detail. Try Refresh.</div>
             ) : (
-            <div className="grid min-w-0 gap-3 lg:grid-cols-2 lg:gap-4">
-              <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  <Clock className="h-4 w-4 text-brand-primary" /> Shifts
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600">{detailSummary.shifts.length}</span>
-                </h3>
-                {detailSummary.shifts.length > 0 && (
-                  <p className="mb-3 text-xs leading-5 text-slate-500">
-                    Shift pay uses the saved multiplier. The day-level BCEA amounts below are a separate breakdown.
-                  </p>
-                )}
-                {detailSummary.shifts.length === 0 ? (
-                  <p className="text-sm text-slate-500">No shifts in this period.</p>
-                ) : (
-                  <ul className="max-h-[28rem] space-y-2 overflow-y-auto pr-1 text-xs">
-                    {detailSummary.shifts.map((s) => {
-                      const buckets = (s as any).bcea_buckets as
-                        | Array<{
-                            date: string;
-                            hours: number;
-                            dayMultiplier: number;
-                            overtimeHours: number;
-                            pay: number;
-                          }>
-                        | undefined;
-                      const hasBreakdown = buckets && buckets.length > 1;
-                      const hasMultiplier = s.multiplier !== 1;
-                      const hasOvertime = !!buckets?.some((b) => b.overtimeHours > 0);
-                      return (
-                        <li key={s.shift_id} className={`rounded-md border p-2.5 sm:p-3 ${s.needs_review ? "border-amber-200 bg-amber-50/70" : "border-slate-200 bg-white"}`}>
-                          <div className="flex justify-between items-start gap-2">
-                            <span className="min-w-0 flex-1">
-                              <span className="font-semibold text-slate-900">{s.hours.toFixed(2)}h</span><span className="text-slate-500"> @ {formatR(s.hourly_rate)}/hr</span>{" "}
-                              <span className="mt-1 block text-[11px] font-normal text-slate-500">{s.shift_date || "Date unknown"} · {clockLabel(s.actual_start)}–{clockLabel(s.actual_end)}</span>
-                              {s.needs_review && (
-                                <span className="block font-semibold text-amber-800">Held: {s.review_reason || "Clock record needs review"}</span>
-                              )}
-                              {hasMultiplier && (
-                                <span className="text-amber-700 font-medium">× {s.multiplier}</span>
-                              )}
-                              {hasOvertime && (
-                                <span className="text-amber-700 font-medium"> (includes overtime)</span>
-                              )}
-                            </span>
-                            <span className={`shrink-0 font-semibold tabular-nums ${s.needs_review ? "text-amber-800" : "text-slate-900"}`}>{formatR(s.pay)}</span>
-                            {/* Phase 8 #1: admin edit / soft-delete
-                                actions per shift. Visible on hover
-                                so they don't crowd the row. Audit log
-                                handled inside driverPayService. */}
-                            <div className="flex shrink-0 gap-0.5 -my-0.5">
-                              <button
-                                type="button"
-                                onClick={() => openEditShift(s)}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-brand-primary/10 hover:text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
-                                title="Edit shift"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDeletingShiftId(s.shift_id)}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                                title="Delete shift"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                          {/* Phase 3 #2: per-day BCEA buckets, shown
-                              when a shift crosses midnight (multiple
-                              buckets) or includes Sunday/PH/overtime
-                              uplifts. Otherwise the single-day case
-                              is the same as the headline above. */}
-                          {hasBreakdown && (
-                            <ul className="mt-1 ml-2 text-[11px] text-slate-500 space-y-0.5">
-                              {buckets!.map((b) => {
-                                const day = new Date(b.date + "T12:00:00");
-                                const dayLabel = day.toLocaleDateString("en-ZA", {
-                                  weekday: "short",
-                                  day: "numeric",
-                                  month: "short",
-                                });
-                                const tags: string[] = [];
-                                if (b.dayMultiplier === 2) tags.push("Sun/PH ×2");
-                                if (b.overtimeHours > 0) tags.push(`${b.overtimeHours.toFixed(2)}h OT ×1.5`);
-                                return (
-                                  <li key={b.date} className="flex justify-between">
-                                    <span>
-                                      {dayLabel}: {b.hours.toFixed(2)}h
-                                      {tags.length > 0 && (
-                                        <span className="text-amber-700"> ({tags.join(" + ")})</span>
-                                      )}
-                                    </span>
-                                    <span className="tabular-nums">{formatR(b.pay)}</span>
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-              <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  <MapPin className="h-4 w-4 text-brand-primary" /> Deliveries
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600">{detailSummary.deliveries.length}</span>
-                </h3>
-                {detailSummary.deliveries.length === 0 ? (
-                  <p className="text-sm text-slate-500">No deliveries in this period.</p>
-                ) : (
-                  <ul className="max-h-[28rem] space-y-2 overflow-y-auto pr-1 text-xs">
-                    {detailSummary.deliveries.map((d) => (
-                      <li key={d.line_id || d.order_id} className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-slate-200 bg-white p-2.5">
-                        {/* ODOC G.4: each delivery jumps into the
-                            doc for reconciliation context. */}
-                        <Link
-                          href={withSlug(staffOrderHref(d.order_id, "admin"))}
-                          className="min-w-0 truncate font-medium text-brand-primary hover:underline"
-                        >
-                          {d.order_id.slice(0, 8)}...{d.sitting_sequence ? ` · Sitting ${d.sitting_sequence}` : ""}
-                        </Link>
-                        <span className="text-right">
-                          {d.distance_km.toFixed(2)} km · {formatR(d.total)}
-                          {d.gps_trip_duration_minutes != null && <span className="block text-[10px] text-slate-500">Timer {Math.floor(d.gps_trip_duration_minutes / 60)}h {d.gps_trip_duration_minutes % 60}m</span>}
-                          {d.distance_source === "gps_actual" && <span className="block text-[10px] text-emerald-700">GPS actual distance</span>}
-                          {d.distance_source === "booking_route_split" && <span className="block text-[10px] text-amber-700" title="The saved booking route total is allocated across sitting stops using their locations.">Allocated route share</span>}
-                          {d.gps_distance_status === "partial" && <span className="block text-[10px] text-amber-700" title="GPS samples were incomplete, so settlement uses the saved route estimate.">GPS partial · {d.gps_distance_km == null ? "no reliable points" : `${d.gps_distance_km.toFixed(2)} km captured`} · estimate used</span>}
-                           {d.gps_distance_review_required && <span className="block text-[10px] font-semibold text-red-700" title={d.gps_distance_review_reason || "GPS mileage materially exceeds the saved estimate."}>Review GPS route · {d.gps_expected_distance_km?.toFixed(2)} km estimated</span>}
-                           {d.route_distance_review_required && <span className="block text-[10px] font-semibold text-red-700" title={d.route_distance_review_reason || "Saved mileage is far above the straight-line route between dispatch and venue pins."}>Route review · {formatR(d.distance_pay_held || 0)} mileage pay held</span>}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </div>
+            <SettlementDayDetails
+              summary={detailSummary}
+              formatMoney={formatR}
+              onEditShift={openEditShift}
+              onDeleteShift={(shift) => setDeletingShiftId(shift.shift_id)}
+            />
             )}
           </td>
         </tr>
@@ -2096,7 +1945,7 @@ function FragmentRows({
                   <Label htmlFor="edit_shift_start">Clock in</Label>
                   <Input
                     id="edit_shift_start"
-                    type="datetime-local"
+                    type="datetime-local" step="0.001"
                     value={editingShift.actual_start}
                     onChange={(e) => setEditingShift({ ...editingShift, actual_start: e.target.value })}
                     className="mt-1"
@@ -2106,7 +1955,7 @@ function FragmentRows({
                   <Label htmlFor="edit_shift_end">Clock out</Label>
                   <Input
                     id="edit_shift_end"
-                    type="datetime-local"
+                    type="datetime-local" step="0.001"
                     value={editingShift.actual_end}
                     onChange={(e) => setEditingShift({ ...editingShift, actual_end: e.target.value })}
                     className="mt-1"
@@ -2241,7 +2090,7 @@ function DriverPayoutDetails({
         </div>
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
-        <div className="rounded-lg border border-white/80 bg-white/80 p-2"><dt className="text-slate-500">Hours</dt><dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{Number(payout.hours_total).toFixed(2)}h</dd></div>
+        <div className="rounded-lg border border-white/80 bg-white/80 p-2"><dt className="text-slate-500">Hours</dt><dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{formatWorkDuration(Number(payout.hours_total))}</dd></div>
         <div className="rounded-lg border border-white/80 bg-white/80 p-2"><dt className="text-slate-500">Hourly pay</dt><dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{formatR(Number(payout.hourly_pay) || 0)}</dd></div>
         <div className="rounded-lg border border-white/80 bg-white/80 p-2"><dt className="text-slate-500">Distance</dt><dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{Number(payout.distance_total_km).toFixed(1)} km</dd></div>
         <div className="rounded-lg border border-white/80 bg-white/80 p-2"><dt className="text-slate-500">Distance pay</dt><dd className="mt-0.5 font-semibold tabular-nums text-slate-900">{formatR(Number(payout.distance_pay) || 0)}</dd></div>
@@ -2296,6 +2145,7 @@ function DriverSettlementCard({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detail, setDetail] = useState<DriverPaySummary | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  useEffect(() => { setDetail(null); }, [periodFrom, periodTo, row.summary]);
   const [editingShift, setEditingShift] = useState<{
     shift_id: string; actual_start: string; actual_end: string; notes: string; rate_multiplier: number;
   } | null>(null);
@@ -2312,15 +2162,7 @@ function DriverSettlementCard({
     return () => { cancelled = true; };
   }, [detailsOpen, detail, companyId, row.driver.id, periodFrom, periodTo]);
 
-  const asLocalInput = (value?: string | null) => {
-    if (!value) return "";
-    const date = new Date(value);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  };
-  const clockLabel = (value?: string | null) => value
-    ? new Date(value).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })
-    : "missing";
+  const asLocalInput = workClockInput;
   const autoOpenedShiftRef = useRef<string | null>(null);
   useEffect(() => {
     if (!targetShiftId) return;
@@ -2339,8 +2181,8 @@ function DriverSettlementCard({
   }, [targetShiftId, detail]);
   const saveEditedShift = async () => {
     if (!editingShift) return;
-    const start = new Date(editingShift.actual_start).getTime();
-    const end = new Date(editingShift.actual_end).getTime();
+    const start = Date.parse(workClockISO(editingShift.actual_start));
+    const end = Date.parse(workClockISO(editingShift.actual_end));
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 24 * 60 * 60 * 1000) {
       toast({ title: "Check the clock times", description: "A shift must be longer than zero and no more than 24 hours.", variant: "destructive" });
       return;
@@ -2398,7 +2240,7 @@ function DriverSettlementCard({
           ) : (
             <>
               <p className="text-base font-bold text-brand-primary tabular-nums sm:text-lg">{formatR(t.grand_total)}</p>
-              <p className="text-[10px] text-slate-500 tabular-nums sm:text-[11px]">{t.hours_total.toFixed(2)}h payable</p>
+              <p className="text-[10px] text-slate-500 tabular-nums sm:text-[11px]">{formatWorkDuration(t.hours_total)} payable</p>
             </>
           )}
         </div>
@@ -2466,7 +2308,7 @@ function DriverSettlementCard({
         {reviewCount === 0 && (
           <button type="button" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)} className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary">
             {detailsOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-            {detailsOpen ? "Hide details" : "Shift details"}
+            {detailsOpen ? "Hide days" : "Daily breakdown"}
           </button>
         )}
       </div>
@@ -2477,39 +2319,12 @@ function DriverSettlementCard({
             <p className="flex items-center gap-1.5 py-2 text-xs text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading shift details…</p>
           ) : !detail ? (
             <p className="py-2 text-xs text-rose-700">Could not load shift details. Close and reopen to retry.</p>
-          ) : detail.shifts.length === 0 && detail.deliveries.length === 0 ? (
-            <p className="py-2 text-xs text-slate-500">No shifts in this period.</p>
           ) : (
-            <>
-            <h3 className="mb-2 text-sm font-semibold text-slate-900">Shifts <span className="ml-1 rounded-md bg-white px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600">{detail.shifts.length}</span></h3>
-            <ul className="max-h-[24rem] space-y-2 overflow-y-auto pr-1">
-              {detail.shifts.map((shift) => (
-                <li key={shift.shift_id} className={`flex min-w-0 items-start justify-between gap-2 rounded-md border p-2 text-xs ${shift.needs_review ? "border-amber-200 bg-amber-50" : "border-slate-100 bg-slate-50/60"}`}>
-                  <div className="min-w-0">
-                    <p className="font-medium text-slate-800">{shift.shift_date || "Shift"} · {shift.hours.toFixed(2)}h</p>
-                    <p className="text-[11px] text-slate-500">{clockLabel(shift.actual_start)} – {clockLabel(shift.actual_end)}</p>
-                    {shift.needs_review ? <p className="mt-0.5 text-[11px] font-medium text-amber-800">Held: {shift.review_reason}</p> : <p className="text-[11px] text-slate-500">{formatR(shift.pay)}</p>}
-                  </div>
-                  <button type="button" onClick={() => setEditingShift({ shift_id: shift.shift_id, actual_start: asLocalInput(shift.actual_start), actual_end: asLocalInput(shift.actual_end), notes: shift.notes || "", rate_multiplier: shift.multiplier || 1 })} className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700">
-                    <Pencil className="h-3 w-3" /> Edit
-                  </button>
-                </li>
-              ))}
-            </ul>
-            </>
-          )}
-          {detail && detail.deliveries.length > 0 && (
-            <div className="mt-4 border-t border-slate-200 pt-4">
-              <h3 className="mb-2 text-sm font-semibold text-slate-900">Deliveries <span className="ml-1 rounded-md bg-white px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600">{detail.deliveries.length}</span></h3>
-              <ul className="max-h-[20rem] space-y-2 overflow-y-auto pr-1">
-                {detail.deliveries.map((delivery) => (
-                  <li key={delivery.line_id || delivery.order_id} className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-slate-200 bg-white p-2.5 text-xs">
-                    <Link href={withSlug(staffOrderHref(delivery.order_id, "admin"))} className="min-w-0 truncate font-medium text-brand-primary hover:underline">Order {delivery.order_id.slice(0, 8)}{delivery.sitting_sequence ? ` · Sitting ${delivery.sitting_sequence}` : ""}</Link>
-                    <span className="shrink-0 text-right tabular-nums text-slate-700">{delivery.distance_km.toFixed(2)} km · {formatR(delivery.total)}{delivery.distance_source === "gps_actual" && <span className="block text-[10px] text-emerald-700">GPS distance</span>}{delivery.gps_distance_review_required && <span className="block text-[10px] font-semibold text-rose-700">GPS review needed</span>}{delivery.route_distance_review_required && <span className="block text-[10px] font-semibold text-amber-800">Route flagged · {formatR(delivery.distance_pay_held || 0)} held</span>}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <SettlementDayDetails
+              summary={detail}
+              formatMoney={formatR}
+              onEditShift={(shift) => setEditingShift({ shift_id: shift.shift_id, actual_start: asLocalInput(shift.actual_start), actual_end: asLocalInput(shift.actual_end), notes: shift.notes || "", rate_multiplier: shift.multiplier || 1 })}
+            />
           )}
         </div>
       )}
@@ -2521,8 +2336,8 @@ function DriverSettlementCard({
           </DialogHeader>
           {editingShift && (
             <div className="grid grid-cols-1 gap-3 py-1 sm:grid-cols-2">
-              <div><Label htmlFor={`mobile-shift-start-${editingShift.shift_id}`}>Clock in</Label><Input id={`mobile-shift-start-${editingShift.shift_id}`} type="datetime-local" value={editingShift.actual_start} onChange={(e) => setEditingShift({ ...editingShift, actual_start: e.target.value })} className="mt-1 min-w-0 text-xs" /></div>
-              <div><Label htmlFor={`mobile-shift-end-${editingShift.shift_id}`}>Clock out</Label><Input id={`mobile-shift-end-${editingShift.shift_id}`} type="datetime-local" value={editingShift.actual_end} onChange={(e) => setEditingShift({ ...editingShift, actual_end: e.target.value })} className="mt-1 min-w-0 text-xs" /></div>
+              <div><Label htmlFor={`mobile-shift-start-${editingShift.shift_id}`}>Clock in</Label><Input id={`mobile-shift-start-${editingShift.shift_id}`} type="datetime-local" step="0.001" value={editingShift.actual_start} onChange={(e) => setEditingShift({ ...editingShift, actual_start: e.target.value })} className="mt-1 min-w-0 text-xs" /></div>
+              <div><Label htmlFor={`mobile-shift-end-${editingShift.shift_id}`}>Clock out</Label><Input id={`mobile-shift-end-${editingShift.shift_id}`} type="datetime-local" step="0.001" value={editingShift.actual_end} onChange={(e) => setEditingShift({ ...editingShift, actual_end: e.target.value })} className="mt-1 min-w-0 text-xs" /></div>
               <div className="sm:col-span-2"><Label htmlFor={`mobile-shift-notes-${editingShift.shift_id}`}>Notes</Label><Input id={`mobile-shift-notes-${editingShift.shift_id}`} value={editingShift.notes} onChange={(e) => setEditingShift({ ...editingShift, notes: e.target.value })} className="mt-1" /></div>
               <div className="sm:col-span-2"><Label htmlFor={`mobile-shift-mult-${editingShift.shift_id}`}>Pay multiplier</Label><select id={`mobile-shift-mult-${editingShift.shift_id}`} value={String(editingShift.rate_multiplier)} onChange={(e) => setEditingShift({ ...editingShift, rate_multiplier: Number(e.target.value) })} className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"><option value="1">1× standard</option><option value="1.5">1.5× overtime</option><option value="2">2× Sunday / public holiday</option></select></div>
             </div>

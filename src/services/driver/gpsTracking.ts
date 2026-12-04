@@ -23,90 +23,33 @@ export interface ActiveDriverTrip {
 }
 
 /**
- * Update driver's current location.
- *
- * Writes to two tables:
- *   - driver_locations: current state, driver_id PK, UPSERTed.
- *   - gps_tracking: append-only history log, INSERTed.
- *
- * P1-23 (2026-05 audit): the previous implementation upserted on
- * gps_tracking with onConflict("driver_id"), but driver_id wasn't
- * unique on that table - the schema split makes the "current
- * location" lookup a single-row PK read and stops the upsert from
- * fighting a non-existent constraint.
+ * Submit GPS through an authenticated server endpoint. The server derives
+ * company and trip attribution; the browser cannot write for another staff
+ * account or select an arbitrary order. Presence never creates paid trip history.
  */
 export async function updateDriverLocation(
   driverId: string,
   location: GPSLocation,
   trip?: ActiveDriverTrip | string,
-): Promise<{ success: boolean; error?: string }> {
+  options?: { recordHistory?: boolean; workShiftId?: string },
+): Promise<{ success: boolean; error?: string; savedAt?: string; warning?: string; historySaved?: boolean }> {
   try {
-    // Preserve the old public signature for legacy callers. Only the
-    // timer-aware portal hook and driverService wrapper provide a shift id,
-    // so unmatched legacy points cannot be counted as paid trip mileage.
-    const tripContext: ActiveDriverTrip | null = !trip
-      ? null
-      : typeof trip === "string"
-        ? {
-          shiftId: "",
-          orderId: trip,
-          driverAssignmentId: null,
-          serviceSittingId: null,
-          assignmentType: "delivery",
-          startedAt: null,
-          }
-        : trip;
-    // Resolve the driver's company_id once so the denormalised column
-    // on driver_locations is correct (RLS keys off it).
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("company_id")
-      .eq("id", driverId)
-      .maybeSingle();
-    const companyId = (profile as { company_id?: string } | null)?.company_id ?? null;
-
-    // Current-state UPSERT. driver_id is the PK so this is structurally
-    // sound on retries.
-    const { error: curErr } = await (supabase as any)
-      .from("driver_locations")
-      .upsert(
-        {
-          driver_id: driverId,
-          company_id: companyId,
-          latitude: location.latitude,
-          longitude: location.longitude,
-          accuracy: location.accuracy,
-          heading: location.heading,
-          speed: location.speed,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "driver_id" },
-      );
-    if (curErr) throw curErr;
-
-    // Append-only history is required for calculating the exact trip distance.
-    // company_id is sent explicitly because the table's tenant checks run
-    // before its company-stamp trigger.
-    const { error: histErr } = await supabase.from("gps_tracking").insert({
-      driver_id: driverId,
-      company_id: companyId,
-      order_id: tripContext?.orderId || null,
-      driver_assignment_id: tripContext?.driverAssignmentId || null,
-      driver_shift_id: tripContext?.shiftId || null,
-      service_sitting_id: tripContext?.serviceSittingId || null,
-      latitude: location.latitude,
-      longitude: location.longitude,
-      accuracy: location.accuracy,
-      heading: location.heading,
-      speed: location.speed,
-      timestamp: new Date().toISOString(),
+    const { data: { session }, error } = await supabase.auth.getSession();
+    if (error || !session) return { success: false, error: "Sign in to your own staff account to share GPS location." };
+    if (session.user.id !== driverId) return { success: false, error: "Staff preview cannot share this browser's GPS as another person. Location must come from their own signed-in device." };
+    const shiftId = typeof trip === "object" ? trip.shiftId : options?.workShiftId || null;
+    const recordHistory = options?.recordHistory !== false && !!shiftId;
+    const response = await fetch("/api/driver/location", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ driver_id: driverId, location, record_history: recordHistory, trip_shift_id: recordHistory ? shiftId : undefined }),
     });
-    if (histErr) throw histErr;
-
-    return { success: true };
-  } catch (error: any) {
-    console.error("Error updating driver location:", error);
-    return { success: false, error: error.message };
+    const result = await response.json();
+    if (!response.ok || result.success !== true) return { success: false, error: result.error || "GPS could not be saved. Please retry." };
+    return { success: true, savedAt: result.saved_at, historySaved: result.history_saved === true,
+      warning: result.warning || (recordHistory && result.history_saved !== true ? "Your location is shared, but driving history was not saved. Retry GPS." : undefined) };
+  } catch {
+    return { success: false, error: "GPS could not be saved. Check your connection and retry." };
   }
 }
 

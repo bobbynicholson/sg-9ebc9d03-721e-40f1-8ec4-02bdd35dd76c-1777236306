@@ -1,8 +1,11 @@
+import { formatTrackingTime } from "@/lib/trackingSync";
+import { driverMapIcon } from "./driverMapIcon";
 import { useEffect, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from "react-leaflet";
 import L from "leaflet";
 import { supabase } from "@/integrations/supabase/client";
 import "leaflet/dist/leaflet.css";
+import { isCurrentTripLocation } from "@/lib/clientTripLocation";
 
 // Fix Leaflet default marker icon issue
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -37,29 +40,11 @@ interface ClientTrackingMapProps {
   // (the "distance"). Used once the trip is finished so a delivered +
   // collected order settles to just the venue pin. Defaults to true.
   trackDriver?: boolean;
+  trackingDriverId?: string | null;
 }
 
-// Custom driver icon - a clean filled car badge with a soft live "pulse"
-// ring so the customer instantly reads it as the moving vehicle.
-const driverIcon = new L.DivIcon({
-  html: `<div style="position:relative;width:46px;height:46px;">
-    <span style="position:absolute;inset:0;border-radius:50%;background:rgba(16,185,129,0.35);animation:cms-driver-pulse 1.8s ease-out infinite;"></span>
-    <div style="position:absolute;inset:3px;background:#10b981;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true">
-        <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.04 3H5.81l1.04-3zM6.5 15.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
-      </svg>
-    </div>
-  </div>
-  <style>
-    @keyframes cms-driver-pulse {
-      0%   { transform: scale(0.7); opacity: 0.8; }
-      100% { transform: scale(1.6); opacity: 0; }
-    }
-  </style>`,
-  className: "driver-marker-client",
-  iconSize: [46, 46],
-  iconAnchor: [23, 23],
-});
+// Shared vehicle pin used across all tracking maps.
+const driverIcon = driverMapIcon;
 
 // Custom venue icon (red pin - destination)
 const venueIcon = new L.DivIcon({
@@ -112,8 +97,18 @@ export function ClientTrackingMap({
   estimatedArrival,
   onLocationUpdate,
   trackDriver = true,
+  trackingDriverId,
 }: ClientTrackingMapProps) {
-  const [liveDriverLocation, setLiveDriverLocation] = useState(driverLocation);
+  const [candidateLocation, setLiveDriverLocation] = useState(driverLocation);
+  const [tripStartedAt, setTripStartedAt] = useState<string | null>(null);
+  const [locationOrderId, setLocationOrderId] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now);
+  const liveDriverLocation = trackDriver && locationOrderId === orderId
+    && isCurrentTripLocation(candidateLocation, tripStartedAt, now) ? candidateLocation : undefined;
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, []);
   const [mapCenter, setMapCenter] = useState<[number, number]>([0, 0]);
   const [mapZoom, setMapZoom] = useState(13);
   const subscriptionRef = useRef<any>(null);
@@ -135,18 +130,35 @@ export function ClientTrackingMap({
   // assigned_driver_id (current dispatch flow) or driver_id (legacy),
   // so we read both and prefer the current column.
   useEffect(() => {
+    let cancelled = false;
+    setDriverId(null);
+    setTripStartedAt(null);
+    setLocationOrderId(null);
+    setLiveDriverLocation(undefined);
     const fetchDriverId = async () => {
       const { data: order } = await supabase
         .from("orders")
-        .select("driver_id, assigned_driver_id")
+        .select("driver_id, assigned_driver_id, picked_up_at")
         .eq("id", orderId)
         .maybeSingle();
-      const resolved =
+      const resolved = trackingDriverId ||
         (order as any)?.assigned_driver_id || (order as any)?.driver_id || null;
+      let startedAt = (order as any)?.picked_up_at || null;
+      if (orderStatus === "delivered" && resolved && trackDriver) {
+        const { data: shift } = await (supabase as any).from("driver_shifts")
+          .select("actual_start").eq("order_id", orderId).eq("driver_id", resolved)
+          .eq("status", "active").is("actual_end", null).is("deleted_at", null)
+          .order("actual_start", { ascending: false }).limit(1).maybeSingle();
+        startedAt = shift?.actual_start || null;
+      }
+      if (cancelled) return;
+      setLocationOrderId(orderId);
+      setTripStartedAt(startedAt);
       if (resolved) setDriverId(resolved);
     };
     fetchDriverId();
-  }, [orderId]);
+    return () => { cancelled = true; };
+  }, [orderId, orderStatus, trackingDriverId, trackDriver]);
 
   // Calculate map center to show both driver and destination
   useEffect(() => {
@@ -215,7 +227,7 @@ export function ClientTrackingMap({
         lng,
         driver_name: prev?.driver_name || driverLocationRef.current?.driver_name || "Your Driver",
         driver_phone: prev?.driver_phone || driverLocationRef.current?.driver_phone,
-        last_updated: ts || new Date().toISOString(),
+        last_updated: ts || "",
       }));
       onLocationUpdateRef.current?.({ lat, lng });
     };
@@ -303,7 +315,7 @@ export function ClientTrackingMap({
           lng,
           driver_name: (profile as any)?.full_name || "Your Driver",
           driver_phone: (profile as any)?.phone,
-          last_updated: pin.updated_at || new Date().toISOString(),
+          last_updated: pin.updated_at || "",
         };
         setLiveDriverLocation(newLocation);
         onLocationUpdateRef.current?.({ lat, lng });
@@ -338,7 +350,7 @@ export function ClientTrackingMap({
   if (mapCenter[0] === 0 && mapCenter[1] === 0) {
     return (
       <div className="h-full flex items-center justify-center bg-slate-100 rounded-lg">
-        <p className="text-slate-500">Loading map...</p>
+        <p className="text-slate-600 px-5 text-center">Waiting for driver location.</p>
       </div>
     );
   }
@@ -389,6 +401,7 @@ export function ClientTrackingMap({
   };
 
   return (
+    <div className="relative h-full w-full">
     <MapContainer
       center={mapCenter}
       zoom={mapZoom}
@@ -430,10 +443,12 @@ export function ClientTrackingMap({
         <Marker
           position={[Number(liveDriverLocation.lat), Number(liveDriverLocation.lng)]}
           icon={driverIcon}
+          title="Driver current location"
+          alt="Driver car"
         >
           <Popup>
             <div className="p-2">
-              <h3 className="font-semibold text-sm mb-1">🚗 {liveDriverLocation.driver_name}</h3>
+              <h3 className="font-semibold text-sm mb-1">{liveDriverLocation.driver_name}</h3>
               <p className="text-xs text-brand-primary font-medium mb-1">On the way with your order!</p>
               {liveDriverLocation.driver_phone && (
                 <p className="text-xs text-slate-600 mb-1">
@@ -441,7 +456,7 @@ export function ClientTrackingMap({
                 </p>
               )}
               <p className="text-xs text-slate-400">
-                Last updated: {new Date(liveDriverLocation.last_updated).toLocaleTimeString()}
+                Last updated: {formatTrackingTime(liveDriverLocation.last_updated)}
               </p>
             </div>
           </Popup>
@@ -464,5 +479,18 @@ export function ClientTrackingMap({
         />
       )}
     </MapContainer>
+    <div className="pointer-events-none absolute bottom-7 left-3 right-3 z-[450] sm:left-4 sm:right-auto sm:max-w-sm">
+      <div role="status" className="rounded-lg bg-white px-4 py-3 shadow-md dark:bg-slate-900">
+        <p className="text-sm font-semibold text-slate-900 dark:text-white">
+          {!trackDriver ? "Delivery location" : driverOk ? `${liveDriverLocation?.driver_name || "Your driver"} is on the way` : "Waiting for driver location"}
+        </p>
+        <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
+          {!trackDriver ? "Your event venue is marked on the map."
+            : driverOk ? "Car: driver location · Red pin: your venue. Dashed line shows direction, not the road route."
+            : "Your delivery venue is marked on the map."}
+        </p>
+      </div>
+    </div>
+    </div>
   );
 }

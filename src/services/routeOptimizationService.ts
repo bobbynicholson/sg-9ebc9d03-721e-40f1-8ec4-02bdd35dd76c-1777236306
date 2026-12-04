@@ -6,6 +6,7 @@ import { UserRole } from "@/types/app";
 import { DEFAULT_TENANT_TIMEZONE, tenantToday, toLocalISO } from "@/lib/localDate";
 import { tenantDateTime } from "@/lib/portalTime";
 import { isAutomatedTestOrder } from "@/lib/testDataDetection";
+import { getOperationalAnchors, isFreshDriverLocation, isNearOperationalArea, isValidGeoPoint } from "@/lib/liveDriverLocation";
 
 const ACTIVE_DELIVERY_ASSIGNMENT_STATUSES = [
   "assigned",
@@ -57,6 +58,8 @@ export interface DeliveryStop {
   pickup_time?: string | null;
   priority: number;
   status: string;
+  picked_up_at?: string | null;
+  delivered_at?: string | null;
   /** Phase 2B: arrival buffer in minutes used to check feasibility. */
   arrival_buffer_minutes?: number;
   /** Phase 2B: filled by the optimiser. ISO string. */
@@ -87,6 +90,10 @@ export interface OptimizedRoute {
   driver_id: string;
   /** Tenant-local service date. Routes never combine stops from different days. */
   route_date?: string;
+  /** Present when this route was loaded from delivery_routes. */
+  saved_route_id?: string;
+  route_status?: string | null;
+  route_source?: "saved" | "assigned" | "preview";
   driver_name?: string;
   stops: DeliveryStop[];
   total_distance: number;
@@ -144,6 +151,234 @@ export const routeOptimizationService = {
   estimateTravelTime(distanceKm: number): number {
     const avgSpeedKmh = 40;
     return (distanceKm / avgSpeedKmh) * 60; // Returns minutes
+  },
+
+  /** Load saved route plans and manually assigned delivery stops for one service day. */
+  async getRoutesForDate(companyId: string, routeDate: string): Promise<OptimizedRoute[]> {
+    if (!companyId || !routeDate) return [];
+    const { data: routeRows, error: routeError } = await (supabase as any)
+      .from("delivery_routes")
+      .select(`
+        id, company_id, driver_id, route_date, status, total_distance, estimated_duration,
+        stops:delivery_route_stops(
+          id, order_id, stop_name, stop_address, stop_lat, stop_lng, latitude, longitude,
+          sequence_number, estimated_arrival_time, status, reason, stop_type
+        )
+      `)
+      .eq("company_id", companyId)
+      .eq("route_date", routeDate)
+      .order("created_at", { ascending: false });
+    if (routeError) throw routeError;
+    const { data: company } = await supabase
+      .from("companies")
+      .select("timezone")
+      .eq("id", companyId)
+      .maybeSingle();
+    const timezone = company?.timezone || DEFAULT_TENANT_TIMEZONE;
+    const [year, month, day] = routeDate.split("-").map(Number);
+    const nextDate = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+    const dayStart = tenantDateTime(routeDate, "00:00", "00:00", timezone);
+    const dayEnd = tenantDateTime(nextDate, "00:00", "00:00", timezone);
+    if (!dayStart || !dayEnd) throw new Error("Could not resolve the selected route day.");
+
+    const [assignmentsResult, assignedOrdersResult] = await Promise.all([
+      (supabase as any).from("driver_assignments")
+        .select("id, order_id, driver_id, assignment_type, status, scheduled_for, service_sitting_id, picked_up_at, delivered_at")
+        .eq("company_id", companyId)
+        .in("status", ACTIVE_DELIVERY_ASSIGNMENT_STATUSES)
+        .gte("scheduled_for", dayStart.toISOString())
+        .lt("scheduled_for", dayEnd.toISOString())
+        .or("assignment_type.eq.delivery,assignment_type.is.null"),
+      (supabase as any).from("orders")
+        .select("*")
+        .eq("company_id", companyId)
+        .eq("event_date", routeDate)
+        .is("deleted_at", null)
+        .is("cancelled_at", null)
+        .in("status", ["confirmed", "preparing", "ready", "in_transit", "delivered", "completed"])
+        .or("assigned_driver_id.not.is.null,driver_id.not.is.null,secondary_driver_id.not.is.null"),
+    ]);
+    if (assignmentsResult.error) throw assignmentsResult.error;
+    if (assignedOrdersResult.error) throw assignedOrdersResult.error;
+    const assignmentRows = (assignmentsResult.data || []) as any[];
+    const directOrders = (assignedOrdersResult.data || []) as any[];
+    const allRouteRows = (routeRows || []) as any[];
+    const orderIds = Array.from(new Set([
+      ...allRouteRows.flatMap((route) => (route.stops || []).map((stop: any) => stop.order_id).filter(Boolean)),
+      ...assignmentRows.map((assignment) => assignment.order_id).filter(Boolean),
+      ...directOrders.map((order) => order.id),
+    ]));
+    const [ordersResult, sittingsResult] = await Promise.all([
+      orderIds.length
+        ? (supabase as any).from("orders").select("*").eq("company_id", companyId).in("id", orderIds)
+        : Promise.resolve({ data: [], error: null }),
+      assignmentRows.some((assignment) => assignment.service_sitting_id)
+        ? (supabase as any).from("service_sittings")
+          .select("id, order_id, sequence_number, service_time, venue_name, venue_address, venue_lat, venue_lng")
+          .eq("company_id", companyId)
+          .in("id", assignmentRows.map((assignment) => assignment.service_sitting_id).filter(Boolean))
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (ordersResult.error) throw ordersResult.error;
+    if (sittingsResult.error) throw sittingsResult.error;
+    const ordersById = new Map<string, any>((ordersResult.data || []).map((order: any) => [order.id, order]));
+    const sittingsById = new Map<string, any>((sittingsResult.data || []).map((sitting: any) => [sitting.id, sitting]));
+    const driverIds = Array.from(new Set([
+      ...allRouteRows.map((route) => route.driver_id),
+      ...assignmentRows.map((assignment) => assignment.driver_id),
+      ...directOrders.flatMap((order) => [order.assigned_driver_id, order.driver_id, order.secondary_driver_id]),
+    ].filter(Boolean)));
+    const { data: driverRows, error: driversError } = driverIds.length
+      ? await supabase.from("profiles").select("id, full_name").eq("company_id", companyId).in("id", driverIds)
+      : { data: [], error: null };
+    if (driversError) throw driversError;
+    const driversById = new Map<string, string>((driverRows || []).map((driver: any) => [driver.id, driver.full_name || "Driver"]));
+
+    const savedRoutes = allRouteRows
+      .map((route) => {
+        const stops = [...(route.stops || [])]
+          .sort((a: any, b: any) => Number(a.sequence_number || 0) - Number(b.sequence_number || 0))
+          .map((savedStop: any) => {
+            const order = savedStop.order_id ? ordersById.get(savedStop.order_id) : null;
+            const lat = Number(savedStop.stop_lat ?? savedStop.latitude ?? order?.venue_lat);
+            const lng = Number(savedStop.stop_lng ?? savedStop.longitude ?? order?.venue_lng);
+            return {
+              id: savedStop.id || savedStop.order_id || `${route.id}:${savedStop.sequence_number}`,
+              order_id: savedStop.order_id || savedStop.id,
+              client_name: savedStop.stop_name || order?.client_name || "Delivery stop",
+              event_date: order?.event_date || route.route_date,
+              event_time: order?.event_time || null,
+              region_id: order?.region_id || null,
+              dispatch_origin_address: order?.dispatch_origin_address || null,
+              dispatch_origin_lat: order?.dispatch_origin_lat == null ? null : Number(order.dispatch_origin_lat),
+              dispatch_origin_lng: order?.dispatch_origin_lng == null ? null : Number(order.dispatch_origin_lng),
+              requires_refrigeration: !!order?.requires_refrigeration,
+              venue_address: savedStop.stop_address || order?.venue_address || "",
+              venue_lat: Number.isFinite(lat) ? lat : Number.NaN,
+              venue_lng: Number.isFinite(lng) ? lng : Number.NaN,
+              delivery_time: savedStop.estimated_arrival_time || resolveDeliveryInstant(order, timezone) || `${route.route_date}T12:00:00`,
+              pickup_time: order?.pickup_time || null,
+              priority: Number(order?.priority || 2),
+              status: ["delivered", "completed"].includes(order?.status) ? order.status : savedStop.status || order?.status || "assigned",
+              picked_up_at: assignmentRows.find((a) => a.driver_id === route.driver_id && a.order_id === order?.id)?.picked_up_at || null,
+              delivered_at: assignmentRows.find((a) => a.driver_id === route.driver_id && a.order_id === order?.id)?.delivered_at || null,
+            } as DeliveryStop;
+          });
+        return {
+          driver_id: route.driver_id,
+          route_date: route.route_date,
+          saved_route_id: route.id,
+          route_status: route.status,
+          route_source: "saved" as const,
+          driver_name: driversById.get(route.driver_id) || "Driver",
+          stops,
+          total_distance: Number(route.total_distance || 0),
+          total_duration: Number(route.estimated_duration || 0),
+          estimated_completion: stops[stops.length - 1]?.delivery_time || `${route.route_date}T12:00:00`,
+        } as OptimizedRoute;
+      })
+      .filter((route) => route.stops.length > 0);
+
+    const savedOrderKeys = new Set(savedRoutes.flatMap((route) => route.stops.map((stop) => `${route.driver_id}:${stop.order_id}`)));
+    const assignedByDriver = new Map<string, DeliveryStop[]>();
+    const assignedOrderKeys = new Set<string>();
+    for (const assignment of assignmentRows) {
+      const order = ordersById.get(assignment.order_id);
+      if (!order || !assignment.driver_id) continue;
+      const orderKey = `${assignment.driver_id}:${assignment.order_id}`;
+      if (savedOrderKeys.has(orderKey)) continue;
+      const sitting = assignment.service_sitting_id ? sittingsById.get(assignment.service_sitting_id) : null;
+      const lat = Number(sitting?.venue_lat ?? order.venue_lat);
+      const lng = Number(sitting?.venue_lng ?? order.venue_lng);
+      const stop: DeliveryStop = {
+        id: assignment.id,
+        order_id: order.id,
+        client_name: order.client_name || "Delivery stop",
+        event_date: routeDate,
+        event_time: sitting?.service_time || order.event_time || null,
+        region_id: order.region_id || null,
+        dispatch_origin_address: order.dispatch_origin_address || null,
+        dispatch_origin_lat: order.dispatch_origin_lat == null ? null : Number(order.dispatch_origin_lat),
+        dispatch_origin_lng: order.dispatch_origin_lng == null ? null : Number(order.dispatch_origin_lng),
+        requires_refrigeration: !!order.requires_refrigeration,
+        venue_address: sitting?.venue_address || order.venue_address || "",
+        venue_lat: Number.isFinite(lat) ? lat : Number.NaN,
+        venue_lng: Number.isFinite(lng) ? lng : Number.NaN,
+        delivery_time: assignment.scheduled_for || resolveDeliveryInstant(order, timezone) || `${routeDate}T12:00:00`,
+        pickup_time: order.pickup_time || null,
+        priority: Number(order.priority || 2),
+        status: assignment.status || order.status || "assigned",
+        picked_up_at: assignment.picked_up_at || null,
+        delivered_at: assignment.delivered_at || null,
+      };
+      const stops = assignedByDriver.get(assignment.driver_id) || [];
+      stops.push(stop);
+      assignedByDriver.set(assignment.driver_id, stops);
+      assignedOrderKeys.add(orderKey);
+    }
+    for (const order of directOrders) {
+      const driverId = order.assigned_driver_id || order.driver_id || order.secondary_driver_id;
+      if (!driverId) continue;
+      const orderKey = `${driverId}:${order.id}`;
+      if (savedOrderKeys.has(orderKey) || assignedOrderKeys.has(orderKey)) continue;
+      const lat = Number(order.venue_lat);
+      const lng = Number(order.venue_lng);
+      const stop: DeliveryStop = {
+        id: order.id,
+        order_id: order.id,
+        client_name: order.client_name || "Delivery stop",
+        event_date: routeDate,
+        event_time: order.event_time || null,
+        region_id: order.region_id || null,
+        dispatch_origin_address: order.dispatch_origin_address || null,
+        dispatch_origin_lat: order.dispatch_origin_lat == null ? null : Number(order.dispatch_origin_lat),
+        dispatch_origin_lng: order.dispatch_origin_lng == null ? null : Number(order.dispatch_origin_lng),
+        requires_refrigeration: !!order.requires_refrigeration,
+        venue_address: order.venue_address || "",
+        venue_lat: Number.isFinite(lat) ? lat : Number.NaN,
+        venue_lng: Number.isFinite(lng) ? lng : Number.NaN,
+        delivery_time: resolveDeliveryInstant(order, timezone) || `${routeDate}T12:00:00`,
+        pickup_time: order.pickup_time || null,
+        priority: Number(order.priority || 2),
+        status: order.status || "assigned",
+      };
+      const stops = assignedByDriver.get(driverId) || [];
+      stops.push(stop);
+      assignedByDriver.set(driverId, stops);
+      assignedOrderKeys.add(orderKey);
+    }
+
+    const assignedRoutes: OptimizedRoute[] = Array.from(assignedByDriver.entries()).map(([driverId, stops]) => {
+      stops.sort((a, b) => Date.parse(a.delivery_time) - Date.parse(b.delivery_time));
+      const origin = stops.find((stop) => Number.isFinite(stop.dispatch_origin_lat) && Number.isFinite(stop.dispatch_origin_lng));
+      let distance = 0;
+      let duration = 0;
+      let from = origin && Number.isFinite(origin.dispatch_origin_lat) && Number.isFinite(origin.dispatch_origin_lng)
+        ? [origin.dispatch_origin_lat, origin.dispatch_origin_lng] as [number, number]
+        : null;
+      for (const stop of stops) {
+        if (!Number.isFinite(stop.venue_lat) || !Number.isFinite(stop.venue_lng)) continue;
+        if (from) {
+          const leg = this.calculateDistance(from[0], from[1], stop.venue_lat, stop.venue_lng);
+          distance += leg;
+          duration += this.estimateTravelTime(leg);
+        }
+        from = [stop.venue_lat, stop.venue_lng];
+      }
+      return {
+        driver_id: driverId,
+        driver_name: driversById.get(driverId) || "Driver",
+        route_date: routeDate,
+        route_source: "assigned",
+        route_status: "assigned",
+        stops,
+        total_distance: Math.round(distance * 100) / 100,
+        total_duration: Math.round(duration),
+        estimated_completion: stops[stops.length - 1]?.delivery_time || `${routeDate}T12:00:00`,
+      };
+    });
+
+    return [...savedRoutes, ...assignedRoutes];
   },
 
   /**
@@ -438,8 +673,9 @@ export const routeOptimizationService = {
     // same bounded work window as the driver dashboard. The old query only
     // filtered by driver + status, which pulled every historical assigned
     // order into the route (including July jobs on an August route). Keep a
-    // short look-back for post-event collections, and a 14-day forward window
-    // for upcoming work. Use the tenant timezone so the boundary follows the
+    // 14-day forward window for delivery work. Past event dates belong in
+    // history; collections have their own assignment dates and workflow.
+    // Use the tenant timezone so the boundary follows the
     // company's calendar rather than the operator's browser/UTC day.
     const { data: companyDateConfig, error: companyDateConfigError } = await supabase
       .from("companies")
@@ -452,7 +688,6 @@ export const routeOptimizationService = {
     const timezone = companyDateConfig?.timezone || DEFAULT_TENANT_TIMEZONE;
     const today = tenantToday(timezone);
     const lowerDate = new Date(today);
-    lowerDate.setDate(lowerDate.getDate() - 7);
     const upperDate = new Date(today);
     upperDate.setDate(upperDate.getDate() + 14);
     // orders.event_date is a date column. Compare date strings rather than
@@ -492,7 +727,25 @@ export const routeOptimizationService = {
       return [];
     }
 
-    return ((data as any[]) || []).filter((order) => !isAutomatedTestOrder(order)).map((order) => {
+    // A rejected/cancelled trip must not reappear through a stale legacy
+    // orders.driver_id. The driver's latest whole-order delivery assignment
+    // takes precedence over that fallback field.
+    const candidateOrders = (data as any[]) || [];
+    const { data: ownAssignments, error: ownAssignmentsError } = candidateOrders.length
+      ? await (supabase as any).from("driver_assignments")
+        .select("order_id, status, assigned_at")
+        .eq("company_id", companyId).eq("driver_id", driverId)
+        .in("order_id", candidateOrders.map((order) => order.id))
+        .or(DELIVERY_ASSIGNMENT_OR_LEGACY_FILTER)
+        .is("service_sitting_id", null)
+        .order("assigned_at", { ascending: false })
+      : { data: [], error: null };
+    if (ownAssignmentsError) throw ownAssignmentsError;
+    return candidateOrders.filter((order) => {
+      if (isAutomatedTestOrder(order)) return false;
+      const latest = ((ownAssignments || []) as any[]).find((assignment) => assignment.order_id === order.id);
+      return !latest || !["rejected", "cancelled", "delivered", "completed"].includes(String(latest.status || "").toLowerCase());
+    }).map((order) => {
       const deliveryTime = resolveDeliveryInstant(order, timezone);
       return {
         id: order.id,
@@ -934,27 +1187,38 @@ export const routeOptimizationService = {
    * (see getDriverPendingOrders). Returns null when either id is
    * missing rather than running an unscoped query.
    */
-  async getDriverOptimizedRoute(driverId: string, companyId: string): Promise<OptimizedRoute | null> {
+  async getDriverOptimizedRoute(driverId: string, companyId: string, selectedDate?: string): Promise<OptimizedRoute | null> {
     if (!driverId || !companyId) return null;
     const stops = await this.getDriverPendingOrders(driverId, companyId);
 
-    if (stops.length === 0) {
-      return null;
+    // Never substitute next week's work for an empty Today board.
+    const { data: company, error: dateError } = await supabase.from("companies")
+      .select("timezone").eq("id", companyId).maybeSingle();
+    if (dateError) throw dateError;
+    const routeDate = selectedDate || toLocalISO(tenantToday(company?.timezone || DEFAULT_TENANT_TIMEZONE));
+    const routeStops = stops.filter((stop) => stop.event_date?.slice(0, 10) === routeDate);
+    // Today is also a record of work done. Keep delivered stops on the map
+    // after they leave the pending queue; never substitute a future route.
+    const { data: finished, error: finishedError } = await supabase.from("orders")
+      .select("*").eq("company_id", companyId).eq("event_date", routeDate)
+      .or(`assigned_driver_id.eq.${driverId},driver_id.eq.${driverId},secondary_driver_id.eq.${driverId}`)
+      .in("status", ["delivered", "completed"]).is("deleted_at", null).is("cancelled_at", null);
+    if (finishedError) throw finishedError;
+    for (const order of (finished || []) as any[]) {
+      if (isAutomatedTestOrder(order) || routeStops.some((stop) => stop.order_id === order.id)) continue;
+      if (!hasValidVenueCoordinates({ venue_lat: order.venue_lat, venue_lng: order.venue_lng })) continue;
+      routeStops.push({
+        id: order.id, order_id: order.id, client_name: order.client_name || "Delivery stop",
+        event_date: routeDate, event_time: order.event_time, region_id: order.region_id,
+        dispatch_origin_address: order.dispatch_origin_address,
+        dispatch_origin_lat: order.dispatch_origin_lat, dispatch_origin_lng: order.dispatch_origin_lng,
+        venue_address: order.venue_address || "", venue_lat: order.venue_lat, venue_lng: order.venue_lng,
+        delivery_time: resolveDeliveryInstant(order, company?.timezone || DEFAULT_TENANT_TIMEZONE) || `${routeDate}T12:00:00`,
+        pickup_time: order.pickup_time, priority: order.priority || 2, status: order.status,
+        picked_up_at: order.picked_up_at, delivered_at: order.delivered_at,
+      });
     }
-
-    // A driver can have several upcoming assignments, but one route board
-    // must never optimise stops from different event days together. Pick the
-    // earliest active day (today when there is work today, otherwise the next
-    // upcoming day) and leave later days for their own route run. This also
-    // keeps the route title "Today's Routes" truthful when the dashboard is
-    // opened ahead of tomorrow's event.
-    const routeDate = stops
-      .map((stop) => stop.event_date?.slice(0, 10))
-      .filter((date): date is string => Boolean(date))
-      .sort()[0];
-    const routeStops = routeDate
-      ? stops.filter((stop) => stop.event_date?.slice(0, 10) === routeDate)
-      : stops;
+    if (!routeStops.length) return null;
 
     // RP-B (route-planning audit, RP-1): GPS coordinates come from
     // driver_locations (single-row-per-driver table) not profiles.
@@ -963,17 +1227,23 @@ export const routeOptimizationService = {
     // every per-driver route fell back to "start at first stop".
     const { data: gpsRow, error: driverErr } = await (supabase as any)
       .from("driver_locations")
-      .select("latitude, longitude")
+      .select("latitude, longitude, updated_at")
+      .eq("company_id", companyId)
       .eq("driver_id", driverId)
       .maybeSingle();
     if (driverErr) console.error("[routeOptimizationService] driver_locations lookup failed:", driverErr);
 
-    return this.optimizeRoute(
+    const currentGps = routeDate === toLocalISO(tenantToday(company?.timezone || DEFAULT_TENANT_TIMEZONE))
+      && gpsRow && isValidGeoPoint(gpsRow.latitude, gpsRow.longitude) && isFreshDriverLocation(gpsRow.updated_at)
+      && isNearOperationalArea({ lat: Number(gpsRow.latitude), lng: Number(gpsRow.longitude) }, getOperationalAnchors(routeStops))
+      ? gpsRow : null;
+    const optimized = await this.optimizeRoute(
       driverId,
       routeStops,
-      gpsRow?.latitude,
-      gpsRow?.longitude
+      currentGps?.latitude,
+      currentGps?.longitude
     );
+    return optimized ? { ...optimized, route_date: routeDate } : null;
   },
 
   /**

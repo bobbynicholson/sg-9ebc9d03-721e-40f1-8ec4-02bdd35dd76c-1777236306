@@ -1,3 +1,4 @@
+import { TRACKING_REFRESH_INTERVAL_MS } from "@/lib/trackingSync";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { useState, useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +22,7 @@ import { BookingHeader } from "@/components/booking/BookingHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenantHref } from "@/lib/tenantUrl";
 import { orderDisplayName } from "@/lib/orderDisplayName";
+import { isCurrentTripLocation } from "@/lib/clientTripLocation";
 
 const ClientTrackingMap = dynamic(
   () => import("@/components/tracking/ClientTrackingMap").then((mod) => mod.ClientTrackingMap),
@@ -59,6 +61,7 @@ interface OrderDetails {
   // treats the active collection assignment as the trackable trip.
   collecting?: boolean;
   collection_driver_id?: string | null;
+  picked_up_at?: string | null;
 }
 
 interface DriverLocation {
@@ -93,10 +96,10 @@ function ClientTrackingInner() {
   useEffect(() => {
     loadOrders();
     
-    // Auto-refresh every 30 seconds
+    // Match the other tracking portals; realtime GPS remains the fast path.
     const interval = setInterval(() => {
       loadOrders(true);
-    }, 30000);
+    }, TRACKING_REFRESH_INTERVAL_MS);
 
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,18 +261,18 @@ function ClientTrackingInner() {
       // may not have started GPS yet).
       const { data: driver } = await (supabase as any)
         .from("driver_locations")
-        .select("latitude, longitude")
+        .select("latitude, longitude, updated_at")
         .eq("driver_id", trackDriverId)
         .eq("company_id", tenantCompanyId)
         .maybeSingle();
 
-      if (driver && driver.latitude && driver.longitude) {
+      if (driver && isCurrentTripLocation({ lat: driver.latitude, lng: driver.longitude, last_updated: driver.updated_at }, order.picked_up_at)) {
         setDriverLocation({
           lat: driver.latitude,
           lng: driver.longitude,
           driver_name: order.driver_name || "Your Driver",
           driver_phone: order.driver_phone,
-          last_updated: new Date().toISOString(),
+          last_updated: driver.updated_at || "",
         });
       } else {
         setDriverLocation(null);
@@ -297,7 +300,6 @@ function ClientTrackingInner() {
         ...driverLocation,
         lat: location.lat,
         lng: location.lng,
-        last_updated: new Date().toISOString(),
       });
     }
   };
@@ -642,6 +644,7 @@ function ClientTrackingInner() {
                   <div className="relative h-[340px] overflow-hidden rounded-lg sm:h-[420px] lg:h-[500px]">
                     <ClientTrackingMap
                       orderId={selectedOrder.id}
+                      trackingDriverId={selectedOrder.collecting ? selectedOrder.collection_driver_id : selectedOrder.driver_id}
                       driverLocation={isLiveTrip(selectedOrder) ? (driverLocation || undefined) : undefined}
                       venueLocation={{
                         lat: selectedOrder.venue_lat,

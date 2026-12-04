@@ -1,3 +1,4 @@
+import { hasRosterAttendance } from "@/services/rosterAttendanceService";
 /**
  * GET /api/cron/driver-missed-clock-in-check
  *
@@ -160,6 +161,14 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       const minutesLate = nowMinutes - plannedMinutes;
 
       if (minutesLate < LATE_ALERT_MINUTES) {
+        continue;
+      }
+
+      if (await hasRosterAttendance(supabase, {
+        companyId: shift.company_id, profileId: shift.driver_id,
+        date: shift.shift_date, department: "driver", timezone: tenantTz,
+      })) {
+        skipped += 1;
         continue;
       }
 

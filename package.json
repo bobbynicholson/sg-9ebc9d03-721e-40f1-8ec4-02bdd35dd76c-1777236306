@@ -9,6 +9,7 @@
     "dev": "next dev",
     "pwa:setup-push": "node scripts/setup-pwa-push-keys.mjs",
     "check:cron-monitoring": "node scripts/check-cron-monitoring.mjs",
+    "prebuild": "node --test scripts/tests/tracking-mode.test.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",

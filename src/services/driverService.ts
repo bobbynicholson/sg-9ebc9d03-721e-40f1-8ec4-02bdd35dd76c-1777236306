@@ -14,6 +14,7 @@ import * as routeOps from "./driver/routeManagement";
 import * as deliveryOps from "./driver/deliveryManagement";
 import * as gpsOps from "./driver/gpsTracking";
 import { supabase } from "@/integrations/supabase/client";
+import { fieldStaffRoles } from "@/lib/fieldStaffRoles";
 
 // Re-export all functions for backward compatibility
 export const {
@@ -90,15 +91,21 @@ const notifyDriverOfRouteAssignment = async (driverId: string, details: any) => 
   return { success: true };
 };
 
-const getAllDrivers = async (companyId: string) => {
+export const getAllFieldStaff = async (companyId: string) => {
   const { data, error } = await supabase
     .from('profiles')
     .select('*')
-    .eq('company_id', companyId)
-    .eq('role', 'driver');
-  if (error) console.error("[driverService/getAllDrivers] profiles lookup failed:", error);
-  return data || [];
+    .eq('company_id', companyId);
+  if (error) throw error;
+  if (!data?.length) return [];
+  const { data: departments, error: departmentsError } = await supabase.from("user_departments")
+    .select("user_id, department, is_primary").in("user_id", data.map((profile) => profile.id));
+  if (departmentsError) throw departmentsError;
+  return data.map((profile) => ({ ...profile, field_roles: fieldStaffRoles(profile, (departments || []).filter((department) => department.user_id === profile.id)) }))
+    .filter((profile) => profile.is_active !== false && (profile.field_roles.driver || profile.field_roles.waiter));
 };
+
+const getAllDrivers = async (companyId: string) => (await getAllFieldStaff(companyId)).filter((profile) => profile.field_roles.driver);
 
 const startJob = async (orderId: string, driverId?: string) => {
   // Resolve the calling driver if the caller didn't pass one. Without a
@@ -131,6 +138,7 @@ export default {
   trackGPS,
   notifyDriverOfRouteAssignment,
   getAllDrivers,
+  getAllFieldStaff,
   startJob,
   completeJob
 };

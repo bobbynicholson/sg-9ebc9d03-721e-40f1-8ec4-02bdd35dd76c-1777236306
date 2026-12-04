@@ -493,7 +493,7 @@ function DailyOperationsPageInner() {
       })));
     } catch (error: any) {
       if (version !== loadVersion.current) return;
-      toast({ title: "Could not load daily operations", description: error?.message || "Check your connection and retry.", variant: "destructive" });
+      toast({ title: "Could not load tasks and schedules", description: error?.message || "Check your connection and retry.", variant: "destructive" });
     } finally { if (version === loadVersion.current) setLoaded(true); }
   };
 
@@ -616,13 +616,13 @@ function DailyOperationsPageInner() {
   const openTasks = useMemo(() => tasks.filter((task) => task.task_date >= companyToday && (task.status === "scheduled" || task.status === "in_progress")), [tasks, companyToday]);
   return (
     <>
-      <Head><title>Daily operations - CateringMS</title></Head>
+      <Head><title>Tasks &amp; schedules - CateringMS</title></Head>
       <AdminNav />
       <div className="admin-page-shell">
         <PortalShell>
           <PortalHeader
             variant="hero"
-            title="Daily operations"
+            title="Tasks & schedules"
             subtitle="Schedule recurring cleaning and assign dated tasks to kitchen, cleaning or drivers."
             icon={ClipboardList}
             actions={

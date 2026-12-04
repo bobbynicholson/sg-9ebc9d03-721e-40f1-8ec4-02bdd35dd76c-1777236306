@@ -1,3 +1,6 @@
+import { listSettlementPeople } from "@/services/driver/settlementPeople";
+import { SettlementDayDetails } from "@/components/driver/SettlementDayDetails";
+import { formatWorkDuration } from "@/lib/workDuration";
 /**
  * /admin/wages - payroll roll-up for the whole operation.
  *
@@ -513,14 +516,7 @@ function WageDashboardContent({
         // pre-WAGE-A to bypass schema mismatch; profiles only has
         // full_name + display_name). The driverPayService just
         // needs id, full_name, email for the fallback chain.
-        const { data: drivers, error: driversError } = await supabase
-          .from("profiles")
-          .select("id, full_name, email, hourly_rate, distance_rate_per_km, base_callout_fee")
-          .eq("company_id", companyId)
-          .eq("role", "driver");
-        // Pre-audit the profiles error was silently discarded: a
-        // 400 here rendered "No driver pay yet" instead of failing.
-        if (driversError) throw driversError;
+        const drivers = await listSettlementPeople(supabase, companyId);
         const driverList = (drivers || []) as Array<{
           id: string;
           full_name: string | null;
@@ -2213,7 +2209,7 @@ function KitchenShiftDetails({ row, shifts, holidaySet, paidRecords, rangeLabel,
                 {needsReview && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs leading-5 text-amber-900">{!shift.shift_end
                   ? `This shift is still open and has ${timestampHours.toFixed(1)} elapsed hours. Close or correct it before these hours can be finalized.`
                   : `This clock row spans ${timestampHours.toFixed(1)} worked hours and exceeds 24 hours or disagrees with its saved hour buckets. Its recorded hours and holiday premium are excluded from wage totals until corrected.`}{" "}The ordinary per-shift fee remains included for a completed shift-paid shift.</p>}
-                <Button type="button" size="sm" variant="outline" className={`mt-2 h-9 gap-1.5 ${needsReview ? "border-amber-300 text-amber-900 hover:bg-amber-100" : ""}`} onClick={() => onCorrectShift(shift)}><Pencil className="h-3.5 w-3.5" />{needsReview ? "Correct clock times" : "Edit shift"}</Button>
+                {shift.id.startsWith("manager-role:") ? <p className="mt-2 text-xs text-slate-600">From saved manager attendance; one shift fee per department/day. {shift.notes}</p> : <Button type="button" size="sm" variant="outline" className={`mt-2 h-9 gap-1.5 ${needsReview ? "border-amber-300 text-amber-900 hover:bg-amber-100" : ""}`} onClick={() => onCorrectShift(shift)}><Pencil className="h-3.5 w-3.5" />{needsReview ? "Correct clock times" : "Edit shift"}</Button>}
                 {shift.shift_end && sundayOrHoliday && holidayHours === 0 && <p className="mt-2 text-xs text-amber-800">No Sunday/public-holiday minutes were recorded for this shift, so no holiday premium was calculated.</p>}
               </article>
             );
@@ -2308,7 +2304,7 @@ function DriverByPersonTable({ rows, companyId, fromDate, toDate, rangeLabel, pa
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Truck className="h-4 w-4" /></span>
                   <div className="min-w-0">
                     <p className="break-words text-sm font-semibold text-slate-900">{r.full_name}</p>
-                    <p className="mt-0.5 text-xs text-slate-600">{r.hours.toFixed(1)}h · {r.distance_km.toFixed(1)} km verified</p>
+                    <p className="mt-0.5 text-xs text-slate-600">{formatWorkDuration(r.hours)} · {r.distance_km.toFixed(1)} km payable</p>
                     {r.deliveries_needing_review > 0 && <p className="mt-1 text-xs font-medium text-amber-800">{r.deliveries_needing_review} route{r.deliveries_needing_review === 1 ? "" : "s"} flagged · {r.distance_km_held.toFixed(1)} km / {fmtZAR(r.distance_pay_held)} held</p>}
                   </div>
                 </div>
@@ -2361,12 +2357,12 @@ function DriverByPersonTable({ rows, companyId, fromDate, toDate, rangeLabel, pa
                       </div>
                       <div className="min-w-0">
                         <div className="font-medium text-slate-900 truncate">{r.full_name}</div>
-                        <div className="text-xs text-slate-500">{r.distance_km.toFixed(1)} km verified</div>
+                        <div className="text-xs text-slate-500">{r.distance_km.toFixed(1)} km payable</div>
                         {r.deliveries_needing_review > 0 && <div className="mt-0.5 text-[10px] font-medium text-amber-800">{r.deliveries_needing_review} route{r.deliveries_needing_review === 1 ? "" : "s"} flagged · {r.distance_km_held.toFixed(1)} km held</div>}
                       </div>
                     </div>
                   </td>
-                  <td className="px-2 py-2.5 text-right tabular-nums">{r.hours.toFixed(1)}h</td>
+                  <td className="px-2 py-2.5 text-right tabular-nums">{formatWorkDuration(r.hours)}</td>
                   <td className="px-2 py-2.5 text-right tabular-nums">{fmtZAR(r.hourly_pay)}</td>
                   <td className="px-2 py-2.5 text-right tabular-nums">{fmtZAR(r.distance_pay)}</td>
                   <td className="px-2 py-2.5 text-right tabular-nums">{fmtZAR(r.callout_pay)}</td>
@@ -2391,7 +2387,7 @@ function DriverByPersonTable({ rows, companyId, fromDate, toDate, rangeLabel, pa
               <tr className="bg-slate-50 border-t-2 border-slate-200 font-semibold">
                 <td className="px-4 py-3 text-slate-900">Totals</td>
                 <td className="px-2 py-3 text-right tabular-nums">
-                  {rows.reduce((s, r) => s + r.hours, 0).toFixed(1)}h
+                  {formatWorkDuration(rows.reduce((s, r) => s + r.hours, 0))}
                 </td>
                 <td className="px-2 py-3 text-right tabular-nums">
                   {fmtZAR(rows.reduce((s, r) => s + r.hourly_pay, 0))}
@@ -2431,12 +2427,6 @@ function DriverDetailPanel({ summary, loading, error, onRetry, paidRecords, driv
   fmtZAR: (n: number | null | undefined) => string;
 }) {
   const settlementHref = withSlug(`/admin/driver-settlement?driver=${driverId}&from=${fromDate}&to=${toDate}`);
-  const fmtDate = (value?: string | null) => value
-    ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
-    : "Date not recorded";
-  const fmtDateTime = (value?: string | null) => value
-    ? new Date(value).toLocaleString("en-ZA", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
-    : "Time not recorded";
   return (
     <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -2450,61 +2440,7 @@ function DriverDetailPanel({ summary, loading, error, onRetry, paidRecords, driv
         <p className="text-xs text-slate-600">Shift rows include Sunday and public-holiday multipliers. Delivery rows show distance and callout amounts.</p>
         <Link href={settlementHref} className="inline-flex min-h-9 items-center rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-blue-700 hover:bg-blue-50">Open settlement</Link>
       </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shifts ({summary.shifts.length})</h4>
-          {summary.shifts.length === 0 ? <p className="py-2 text-sm text-slate-600">No shifts in this selected range.</p> : summary.shifts.map((shift) => {
-            const dayWisePay = shift.bcea_buckets?.reduce((total, bucket) => total + bucket.pay, 0);
-            const payDiffersFromDayBreakdown = !shift.needs_review && dayWisePay != null && Math.abs(dayWisePay - shift.pay) > 0.01;
-            return (
-              <article key={shift.shift_id} className="rounded-md border border-slate-200 bg-white p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold text-slate-900">{fmtDate(shift.shift_date || shift.actual_start)}</p>
-                {(shift.actual_start || shift.actual_end) && <p className="text-xs text-slate-600">{fmtDateTime(shift.actual_start)} – {fmtDateTime(shift.actual_end)}</p>}
-              </div>
-              <p className="text-sm font-semibold tabular-nums text-slate-900">{fmtZAR(shift.pay)}</p>
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <WageMiniMetric label="Hours" value={`${shift.hours.toFixed(2)}h`} />
-              <WageMiniMetric label="Hourly rate" value={shift.hourly_rate > 0 ? `${fmtZAR(shift.hourly_rate)}/h` : "Not set"} />
-              <WageMiniMetric label="Saved multiplier" value={`${shift.multiplier.toFixed(2)}×`} />
-              <WageMiniMetric label="Shift earnings" value={fmtZAR(shift.pay)} />
-            </div>
-            {shift.needs_review && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs leading-5 text-amber-900">{shift.review_reason || "This shift's clock times need checking. It is excluded from payable driver earnings until corrected."}</p>}
-            {shift.bcea_buckets?.map((bucket) => {
-              const date = new Date(`${bucket.date}T12:00:00`);
-              const dayLabel = date.toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-              const tags = [
-                bucket.dayMultiplier === 2 ? "Sunday/public holiday ×2" : null,
-                bucket.overtimeHours > 0 ? `${bucket.overtimeHours.toFixed(2)}h overtime ×1.5` : null,
-              ].filter(Boolean);
-              return <p key={`${shift.shift_id}-${bucket.date}`} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-700"><span>{dayLabel}: {bucket.hours.toFixed(2)}h{tags.length > 0 && <span className="text-amber-800"> ({tags.join(" + ")})</span>}</span><span className="tabular-nums">{fmtZAR(bucket.pay)}</span></p>;
-            })}
-            {payDiffersFromDayBreakdown && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs leading-5 text-amber-900">Day-by-day rate breakdown totals {fmtZAR(dayWisePay)}; saved shift earnings are {fmtZAR(shift.pay)}. Check the saved multiplier before payout.</p>}
-            <Link href={withSlug(`/admin/driver-settlement?driver=${driverId}&shift=${shift.shift_id}&from=${fromDate}&to=${toDate}`)} className={`mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-xs font-semibold ${shift.needs_review ? "border-amber-300 text-amber-900 hover:bg-amber-100" : "border-slate-200 text-blue-700 hover:bg-blue-50"}`}><Pencil className="h-3.5 w-3.5" />{shift.needs_review ? "Correct this shift" : "Edit shift"}</Link>
-          </article>
-            );
-          })}
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Deliveries ({summary.deliveries.length})</h4>
-        {summary.deliveries.length === 0 ? <p className="text-sm text-slate-600">No completed deliveries in this selected range.</p> : summary.deliveries.map((delivery) => (
-          <article key={delivery.line_id || delivery.order_id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white p-3">
-            <div>
-              <p className="text-sm font-semibold text-slate-900">{fmtDate(delivery.event_date)} · {delivery.event_name || delivery.order_number || "Delivery"}</p>
-                  <p className="text-xs text-slate-600">{delivery.order_number ? `${delivery.order_number} · ` : ""}{delivery.distance_km.toFixed(1)} km · distance {fmtZAR(delivery.distance_pay)} + callout {fmtZAR(delivery.callout_fee)}</p>
-                  <p className="text-xs text-slate-500">
-                    {delivery.gps_trip_duration_minutes != null ? `GPS trip timer ${Math.floor(delivery.gps_trip_duration_minutes / 60)}h ${delivery.gps_trip_duration_minutes % 60}m · ` : ""}
-                    {delivery.distance_source === "gps_actual" ? "Actual GPS distance" : delivery.distance_source === "booking_route_split" ? "Allocated route estimate" : "Saved round-trip route estimate"}
-                  </p>
-                  {delivery.gps_distance_status === "partial" && <p className="text-xs text-amber-800">GPS capture was partial, so the route estimate is used for settlement.</p>}
-                  {delivery.gps_distance_review_required && <p className="text-xs font-medium text-rose-700">Review actual GPS route · expected {delivery.gps_expected_distance_km?.toFixed(1) ?? "unknown"} km</p>}
-                  {delivery.route_distance_review_required && <p className="mt-1 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs font-medium leading-5 text-amber-900">{delivery.route_distance_review_reason} {fmtZAR(delivery.distance_pay_held || 0)} has been withheld from mileage pay. Verify the dispatch kitchen and venue pins in the linked settlement.</p>}
-            </div>
-            <p className="text-sm font-semibold tabular-nums text-slate-900">{fmtZAR(delivery.total)}</p>
-          </article>
-        ))}
-      </div>
+      <SettlementDayDetails summary={summary} formatMoney={fmtZAR} />
       <PaymentHistory rows={paidRecords} fmtZAR={fmtZAR} />
       </>}
     </div>

@@ -20,6 +20,7 @@
  * on the same row - the kitchen surface simply never selects those columns.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { managerShiftPayroll } from "@/lib/managerShiftPayroll";
 import { monthlySalaryFraction } from "@/lib/payroll/payTypes";
 import { toLocalISO } from "@/lib/localDate";
 
@@ -473,7 +474,18 @@ export const kitchenStaffService = {
       console.error("listShiftsInRange failed:", error);
       return [];
     }
-    return (data || []) as KitchenShift[];
+    const [members, sessions, company, holidays] = await Promise.all([
+      supabase.from("kitchen_staff_members").select("id, linked_profile_id, pay_type").eq("company_id", companyId).eq("pay_type", "shift").is("deleted_at", null),
+      (supabase as any).from("role_work_sessions").select("id, user_id, role, started_at, ended_at")
+        .eq("company_id", companyId).in("role", ["kitchen", "kitchen_manager", "cleaning", "cleaning_manager"])
+        .gte("started_at", fromISO).lt("started_at", toISO),
+      supabase.from("companies").select("timezone").eq("id", companyId).maybeSingle(),
+      supabase.from("public_holidays").select("date, is_recurring").or(`company_id.is.null,company_id.eq.${companyId}`),
+    ]);
+    for (const result of [members, sessions, company, holidays]) if (result.error) throw result.error;
+    return managerShiftPayroll({ companyId, fromISO, toISO, timezone: company.data?.timezone || "Africa/Johannesburg",
+      shifts: (data || []) as KitchenShift[], members: members.data || [], sessions: sessions.data || [], holidays: holidays.data || [],
+    }).filter((shift) => !opts.department || shift.department === opts.department);
   },
 
   /**

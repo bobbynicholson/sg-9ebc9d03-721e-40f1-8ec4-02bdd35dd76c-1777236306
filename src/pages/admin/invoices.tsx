@@ -1799,18 +1799,6 @@ function InvoicesPageInner() {
             <Download className="h-4 w-4 sm:mr-2" />
             <span className="sr-only sm:not-sr-only">Export CSV</span>
           </Button>
-          {/* Wave 68 - recurring invoices entry point. */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => router.push(withSlug("/admin/recurring-invoices"))}
-            title="Set up weekly / monthly / quarterly invoices that generate themselves"
-            aria-label="Manage recurring invoices"
-            className="h-11 w-11 shrink-0 px-0 sm:h-9 sm:w-auto sm:px-3"
-          >
-            <Clock className="w-4 h-4 sm:mr-2" />
-            <span className="sr-only sm:not-sr-only">Recurring</span>
-          </Button>
           {/* Wave 69 - manual invoice creation (no order required).
               For deposits, retainers, late fees, damage charges, ad-hoc. */}
           <Button

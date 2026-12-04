@@ -16,6 +16,8 @@ const baseIdx = args.indexOf("--base");
 const BASE_URL = baseIdx >= 0 ? args[baseIdx + 1] : "http://localhost:3001";
 const roleIdx = args.indexOf("--role");
 const ONLY_ROLE = roleIdx >= 0 ? args[roleIdx + 1] : null;
+const idleIdx = args.indexOf("--idle-timeout");
+const IDLE_TIMEOUT_MS = idleIdx >= 0 ? Math.max(0, Number(args[idleIdx + 1]) || 0) : 2500;
 const WANT_SHOTS = args.includes("--shots");
 const SLUG = "spit-braai-delivery";
 
@@ -25,7 +27,7 @@ const USERS = [
     email: "hello@spitbraaidelivery.co.za",
     prefix: `/${SLUG}`,
     routes: [
-      "/admin/dashboard", "/admin/orders", "/admin/quotes", "/admin/invoices",
+      "/admin/dashboard", "/admin/orders", "/admin/quotes", "/admin/invoices", "/admin/route-planning",
       "/admin/calendar", "/admin/menu", "/admin/inventory", "/admin/equipment", "/admin/users",
       "/admin/staff", "/admin/subscription", "/admin/notifications", "/admin/settings", "/admin/ai-brain",
       "/admin/ai-brain/access",
@@ -36,7 +38,7 @@ const USERS = [
     email: "admin@spitbraaidelivery.co.za",
     prefix: `/${SLUG}`,
     routes: [
-      "/admin/dashboard", "/admin/orders", "/admin/quotes", "/admin/invoices",
+      "/admin/dashboard", "/admin/orders", "/admin/quotes", "/admin/invoices", "/admin/route-planning",
       "/admin/calendar", "/admin/menu", "/admin/inventory", "/admin/equipment", "/admin/users",
       "/admin/staff", "/admin/notifications", "/admin/settings",
     ],
@@ -142,6 +144,7 @@ const USERS = [
       // render the tenant admin chrome/data context, not the platform rail.
       `/${SLUG}/admin/dashboard`,
       `/${SLUG}/admin/subscription`,
+      `/${SLUG}/admin/route-planning`,
     ],
   },
 ];
@@ -254,7 +257,7 @@ async function crawlUser(browser, user, storageKey) {
     try {
       const resp = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
       status = resp ? resp.status() : null;
-      await page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
+      await page.waitForLoadState("networkidle", { timeout: IDLE_TIMEOUT_MS }).catch(() => {});
       await page.waitForTimeout(600);
       finalUrl = page.url();
       bodyProbe = await page.evaluate(() => {

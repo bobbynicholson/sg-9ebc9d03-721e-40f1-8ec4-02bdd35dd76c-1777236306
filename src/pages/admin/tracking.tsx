@@ -1,3 +1,5 @@
+import { DriverNetworkLocationList } from "@/components/tracking/DriverNetworkLocation";
+import { TRACKING_REFRESH_INTERVAL_MS } from "@/lib/trackingSync";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { formatClock } from "@/lib/portalTime";
 import { tenantDateTime } from "@/lib/portalTime";
@@ -29,12 +31,15 @@ import { UserRole } from "@/types/app";
 import { Footer } from "@/components/Footer";
 import { LazyChatBot as ChatBot } from "@/components/chatbot/LazyChatBot";
 import dynamic from "next/dynamic";
+import { DriverDeliveryProgress } from "@/components/tracking/DriverDeliveryProgress";
+import { TrackingOrderPicker } from "@/components/tracking/TrackingOrderPicker";
 import { OrderDetailsPanel } from "@/components/tracking/OrderDetailsPanel";
 import { WhatsAppButton } from "@/components/messaging/WhatsAppButton";
 import { WhatsAppTemplateSend } from "@/components/messaging/WhatsAppTemplateSend";
 import { WidgetErrorBoundary } from "@/components/dashboard/WidgetErrorBoundary";
 import { dispatchService, computeRiskScore } from "@/services/dispatchService";
 import { supabase } from "@/integrations/supabase/client";
+import { getOperationalAnchors, isFreshDriverLocation, isNearOperationalArea, isValidGeoPoint, type GeoPoint } from "@/lib/liveDriverLocation";
 import { useToast } from "@/hooks/use-toast";
 import { isAutomatedTestOrder } from "@/lib/testDataDetection";
 import styles from "./tracking.module.css";
@@ -129,6 +134,7 @@ function AdminTrackingInner() {
   const [driverLocations, setDriverLocations] = useState<any[]>([]);
   const [drivers, setDrivers] = useState<any[]>([]);
   const [companyName, setCompanyName] = useState<string | undefined>(undefined);
+  const [companyHeadquarters, setCompanyHeadquarters] = useState<GeoPoint | null>(null);
   // Tenant wall clock for the "today" scope + badges (see getTodayISO).
   const [tenantTimezone, setTenantTimezone] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -160,6 +166,8 @@ function AdminTrackingInner() {
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [arrivalBufferMinutes, setArrivalBufferMinutes] = useState(30);
+  const activeDriverIdsRef = useRef<Set<string>>(new Set());
+  const operationalAnchorsRef = useRef<Array<{ lat: number; lng: number }>>([]);
   // LO-A (live-ops audit, 2026-05-19): controlled Tabs value so the
   // "View on Map" button in the list view can switch the active tab.
   // Default = "map" matches the previous defaultValue.
@@ -243,6 +251,10 @@ function AdminTrackingInner() {
         throw ordersErr;
       }
       const activeOrders = ((rawOrders || []) as any[]).filter((order) => !isAutomatedTestOrder(order));
+      operationalAnchorsRef.current = [
+        ...(companyHeadquarters ? [companyHeadquarters] : []),
+        ...getOperationalAnchors(activeOrders),
+      ];
 
       // Load driver data. Phase 2 #1: enrich with the latest pin from
       // driver_locations - profiles.current_lat / current_lng is the
@@ -251,6 +263,16 @@ function AdminTrackingInner() {
       // active order until the first realtime tick. One IN-query keeps
       // this cheap for tenants with O(20) drivers.
       const driverData = await driverService.getAllDrivers(companyId);
+      activeDriverIdsRef.current = new Set(
+        driverData.filter((driver: any) => driver.is_active !== false).map((driver: any) => driver.id),
+      );
+      // Legacy profile coordinates have no freshness guarantee. Clear
+      // them before accepting a timestamped current pin from driver_locations.
+      for (const driver of driverData as any[]) {
+        driver.current_lat = null;
+        driver.current_lng = null;
+        driver.location_updated_at = null;
+      }
       try {
         const driverIds = driverData.map((d: any) => d.id).filter(Boolean);
         if (driverIds.length > 0) {
@@ -271,17 +293,23 @@ function AdminTrackingInner() {
           }
           for (const d of driverData as any[]) {
             const pin = pinMap[d.id];
-            if (pin && pin.latitude != null && pin.longitude != null) {
+            if (pin) d.location_updated_at = pin.updated_at || null;
+            const point = pin && { lat: Number(pin.latitude), lng: Number(pin.longitude) };
+            if (
+              d.is_active !== false
+              && point
+              && isValidGeoPoint(point.lat, point.lng)
+              && isFreshDriverLocation(pin.updated_at)
+            ) {
               d.current_lat = Number(pin.latitude);
               d.current_lng = Number(pin.longitude);
-              d.location_updated_at = pin.updated_at;
             }
           }
         }
       } catch (pinErr) {
         console.warn("[admin/tracking] driver pin enrichment failed:", pinErr);
       }
-      setDrivers(driverData);
+      setDrivers(driverData.filter((driver: any) => driver.is_active !== false));
 
       // Enrich orders with driver location data. Try assigned_driver_id
       // first then fall back to legacy driver_id (audit fix lives here).
@@ -294,7 +322,11 @@ function AdminTrackingInner() {
         let distanceKm: number | null = null;
         if (
           driver?.current_lat != null && driver?.current_lng != null &&
-          order.venue_lat != null && order.venue_lng != null
+          order.venue_lat != null && order.venue_lng != null &&
+          isNearOperationalArea(
+            { lat: Number(driver.current_lat), lng: Number(driver.current_lng) },
+            [{ lat: Number(order.venue_lat), lng: Number(order.venue_lng) }],
+          )
         ) {
           distanceKm = haversineKm(
             { lat: Number(driver.current_lat), lng: Number(driver.current_lng) },
@@ -375,7 +407,7 @@ function AdminTrackingInner() {
     } finally {
       setLoading(false);
     }
-  }, [user?.company_id, tenantTimezone]);
+  }, [user?.company_id, tenantTimezone, companyHeadquarters]);
 
   useEffect(() => {
     loadTrackingData();
@@ -387,28 +419,32 @@ function AdminTrackingInner() {
   // Falls back to the existing auto-refresh poll for status changes.
   useEffect(() => {
     if (!user?.company_id) return;
-    // Wave 70.62: gps_tracking now carries company_id (migration
-    // 20260523080000) populated by a BEFORE INSERT trigger from
-    // the driver's profile. The realtime binding can finally
-    // filter server-side instead of relying on the handler-side
-    // driver_id-match short-circuit, so cross-tenant pin payloads
-    // stop riding the wire altogether.
+    // Current positions also update outside an active trip, so listen to
+    // driver_locations rather than requiring a gps_tracking history insert.
     const channel = supabase
       .channel(`tracking-realtime-${user.company_id}`)
       .on("postgres_changes",
-        { event: "INSERT", schema: "public", table: "gps_tracking", filter: `company_id=eq.${user.company_id}` },
+        { event: "*", schema: "public", table: "driver_locations", filter: `company_id=eq.${user.company_id}` },
         (payload: any) => {
           const row = payload?.new;
-          if (!row?.driver_id) return;
+          if (!row?.driver_id || row.company_id !== user.company_id) return;
+          if (!activeDriverIdsRef.current.has(row.driver_id)) return;
+          const point = { lat: Number(row.latitude), lng: Number(row.longitude) };
+          const timestamp = row.updated_at;
+          if (
+            !isValidGeoPoint(point.lat, point.lng)
+            || !isFreshDriverLocation(timestamp)
+          ) return;
           setOrders(prev => prev.map((o: any) => {
             if (o.driver_id !== row.driver_id && o.assigned_driver_id !== row.driver_id) return o;
-            const newLat = Number(row.latitude);
-            const newLng = Number(row.longitude);
-            if (isNaN(newLat) || isNaN(newLng)) return o;
+            const newLat = point.lat;
+            const newLng = point.lng;
             // Recompute ETA + margin against the new pin.
             let etaMinutes: number | null = null;
             let distanceKm: number | null = null;
-            if (o.venue_lat != null && o.venue_lng != null) {
+            if (o.venue_lat != null && o.venue_lng != null && isNearOperationalArea(
+              point, [{ lat: Number(o.venue_lat), lng: Number(o.venue_lng) }],
+            )) {
               distanceKm = haversineKm(
                 { lat: newLat, lng: newLng },
                 { lat: Number(o.venue_lat), lng: Number(o.venue_lng) },
@@ -434,7 +470,7 @@ function AdminTrackingInner() {
               ...o,
               driver_lat: newLat,
               driver_lng: newLng,
-              last_updated: row.timestamp || new Date().toISOString(),
+              last_updated: row.updated_at,
               eta_minutes: etaMinutes,
               distance_km: distanceKm,
               margin_minutes: marginMinutes,
@@ -505,7 +541,7 @@ function AdminTrackingInner() {
       refreshTimerRef.current = setInterval(() => {
         if (typeof document !== "undefined" && document.hidden) return;
         loadTrackingData();
-      }, 120000); // 2 min safety-net poll, realtime is the fast path
+      }, TRACKING_REFRESH_INTERVAL_MS); // Realtime is primary; keep every portal's fallback in sync.
     }
     return () => {
       if (refreshTimerRef.current) {
@@ -524,20 +560,26 @@ function AdminTrackingInner() {
         const { supabase } = await import("@/integrations/supabase/client");
         const { data } = await supabase
           .from("companies")
-          .select("company_name, timezone")
+          .select("company_name, timezone, headquarters_lat, headquarters_lng")
           .eq("id", user.company_id)
           .maybeSingle();
         if (data?.company_name) setCompanyName(data.company_name);
         if ((data as any)?.timezone) setTenantTimezone((data as any).timezone);
+        if (isValidGeoPoint((data as any)?.headquarters_lat, (data as any)?.headquarters_lng)) {
+          setCompanyHeadquarters({
+            lat: Number((data as any).headquarters_lat),
+            lng: Number((data as any).headquarters_lng),
+          });
+        }
       } catch {
         /* fall back to undefined - compose drawer handles it */
       }
     })();
   }, [user?.company_id, companyName]);
 
-  const handleDriverLocationUpdate = (updatedLocations: any[]) => {
+  const handleDriverLocationUpdate = useCallback((updatedLocations: any[]) => {
     setDriverLocations(updatedLocations);
-  };
+  }, []);
 
   const todayISO = getTodayISO(tenantTimezone);
   const tomorrowISO = getTomorrowISO(tenantTimezone);
@@ -564,6 +606,10 @@ function AdminTrackingInner() {
     };
   }, [todayISO, tomorrowISO]);
   const todayOrders = useMemo(() => orders.filter(isTodayOrder), [orders, isTodayOrder]);
+  const operationalAnchors = useMemo(() => [
+    ...(companyHeadquarters ? [companyHeadquarters] : []),
+    ...getOperationalAnchors(orders),
+  ], [companyHeadquarters, orders]);
   const scopedOrders = useMemo(
     () => operationsScope === "today" ? todayOrders : orders,
     [operationsScope, orders, todayOrders],
@@ -594,10 +640,10 @@ function AdminTrackingInner() {
 
   useEffect(() => {
     if (!selectedOrder) return;
-    if (!scopedOrders.some((order: any) => order.id === selectedOrder.id)) {
+    if (!filteredOrders.some((order: any) => order.id === selectedOrder.id)) {
       setSelectedOrder(null);
     }
-  }, [selectedOrder?.id, scopedOrders]);
+  }, [selectedOrder, filteredOrders]);
 
   const getStatusColor = (status: string) => {
     const colors: Record<string, string> = {
@@ -961,8 +1007,10 @@ function AdminTrackingInner() {
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
                 {/* Map */}
                 <PortalCard className="xl:col-span-2">
-                  <PortalCardHeader title={<>Live tracking map <InfoTooltip content={"Pins for every active venue and the last known position of each driver.\n\nDriver pins update as their devices report new locations."} /></>} />
+                  <PortalCardHeader title={<>Orders and live staff locations <InfoTooltip content={"Order pins show saved delivery destinations. Staff pins show reported GPS positions. Select an order to see its driver, pickup and recorded journey."} /></>} />
                   <div>
+                    <p className="mb-3 text-xs text-slate-600">Blue pins show order destinations; vehicle pins show staff GPS. Select a destination or an order in the list to follow its progress.</p>
+                    {filteredOrders.some((order: any) => !isValidGeoPoint(order.venue_lat, order.venue_lng)) && <p className="mb-3 text-xs text-amber-800">Some orders have no saved destination coordinates. They remain available in the order list.</p>}
                     <div className="h-[420px] sm:h-[520px] xl:h-[600px] relative">
                       {/* TIGHTEN I.27: wrap the live map in a
                           WidgetErrorBoundary so a leaflet render
@@ -973,8 +1021,14 @@ function AdminTrackingInner() {
                         <AdminTrackingMap
                           orders={filteredOrders}
                           driverLocations={driverLocations}
+                          operationalAnchors={operationalAnchors}
                           onDriverLocationUpdate={handleDriverLocationUpdate}
                           companyId={user?.company_id}
+                          selectedOrderId={selectedOrder?.id || null}
+                          onOrderSelect={(orderId) => {
+                            const match = filteredOrders.find((order: any) => order.id === orderId);
+                            if (match) setSelectedOrder(match);
+                          }}
                         />
                       </WidgetErrorBoundary>
                     </div>
@@ -986,7 +1040,7 @@ function AdminTrackingInner() {
                   <PortalCardHeader
                     title={<>
                       <MapPin className="w-4 h-4" />
-                      {selectedOrder ? "Order details" : operationsScope === "today" ? "Today's orders" : "Live orders"}
+                      {selectedOrder ? "Order progress" : operationsScope === "today" ? "Today's orders" : "Orders"}
                     </>}
                     action={selectedOrder ? (
                       <Button
@@ -1004,11 +1058,19 @@ function AdminTrackingInner() {
                   />
                   <div className="max-h-[700px] overflow-y-auto">
                     {selectedOrder ? (
-                      <OrderDetailsPanel
-                        order={selectedOrder}
-                        fromName={profile?.full_name || companyName}
-                        companyName={companyName}
-                      />
+                      <>
+                        <TrackingOrderPicker
+                          orders={filteredOrders}
+                          selectedOrderId={selectedOrder.id}
+                          onSelect={(id) => setSelectedOrder(filteredOrders.find((order: any) => order.id === id) || null)}
+                          onOverview={() => setSelectedOrder(null)}
+                        />
+                        <DriverDeliveryProgress key={`${selectedOrder.id}:${selectedOrder.assigned_driver_id || selectedOrder.driver_id}`} order={selectedOrder} companyId={user?.company_id || ""} />
+                        <details className="mt-5 border-t border-slate-200 pt-3">
+                          <summary className="cursor-pointer py-2 text-sm font-semibold text-slate-700">Order brief, contacts and actions</summary>
+                          <OrderDetailsPanel order={selectedOrder} fromName={profile?.full_name || companyName} companyName={companyName} />
+                        </details>
+                      </>
                     ) : (
                       <div className="space-y-2">
                         {filteredOrders.length === 0 ? (
@@ -1037,6 +1099,9 @@ function AdminTrackingInner() {
                             return (
                               <div
                                 key={order.id}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedOrder(order); } }}
                                 className={`p-3 rounded-md cursor-pointer transition-colors ${borderTone} ${isSelected ? "ring-2 ring-blue-300" : ""}`}
                                 onClick={() => setSelectedOrder(order)}
                                 title={riskReasons.length > 0 ? `Risk reasons: ${riskReasons.join(" · ")}` : undefined}
@@ -1044,7 +1109,7 @@ function AdminTrackingInner() {
                                 <div className="flex items-start justify-between mb-1.5">
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                      <p className="font-semibold text-sm truncate">{order.client_name}</p>
+                                      <p className="font-semibold text-sm truncate">{order.order_number || "Order"} · {order.client_name || "Customer"}</p>
                                       <Badge className={`${dateBadge.className} border text-[9px] font-bold tracking-wide`}>
                                         {dateBadge.label}
                                       </Badge>
@@ -1062,7 +1127,9 @@ function AdminTrackingInner() {
                                         <Badge className="bg-amber-100 text-amber-800 border-0 text-[9px] font-bold tracking-wide">WATCH</Badge>
                                       )}
                                     </div>
+                                    <p className="mt-1 text-sm text-slate-700">{order.driver_name || order.assigned_driver?.full_name || "No driver assigned"}</p>
                                     <p className="text-xs text-slate-600 truncate">{order.venue_address || order.venue_name}</p>
+                                    {!isValidGeoPoint(order.venue_lat, order.venue_lng) && <p className="mt-1 text-xs text-amber-800">No destination pin saved</p>}
                                   </div>
                                   <Badge className={`${getStatusColor(order.status || "")} text-[10px]`}>
                                     {order.status}
@@ -1108,6 +1175,10 @@ function AdminTrackingInner() {
                   </div>
                 </PortalCard>
               </div>
+              <details className="mt-6">
+                <summary className="cursor-pointer text-sm font-semibold text-slate-700">All staff GPS and network status</summary>
+                <div className="mt-4"><DriverNetworkLocationList companyId={user?.company_id} drivers={drivers} /></div>
+              </details>
             </TabsContent>
 
             <TabsContent id="tracking-list" data-chat-section="admin.tracking.list" data-chat-section-label="Tracking list" value="list">
@@ -1259,7 +1330,7 @@ function AdminTrackingInner() {
                                   // selectedOrder, leaving the user on
                                   // the list tab. Now switches to map.
                                   setSelectedOrder(order);
-                                  setActiveTab("map");
+                                  handleViewChange("map");
                                 }}
                               >
                                 View on map

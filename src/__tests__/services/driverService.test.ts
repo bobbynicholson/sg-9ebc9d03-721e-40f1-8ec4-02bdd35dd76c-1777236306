@@ -5,6 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 jest.mock('@/integrations/supabase/client', () => ({
   supabase: {
     from: jest.fn(),
+    auth: { getSession: jest.fn() },
   },
 }));
 
@@ -40,10 +41,16 @@ describe('DriverService', () => {
 
       (supabase.from as jest.Mock).mockReturnValue(qb);
 
+      (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { user: { id: 'driver-1' }, access_token: 'test-token' } }, error: null });
+      const previousFetch = global.fetch;
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, saved_at: '2026-12-04T10:00:00Z' }) });
+      global.fetch = fetchMock;
       const saved = await driverService.gps.updateDriverLocation('driver-1', mockLocation);
 
       expect(saved.success).toBe(true);
-      expect(supabase.from).toHaveBeenCalledWith('gps_tracking');
+      expect(fetchMock).toHaveBeenCalledWith('/api/driver/location', expect.objectContaining({ method: 'POST' }));
+      expect(supabase.from).not.toHaveBeenCalled();
+      global.fetch = previousFetch;
     });
   });
 

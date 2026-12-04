@@ -1,5 +1,7 @@
 // We use the new @supabase/ssr client
 import { createClient } from "@/lib/supabase/client";
+import { isLocalTrackingMode, isLocalTrackingTable } from "@/lib/localTrackingMode";
+import { localTrackingQuery, localTrackingChannel, stopLocalTrackingChannel } from "@/lib/localTrackingClient";
 
 // Lazy singleton. Previously this constructed at module load
 // (`export const supabase = createClient()`), which meant any server-side
@@ -19,6 +21,13 @@ function getClient() {
 
 export const supabase = new Proxy({} as ReturnType<typeof createClient>, {
   get(_target, prop, receiver) {
+    if (isLocalTrackingMode()) {
+      const client = getClient();
+      if (prop === "from") return (table: string) => isLocalTrackingTable(table)
+        ? localTrackingQuery(client, table) : (client as any).from(table);
+      if (prop === "channel") return (name: string, options?: any) => localTrackingChannel(client, name, options);
+      if (prop === "removeChannel") return (channel: any) => { stopLocalTrackingChannel(channel); return client.removeChannel(channel); };
+    }
     return Reflect.get(getClient() as object, prop, receiver);
   },
 }) as ReturnType<typeof createClient>;

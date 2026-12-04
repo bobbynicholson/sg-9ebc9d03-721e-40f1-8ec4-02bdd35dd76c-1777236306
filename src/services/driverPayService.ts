@@ -5,7 +5,7 @@
  *
  * Three pay components combine into a driver's total earnings:
  *
- *   1. Hourly  - on-shift hours (from driver_shifts.hours_worked)
+ *   1. Hourly  - driver shifts plus the same person's waiter role clocks
  *                 multiplied by the driver's effective hourly rate.
  *                 BCEA rate_multiplier applied if set (Stage 4
  *                 stamps 2x for Sundays + public holidays).
@@ -34,7 +34,9 @@ import {
   saveRoleHandoffNote,
 } from "@/services/roleClockService";
 import { getDriverTripDistance, type DriverTripDistance } from "@/services/driver/tripDistance";
+import { startTripShift } from "@/services/driver/startTripShift";
 import { needsDeliveryDistanceReview } from "@/lib/deliveryDistanceReview";
+import { buildWaiterSettlementShifts, loadWaiterSettlementClocks } from "@/services/driver/waiterSettlement";
 
 type Sb = SupabaseClient<any> | any;
 
@@ -57,6 +59,9 @@ export interface CompanyPayDefaults {
 }
 
 export interface DriverShift {
+  settlement_role?: "driver" | "waiter";
+  settlement_source?: "role_work_session" | "event_attendance";
+  payroll_review_reason?: string | null;
   id: string;
   company_id: string;
   driver_id: string;
@@ -78,6 +83,7 @@ export interface DriverShift {
 }
 
 export interface ShiftPayLine {
+  role?: "driver" | "waiter";
   shift_id: string;
   actual_start?: string | null;
   actual_end?: string | null;
@@ -108,6 +114,7 @@ export interface ShiftPayLine {
 }
 
 export interface DeliveryPayLine {
+  delivery_completed_at?: string | null;
   order_id: string;
   /** Distinguishes multiple driver-assigned sitting trips on one order. */
   line_id?: string;
@@ -141,6 +148,7 @@ export interface DeliveryPayLine {
 }
 
 export interface DriverPaySummary {
+  timezone?: string | null;
   rates: DriverPayRates;
   shifts: ShiftPayLine[];
   deliveries: DeliveryPayLine[];
@@ -200,7 +208,7 @@ export function calculateShiftPay(
   const pay = +(hours * multiplier * rates.hourly_rate).toFixed(2);
   return {
     shift_id: shift.id,
-    hours: +hours.toFixed(2),
+    hours,
     multiplier: +multiplier.toFixed(2),
     hourly_rate: rates.hourly_rate,
     pay,
@@ -235,7 +243,7 @@ function buildDriverShiftPayLines(
 ): ShiftPayLine[] {
   const lines: ShiftPayLine[] = [];
   for (const shift of shifts) {
-    const reviewReason = driverShiftReviewReason(shift)
+    const reviewReason = shift.payroll_review_reason || driverShiftReviewReason(shift)
       || (shift.actual_end && shift.status !== "completed" ? "Shift has clock-out time but is not marked completed" : null);
     const completed = shift.status === "completed";
     const staleOpen = shift.status === "active" && !shift.actual_end && !!shift.actual_start && !!reviewReason;
@@ -252,6 +260,7 @@ function buildDriverShiftPayLines(
           : Number(shift.hours_worked || 0);
       lines.push({
         ...calculateShiftPay({ ...shift, hours_worked: 0 }, rates),
+        role: shift.settlement_role || "driver",
         shift_date: shift.shift_date,
         actual_start: shift.actual_start,
         actual_end: shift.actual_end,
@@ -269,6 +278,7 @@ function buildDriverShiftPayLines(
     const elapsedHours = (end - start) / 3_600_000;
     lines.push({
       ...calculateShiftPay({ ...shift, hours_worked: elapsedHours }, rates),
+      role: shift.settlement_role || "driver",
       shift_date: shift.shift_date,
       actual_start: shift.actual_start,
       actual_end: shift.actual_end,
@@ -463,6 +473,7 @@ function resolveRoundTripDistanceKm(
 }
 
 type DeliveryPaySource = {
+  delivery_completed_at?: string | null;
   id: string;
   line_id?: string;
   order_number?: string | null;
@@ -513,6 +524,7 @@ function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRat
     ? expectedRoundTripKm
     : +(oneWayKm * 2).toFixed(2);
   const label = {
+    delivery_completed_at: source.delivery_completed_at ?? null,
     order_number: source.order_number ?? null,
     event_date: source.event_date ?? null,
     event_name: source.event_name ?? null,
@@ -637,6 +649,7 @@ function isDeliveryRecordCompleted(record: {
 
 function deliverySourceFromAssignment(row: any, order: any): DeliveryPaySource & { driver_id: string } {
   return {
+    delivery_completed_at: row.delivered_at || row.completed_at || null,
     id: order.id,
     line_id: row.id || order.id,
     driver_id: row.driver_id,
@@ -768,7 +781,7 @@ async function listCompletedSittingDeliveries(
   if (opts.driverIds.length === 0) return [];
   const { data, error } = await (client as any)
     .from("driver_assignments")
-    .select("id,order_id,driver_id,service_sitting_id,base_fee,distance_fee,total_earnings,calculated_distance,gps_distance_km,gps_trip_duration_minutes,gps_expected_distance_km,gps_distance_status,gps_distance_review_required,gps_distance_review_reason,sitting:service_sittings!driver_assignments_service_sitting_id_fkey(id,sequence_number,venue_lat,venue_lng),order:orders!driver_assignments_order_id_fkey(id,event_date,status,order_number,event_name,delivery_distance_km,region_id,dispatch_origin_lat,dispatch_origin_lng,venue_lat,venue_lng,quote:quotes!orders_quote_id_fkey(delivery_distance_km),service_sittings(id,sequence_number,status,venue_lat,venue_lng))")
+    .select("id,order_id,driver_id,service_sitting_id,delivered_at,completed_at,base_fee,distance_fee,total_earnings,calculated_distance,gps_distance_km,gps_trip_duration_minutes,gps_expected_distance_km,gps_distance_status,gps_distance_review_required,gps_distance_review_reason,sitting:service_sittings!driver_assignments_service_sitting_id_fkey(id,sequence_number,venue_lat,venue_lng),order:orders!driver_assignments_order_id_fkey(id,event_date,status,order_number,event_name,delivery_distance_km,region_id,dispatch_origin_lat,dispatch_origin_lng,venue_lat,venue_lng,quote:quotes!orders_quote_id_fkey(delivery_distance_km),service_sittings(id,sequence_number,status,venue_lat,venue_lng))")
     .eq("company_id", opts.companyId)
     .in("driver_id", opts.driverIds)
     .eq("assignment_type", "delivery")
@@ -817,6 +830,7 @@ async function listCompletedSittingDeliveries(
   }
 
   return assignments.map(({ row, order, sitting }) => ({
+    delivery_completed_at: row.delivered_at || row.completed_at || null,
     id: order.id,
     line_id: row.id,
     driver_id: row.driver_id,
@@ -1145,7 +1159,7 @@ export const driverPayService = {
 
   /**
    * Compute the full pay summary for a driver across a date range.
-   * One round trip per source: shifts (hourly), orders (distance +
+   * Sources: driver shifts and waiter role clocks (hourly), orders (distance +
    * callout). Aggregates client-side because the row counts in a
    * fortnight or month are small.
    */
@@ -1153,7 +1167,7 @@ export const driverPayService = {
     opts: { companyId: string; driverId: string; range: DateRange },
     client: Sb = defaultClient,
   ): Promise<DriverPaySummary> {
-    const [defaults, profile, shifts, orders, sittingDeliveries, holidayRows] = await Promise.all([
+    const [defaults, profile, driverShifts, orders, sittingDeliveries, holidayRows, waiterClocks] = await Promise.all([
       this.getCompanyDefaults(opts.companyId, client),
       this.getDriverProfile(opts.driverId, client),
       this.listShifts({ ...opts, range: opts.range }, client),
@@ -1166,7 +1180,10 @@ export const driverPayService = {
         .select("date, is_recurring")
         .eq("company_id", opts.companyId)
         .then((r: any) => r.data || []),
+      loadWaiterSettlementClocks(client, { ...opts, driverIds: [opts.driverId] }),
     ]);
+    const shifts = [...driverShifts, ...buildWaiterSettlementShifts({ ...opts, ...waiterClocks, driverShifts })]
+      .sort((a, b) => (a.actual_start || "").localeCompare(b.actual_start || ""));
     const rates = resolveEffectiveRates(profile, defaults);
 
     // Holiday sets for the per-shift BCEA breakdown.
@@ -1210,6 +1227,7 @@ export const driverPayService = {
     const calloutPay = +deliveryLines.reduce((sum, d) => sum + d.callout_fee, 0).toFixed(2);
 
     return {
+      timezone: waiterClocks.timezone,
       rates,
       shifts: shiftLines,
       deliveries: deliveryLines,
@@ -1278,7 +1296,7 @@ export const driverPayService = {
     // Batch source rows by date window plus assignment history, regardless
     // of driver count. Assignment history is included because the order's
     // current driver can differ from the driver who completed the delivery.
-    const [defaults, profileRows, shiftRows, orderRows, assignmentRowsRaw, sittingDeliveries, holidayRows] = await Promise.all([
+    const [defaults, profileRows, shiftRows, orderRows, assignmentRowsRaw, sittingDeliveries, holidayRows, waiterClocks] = await Promise.all([
       this.getCompanyDefaults(opts.companyId, client),
       (client as any)
         .from("profiles")
@@ -1344,6 +1362,7 @@ export const driverPayService = {
         .select("date, is_recurring")
         .eq("company_id", opts.companyId)
         .then((r: any) => (r.data || []) as Array<{ date: string; is_recurring: boolean }>),
+      loadWaiterSettlementClocks(client, opts),
     ]);
 
     // Holiday sets (shared across every driver in the batch).
@@ -1419,7 +1438,8 @@ export const driverPayService = {
     // driver path uses. Completed assignment history comes first; the
     // order-driver relation fills gaps for legacy rows without snapshots.
     const shiftsByDriver = new Map<string, DriverShift[]>();
-    for (const s of shiftRows) {
+    const waiterShifts = buildWaiterSettlementShifts({ ...opts, ...waiterClocks, driverShifts: shiftRows });
+    for (const s of [...shiftRows, ...waiterShifts]) {
       const list = shiftsByDriver.get(s.driver_id) || [];
       list.push(s);
       shiftsByDriver.set(s.driver_id, list);
@@ -1617,12 +1637,7 @@ export const driverPayService = {
         shiftPayload.service_sitting_id = serviceSittingId;
         shiftPayload.assignment_type = assignmentType;
       }
-      const { data, error } = await (client as any)
-        .from("driver_shifts")
-        .insert(shiftPayload)
-        .select("id")
-        .single();
-      if (error) return { ok: false, error: error.message };
+      const data = await startTripShift(client, shiftPayload);
       return { ok: true, shiftId: (data as any).id };
     } catch (e: any) {
       return { ok: false, error: e?.message || "autoClockIn failed" };
@@ -1950,6 +1965,7 @@ export const driverPayService = {
           line_id: order.id,
           order_number: order.order_number ?? null,
           event_date: order.event_date,
+          delivery_completed_at: order.delivered_at || order.completed_at || null,
           event_name: order.event_name ?? null,
           delivery_distance_km: resolveDeliveryDistanceKm(order),
         };

@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 
-const BASE = 'http://localhost:3001';
+const BASE = process.env.BASE || 'http://localhost:3001';
 const SLUG = 'spit-braai-delivery';
 
 const ACCOUNTS = [
@@ -62,7 +62,7 @@ async function sessionCookies(email) {
     token_hash: data.properties.hashed_token,
     type: 'magiclink',
   });
-  if (verifyError || !verified.session) throw new Error(`${email}: session verify failed`);
+  if (verifyError || !verified.session) throw new Error(`${email}: ${verifyError?.message || 'session verify failed'}`);
   const encoded = `base64-${Buffer.from(JSON.stringify(verified.session)).toString('base64url')}`;
   const cookies = [];
   for (let i = 0; i < encoded.length; i += 3180) {

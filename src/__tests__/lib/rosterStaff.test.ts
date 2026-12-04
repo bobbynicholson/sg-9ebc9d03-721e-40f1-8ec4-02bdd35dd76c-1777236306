@@ -22,6 +22,16 @@ const profiles: RosterStaffProfile[] = [
 ];
 
 describe("kitchen roster staff links", () => {
+  it("includes managers in every department they are assigned to", () => {
+    const manager = { ...profiles[1], role: "kitchen_manager", active_role: "kitchen_manager" };
+    const assignments = [
+      { user_id: manager.id, department: "driver" },
+      { user_id: manager.id, department: "cleaning_manager" },
+    ];
+    for (const department of ["driver", "cleaning", "kitchen"] as const) {
+      expect(filterRosterStaff([manager], assignments, department)).toEqual([manager]);
+    }
+  });
   const eligibleProfiles = new Set(
     filterRosterStaff(profiles, [{ user_id: "kitchen-id", department: "kitchen_manager" }], "kitchen")
       .map((profile) => profile.id),

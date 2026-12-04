@@ -38,6 +38,7 @@ import { DriverClockButton } from "@/components/driver/DriverClockButton";
 import { DriverStatusDialog } from "@/components/driver/DriverStatusDialog";
 import { DriverShiftHistory } from "@/components/driver/DriverShiftHistory";
 import { DriverLeaderboardStrip } from "@/components/driver/DriverLeaderboardStrip";
+import { TodayDeliveries, type TodayDelivery } from "@/components/driver/TodayDeliveries";
 import { DriverDetailsDisclosure } from "@/components/driver/DriverDetailsDisclosure";
 import { DriverOneOffTasks } from "@/components/driver/DriverOneOffTasks";
 import { DriverPageShell } from "@/components/driver/DriverPageShell";
@@ -60,9 +61,10 @@ import { useDriverPayRates } from "@/hooks/useDriverPayRates";
 import { driverPayService } from "@/services/driverPayService";
 import { useTenantCurrency } from "@/hooks/useTenantCurrency";
 import { formatLocalTime } from "@/lib/localFormat";
-import { toLocalISO } from "@/lib/localDate";
-import { sumDriverShiftMilliseconds } from "@/lib/driverClock";
-import { formatClock } from "@/lib/portalTime";
+import { toLocalISO, toZonedISO, DEFAULT_TENANT_TIMEZONE } from "@/lib/localDate";
+import { sumDriverShiftMilliseconds } from "@/lib/driverClock";
+
+import { formatClock, getPortalTimeSettings } from "@/lib/portalTime";
 
 type Order = Tables<"orders">;
 type DriverAssignment = Tables<"driver_assignments">;
@@ -89,6 +91,8 @@ interface Job {
   pickup_time?: string;
   delivery_distance_km?: number | null;
   special_instructions?: string | null;
+  picked_up_at?: string | null;
+  delivered_at?: string | null;
 }
 
 function DriverDashboardSummary({
@@ -116,12 +120,14 @@ function DriverDashboardSummary({
       <PortalCard className="mb-4 sm:mb-6">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Today</p>
         <h2 className="mt-1 text-lg font-semibold leading-tight text-slate-950 dark:text-white">
-          {loading ? "Loading your work" : assigned === 0 ? "No deliveries assigned yet" : "Your daily snapshot"}
+          {loading ? "Loading your work" : today > 0 ? "Your daily snapshot" : assigned === 0 ? "No deliveries assigned yet" : "Your daily snapshot"}
         </h2>
         <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
           {loading
             ? "Checking your assigned work and shift status."
-            : assigned === 0
+            : today > 0 && leftToDo === 0
+              ? "Today?s deliveries are done. Your completed jobs remain listed below."
+              : assigned === 0
               ? "Your next delivery will appear here when dispatch assigns it. Use View all deliveries to check your history."
               : "These numbers show what is assigned, scheduled, unfinished, and needing attention."}
         </p>
@@ -164,7 +170,7 @@ function DriverDashboardInner() {
   const [jobs, setJobs] = useState<Job[]>([]);
   // Counted separately from `jobs`: the jobs queries only load in-flight
   // statuses, so a derived completed count over `jobs` is structurally 0.
-  const [completedTodayCount, setCompletedTodayCount] = useState(0);
+  const [completedTodayJobs, setCompletedTodayJobs] = useState<TodayDelivery[]>([]);
   const [loading, setLoading] = useState(true);
   // Command-centre restructure (2026-07-02): every data load on this
   // page now surfaces failures with a Retry card instead of silently
@@ -313,7 +319,7 @@ function DriverDashboardInner() {
       // pushed into the array first, then filtered by index === first
       // appearance) so the more-granular dispatch status takes
       // precedence over the bare order status when both exist.
-      const todayISO = toLocalISO(new Date());
+      const todayISO = toZonedISO(new Date(), getPortalTimeSettings().timeZone || DEFAULT_TENANT_TIMEZONE);
       const horizonDate = new Date();
       horizonDate.setDate(horizonDate.getDate() + 14);
       const horizonISO = toLocalISO(horizonDate);
@@ -338,6 +344,8 @@ function DriverDashboardInner() {
           id,
           order_id,
           status,
+          picked_up_at,
+          delivered_at,
           orders!inner (
             id,
             order_number,
@@ -357,7 +365,9 @@ function DriverDashboardInner() {
             pickup_time,
             delivery_distance_km,
             special_instructions,
-            driver_acknowledged_at
+            driver_acknowledged_at,
+            picked_up_at,
+            delivered_at
           )
         `)
         .eq("driver_id", user.id)
@@ -376,7 +386,7 @@ function DriverDashboardInner() {
       // to every driver dashboard load (including realtime refreshes).
       const directOrdersQuery = supabase
         .from("orders")
-        .select("id, order_number, client_name, client_phone, venue_address, venue_lat, venue_lng, guest_count, event_time, event_date, region_id, dispatch_origin_address, dispatch_origin_lat, dispatch_origin_lng, status, pickup_time, delivery_distance_km, special_instructions, driver_acknowledged_at")
+        .select("id, order_number, client_name, client_phone, venue_address, venue_lat, venue_lng, guest_count, event_time, event_date, region_id, dispatch_origin_address, dispatch_origin_lat, dispatch_origin_lng, status, pickup_time, delivery_distance_km, special_instructions, driver_acknowledged_at, picked_up_at, delivered_at")
         .eq("company_id", user.company_id)
         .is("deleted_at", null)
         .or(`assigned_driver_id.eq.${user.id},driver_id.eq.${user.id},secondary_driver_id.eq.${user.id}`)
@@ -386,7 +396,7 @@ function DriverDashboardInner() {
         .order("event_date", { ascending: true });
       const completedTodayQuery = supabase
         .from("orders")
-        .select("id", { count: "exact", head: true })
+        .select("id, order_number, client_name, venue_address, status, picked_up_at, delivered_at, region_id, dispatch_origin_address, dispatch_origin_lat, dispatch_origin_lng")
         .eq("company_id", user.company_id)
         .is("deleted_at", null)
         .or(`assigned_driver_id.eq.${user.id},driver_id.eq.${user.id},secondary_driver_id.eq.${user.id}`)
@@ -412,6 +422,11 @@ function DriverDashboardInner() {
       if (ordersError) {
         console.error("Error loading orders:", ordersError);
         setJobsError(ordersError.message || "We couldn't load your assigned deliveries.");
+        return;
+      }
+
+      if (completedTodayResult.error) {
+        setJobsError(completedTodayResult.error.message || "We couldn't load today's completed deliveries.");
         return;
       }
 
@@ -441,6 +456,8 @@ function DriverDashboardInner() {
           dispatch_origin_lat: a.orders.dispatch_origin_lat ?? null,
           dispatch_origin_lng: a.orders.dispatch_origin_lng ?? null,
           pickup_time: a.orders.pickup_time,
+          picked_up_at: a.picked_up_at,
+          delivered_at: a.delivered_at,
           delivery_distance_km: a.orders.delivery_distance_km ?? null,
           // Wave 46 T5
           client_phone: a.orders.client_phone ?? null,
@@ -463,6 +480,8 @@ function DriverDashboardInner() {
         dispatch_origin_lat: o.dispatch_origin_lat ?? null,
         dispatch_origin_lng: o.dispatch_origin_lng ?? null,
         pickup_time: o.pickup_time,
+        picked_up_at: o.picked_up_at,
+        delivered_at: o.delivered_at,
         delivery_distance_km: o.delivery_distance_km ?? null,
         // Wave 46 T5
         client_phone: o.client_phone ?? null,
@@ -478,7 +497,23 @@ function DriverDashboardInner() {
 
       // Today's completed/delivered count is independent of active jobs,
       // so resolve it in the same parallel request batch.
-      setCompletedTodayCount(completedTodayResult.count || 0);
+      const completedRows = (completedTodayResult.data || []) as TodayDelivery[];
+      if (completedRows.length) {
+        const { data: deliveryTimes, error: timingError } = await supabase.from("driver_assignments")
+          .select("order_id, picked_up_at, delivered_at")
+          .eq("company_id", user.company_id).eq("driver_id", user.id)
+          .eq("assignment_type", "delivery").is("service_sitting_id", null)
+          .not("status", "in", "(cancelled,rejected)")
+          .in("order_id", completedRows.map((row) => row.id))
+          .order("assigned_at", { ascending: false });
+        if (timingError) throw timingError;
+        setCompletedTodayJobs(completedRows.map((row) => {
+          const ownTrip = (deliveryTimes || []).find((trip) => trip.order_id === row.id);
+          return ownTrip ? { ...row, picked_up_at: ownTrip.picked_up_at, delivered_at: ownTrip.delivered_at } : row;
+        }));
+      } else {
+        setCompletedTodayJobs([]);
+      }
 
       // Auto-acknowledge any unacked assignments. Opening the driver
       // app IS the acknowledgement - the audit gap was "admin doesn't
@@ -730,11 +765,16 @@ function DriverDashboardInner() {
   }, [user?.id, user?.company_id]);
 
   const todaysJobs = jobs.filter(
-    (j) => j.event_date === toLocalISO(new Date())
+    (j) => j.event_date === toZonedISO(new Date(), getPortalTimeSettings().timeZone || DEFAULT_TENANT_TIMEZONE)
   );
   // Sourced from its own count query (see loadDriverJobs); the in-flight
   // `jobs` list never contains completed/delivered rows.
-  const completedToday = completedTodayCount;
+  const completedToday = completedTodayJobs.length;
+  const todayDeliveryRows = [...todaysJobs, ...completedTodayJobs].map((job) => ({
+    ...job,
+    pickup_address: job.dispatch_origin_address || originForOrder(job)?.address || null,
+  }));
+  const todayDeliveryCount = new Set(todayDeliveryRows.map((job) => job.id)).size;
   // Wave 70.12 - Potential earnings now includes THREE components:
   //   1. Per-delivery callout fee (one flat charge per job)
   //   2. Per-delivery round-trip distance pay (km x rate)
@@ -769,8 +809,8 @@ function DriverDashboardInner() {
       originForOrder(job),
     );
     if (!opened) toast({
-      title: "Kitchen location missing",
-      description: "Set kitchen and delivery map coordinates before opening directions. The phone location is not used as a fallback.",
+      title: "Pickup location missing",
+      description: "Set a pickup pin and delivery pin before opening directions. The phone location is not used as a fallback.",
       variant: "destructive",
     });
   };
@@ -918,11 +958,19 @@ function DriverDashboardInner() {
               <DriverDashboardSummary
                 loading={loading}
                 assigned={jobs.length}
-                today={todaysJobs.length}
+                today={todayDeliveryCount}
                 completed={completedToday}
                 alerts={unreadCount}
               />
             )}
+
+            {!jobsError && <TodayDeliveries
+              jobs={todayDeliveryRows}
+              loading={loading}
+              driverName={user?.full_name}
+              orderHref={(id) => withSlug(staffOrderHref(id, "driver"))}
+              statusLabel={getStatusLabel}
+            />}
 
             {/* Recovery card: the assignments/orders load failed.
                 Pre-restructure this state rendered as a silently

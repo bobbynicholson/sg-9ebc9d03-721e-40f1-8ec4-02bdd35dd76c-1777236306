@@ -300,7 +300,7 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
     { id: "go-financial", label: "Financial Dashboard", icon: Banknote, href: "/admin/financial-dashboard", group: "Navigate", roles: ["company_admin","owner","super_admin"] },
     { id: "go-event-profitability", label: "Event Profitability", icon: BarChart3, href: "/admin/event-profitability", group: "Navigate", roles: ["company_admin","owner","super_admin"], keywords: ["profit", "margin", "event cost", "event profit"] },
     { id: "go-invoices", label: "Invoices", icon: CreditCard, href: "/admin/invoices", group: "Navigate", roles: ["admin","company_admin","owner"] },
-    { id: "go-dispatch", label: "Dispatch Queue", icon: Truck, href: "/admin/order-assignments", group: "Navigate", roles: ["admin","company_admin","owner"], keywords: ["assign","driver","queue","dispatch"] },
+    { id: "go-dispatch", label: "Delivery assignments", icon: Truck, href: "/admin/order-assignments", group: "Navigate", roles: ["admin","company_admin","owner"], keywords: ["assign","driver","queue","dispatch"] },
     { id: "go-tracking", label: "Live Operations", icon: Truck, href: "/admin/tracking", group: "Navigate", roles: ["admin","company_admin","owner"], keywords: ["track","map","live"] },
     { id: "go-route", label: "Plan Routes", icon: Truck, href: "/admin/route-planning", group: "Navigate", roles: ["admin","company_admin","owner"], keywords: ["optimise","optimize","route"] },
     { id: "go-settings", label: "System Settings", icon: Settings, href: "/admin/settings", group: "Navigate", roles: ["admin","company_admin","owner"] },

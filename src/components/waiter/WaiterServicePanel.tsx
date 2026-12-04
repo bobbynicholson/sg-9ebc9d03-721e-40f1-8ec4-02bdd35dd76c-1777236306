@@ -1,3 +1,5 @@
+import { WaiterEventNotes } from "@/components/waiter/WaiterEventNotes";
+import { WaiterPhaseRow as PhaseRow } from "@/components/waiter/WaiterPhaseRow";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * WTR-A: Waiter / on-site server service panel.
@@ -19,7 +21,8 @@
  */
 
 import { formatClock } from "@/lib/portalTime";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { WaiterPhaseConfirmation } from "@/components/waiter/WaiterPhaseConfirmation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +41,7 @@ import { useTenantHref } from "@/lib/tenantUrl";
 import { toLocalISO } from "@/lib/localDate";
 import { staffOrderHref } from "@/lib/orderUrls";
 import { orderDisplayName } from "@/lib/orderDisplayName";
+import { waiterWorkClockPatch } from "@/lib/waiterWorkClock";
 import { EquipmentReturnDialog } from "@/components/equipment/EquipmentReturnDialog";
 import { EQUIPMENT_RETURN_ADMIN_ROLES, EQUIPMENT_RETURN_OPTIONS, resolveEquipmentReturn } from "@/lib/equipmentReturn";
 import type { ReturnDamage } from "@/services/equipmentReturnService";
@@ -116,9 +120,11 @@ export function WaiterServicePanel({ onSummary }: { onSummary?: (summary: Waiter
   // the waiter may actually have three events.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savingPhase, setSavingPhase] = useState<{ orderId: string; phase: Phase } | null>(null);
+  const phaseInFlight = useRef(false);
+  const [pendingPhase, setPendingPhase] = useState<{ order: AssignedOrder; phase: Phase } | null>(null);
   // Order whose "Equipment returned" check is open (damage / missing items).
   const [returnFor, setReturnFor] = useState<AssignedOrder | null>(null);
-  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const noteInFlight = useRef(false);
   const [savingNote, setSavingNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -138,7 +144,7 @@ export function WaiterServicePanel({ onSummary }: { onSummary?: (summary: Waiter
       const lookbackIso = toLocalISO(lookback);
       const attendanceQuery = (supabase as any)
         .from("event_attendance")
-        .select("id, order_id, arrived_at, setup_started_at, guests_arrived_at, service_started_at, service_ended_at, event_complete_at, equipment_returned_at, notes")
+        .select("id, order_id, arrived_at, setup_started_at, guests_arrived_at, service_started_at, service_ended_at, event_complete_at, equipment_returned_at, notes, work_started_at, work_ended_at")
         .eq("company_id", user.company_id)
         .eq("waiter_id", user.id);
       // The compatibility lookup does not depend on the attendance rows;
@@ -247,16 +253,32 @@ export function WaiterServicePanel({ onSummary }: { onSummary?: (summary: Waiter
 
   /** Stamps one phase; resolves true when it saved. */
   const stampPhase = async (orderId: string, phase: Phase): Promise<boolean> => {
-    if (!user?.id || !user?.company_id) return false;
+    if (!user?.id || !user?.company_id || phaseInFlight.current) return false;
+    phaseInFlight.current = true;
     setSavingPhase({ orderId, phase });
     try {
-      const existing = attendance[orderId];
+      const { data: latest, error: clockReadError } = await (supabase as any).from("event_attendance")
+        .select("id,order_id,arrived_at,setup_started_at,guests_arrived_at,service_started_at,service_ended_at,event_complete_at,equipment_returned_at,work_started_at,work_ended_at,notes")
+        .eq("company_id", user.company_id).eq("waiter_id", user.id).eq("order_id", orderId).maybeSingle();
+      if (clockReadError) throw clockReadError;
+      const existing: Attendance | undefined = latest || undefined;
+      if (existing?.[phase]) {
+        toast({ title: "Already recorded", description: "The original timestamp has been kept." });
+        return true;
+      }
+      const previous: Partial<Record<Phase, Phase>> = {
+        setup_started_at: "arrived_at", guests_arrived_at: "setup_started_at",
+        service_started_at: "guests_arrived_at", service_ended_at: "service_started_at",
+        event_complete_at: "service_ended_at", equipment_returned_at: "event_complete_at",
+      };
+      const required = previous[phase];
+      if (required && !existing?.[required]) throw new Error(`Record "${PHASE_LABELS[required]}" first.`);
       const nowIso = new Date().toISOString();
       // A waiter may open an event after arrival was already stamped by an
       // admin/shared tablet. Claim the role on every service phase so the
       // same person's driver/kitchen/cleaning clock is still closed at the
       // real first waiter action, not only when they tap "On site".
-      if (phase !== "equipment_returned_at") {
+      if (phase !== "equipment_returned_at" && !existing?.work_ended_at) {
         const roleClock = await beginRoleClock({ companyId: user.company_id, userId: user.id, role: "waiter", orderId, startedAt: nowIso });
         if (roleClock.closed.length > 0) {
           await saveRoleHandoffNote(roleClock.closed, await promptForRoleHandoffNote(roleClock.closed, "waiter"));
@@ -264,17 +286,21 @@ export function WaiterServicePanel({ onSummary }: { onSummary?: (summary: Waiter
       }
       const phasePayload = {
         [phase]: nowIso,
-        ...(!existing?.work_started_at && phase !== "equipment_returned_at" ? { work_started_at: nowIso } : {}),
-        ...(["service_ended_at", "event_complete_at"].includes(phase)
-          ? { work_ended_at: nowIso, work_end_reason: "manual", work_end_note: "Service completed; no additional note supplied." }
-          : {}),
+        ...waiterWorkClockPatch(phase, existing, nowIso),
       };
       if (existing) {
-        const { error } = await (supabase as any)
+        const { data: saved, error } = await (supabase as any)
           .from("event_attendance")
           .update(phasePayload)
-          .eq("id", existing.id);
+          .eq("id", existing.id)
+          .eq("company_id", user.company_id).eq("waiter_id", user.id)
+          .is(phase, null)
+          .select("id");
         if (error) throw error;
+        if (!saved?.length) {
+          await load();
+          throw new Error("This step changed on another device. Review its saved time before trying again.");
+        }
       } else {
         const { error } = await (supabase as any)
           .from("event_attendance")
@@ -339,6 +365,7 @@ export function WaiterServicePanel({ onSummary }: { onSummary?: (summary: Waiter
       toast({ title: "Could not save", description: e?.message ?? "Unknown error", variant: "destructive" });
       return false;
     } finally {
+      phaseInFlight.current = false;
       setSavingPhase(null);
     }
   };
@@ -362,35 +389,35 @@ export function WaiterServicePanel({ onSummary }: { onSummary?: (summary: Waiter
     });
   };
 
-  const saveNote = async (orderId: string) => {
-    if (!user?.id || !user?.company_id) return;
-    const draft = noteDrafts[orderId] || "";
+  const saveNote = async (orderId: string, draft: string): Promise<boolean> => {
+    if (!user?.id || !user?.company_id || noteInFlight.current) return false;
+    noteInFlight.current = true;
     setSavingNote(orderId);
     try {
       const existing = attendance[orderId];
+      let result: any;
       if (existing) {
-        const { error } = await (supabase as any)
-          .from("event_attendance")
-          .update({ notes: draft.trim() || null })
-          .eq("id", existing.id);
-        if (error) throw error;
+        let update = (supabase as any).from("event_attendance")
+          .update({ notes: draft.trim() || null }).eq("id", existing.id)
+          .eq("company_id", user.company_id).eq("waiter_id", user.id);
+        update = existing.notes === null ? update.is("notes", null) : update.eq("notes", existing.notes);
+        result = await update.select("*").maybeSingle();
+        if (!result.error && !result.data) throw new Error("This note changed on another device. Refresh and review the latest note before saving your draft.");
       } else {
-        const { error } = await (supabase as any)
-          .from("event_attendance")
-          .insert({
-            company_id: user.company_id,
-            order_id: orderId,
-            waiter_id: user.id,
-            notes: draft.trim() || null,
-          });
-        if (error) throw error;
+        result = await (supabase as any).from("event_attendance").insert({
+          company_id: user.company_id, order_id: orderId, waiter_id: user.id, notes: draft.trim() || null,
+        }).select("*").single();
       }
-      toast({ title: "Note saved" });
-      load();
+      if (result.error) throw result.error;
+      setAttendance((current) => ({ ...current, [orderId]: result.data as Attendance }));
+      toast({ title: "Notes saved" });
+      return true;
     } catch (e: any) {
       captureException(e, { tags: { route: ROUTE, step: "saveNote", orderId, companyId: user.company_id } });
-      toast({ title: "Could not save note", description: e?.message, variant: "destructive" });
+      toast({ title: "Could not save notes", description: e?.message, variant: "destructive" });
+      return false;
     } finally {
+      noteInFlight.current = false;
       setSavingNote(null);
     }
   };
@@ -490,20 +517,28 @@ export function WaiterServicePanel({ onSummary }: { onSummary?: (summary: Waiter
                       )}
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[10px] bg-slate-50 capitalize">{o.status.replace(/_/g, " ")}</Badge>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <Badge variant="outline" className={a?.event_complete_at ? "border-emerald-200 bg-emerald-50 text-xs text-emerald-800" : "bg-slate-50 text-xs text-slate-700"}>
+                      {a?.event_complete_at ? "Service complete" : a?.arrived_at ? "Service in progress" : "Awaiting arrival"}
+                    </Badge>
+                    <span className="text-xs capitalize text-slate-500">Order: {o.status.replace(/_/g, " ")}</span>
+                  </div>
                 </div>
 
                 {/* Phase tracker. Each row collapses to a chip with the
-                    timestamp once stamped. Stamping is irreversible
-                    from the field UI - admins fix mistakes from
-                    /admin/orders. */}
-                <div className="space-y-1.5">
-                  <PhaseRow label="On-site" iconKey="arrived" stampedAt={a?.arrived_at} disabled={!!a?.arrived_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "arrived_at"} onStamp={() => stampPhase(o.id, "arrived_at")} />
-                  <PhaseRow label="Setup started" iconKey="setup" stampedAt={a?.setup_started_at} disabled={!a?.arrived_at || !!a?.setup_started_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "setup_started_at"} onStamp={() => stampPhase(o.id, "setup_started_at")} />
-                  <PhaseRow label="Guests arrived" iconKey="guests" stampedAt={a?.guests_arrived_at} disabled={!a?.setup_started_at || !!a?.guests_arrived_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "guests_arrived_at"} onStamp={() => stampPhase(o.id, "guests_arrived_at")} />
-                  <PhaseRow label="Service started" iconKey="service" stampedAt={a?.service_started_at} disabled={!a?.guests_arrived_at || !!a?.service_started_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "service_started_at"} onStamp={() => stampPhase(o.id, "service_started_at")} />
-                  <PhaseRow label="Service ended" iconKey="ended" stampedAt={a?.service_ended_at} disabled={!a?.service_started_at || !!a?.service_ended_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "service_ended_at"} onStamp={() => stampPhase(o.id, "service_ended_at")} />
-                  <PhaseRow label="Event complete" iconKey="complete" stampedAt={a?.event_complete_at} disabled={!a?.service_ended_at || !!a?.event_complete_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "event_complete_at"} onStamp={() => stampPhase(o.id, "event_complete_at")} primary />
+                    timestamp once stamped. Confirm the event and action
+                    before recording a new milestone. */}
+                <div className="space-y-1 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
+                  <div className="mb-2 px-3 pt-2">
+                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Service progress</h4>
+                    <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">Review the next step before saving. Completed steps show their recorded time.</p>
+                  </div>
+                  <PhaseRow label="On-site" iconKey="arrived" stampedAt={a?.arrived_at} disabled={!!savingPhase || !!a?.arrived_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "arrived_at"} onStamp={() => setPendingPhase({ order: o, phase: "arrived_at" })} />
+                  <PhaseRow label="Setup started" iconKey="setup" stampedAt={a?.setup_started_at} disabled={!!savingPhase || !a?.arrived_at || !!a?.setup_started_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "setup_started_at"} onStamp={() => setPendingPhase({ order: o, phase: "setup_started_at" })} />
+                  <PhaseRow label="Guests arrived" iconKey="guests" stampedAt={a?.guests_arrived_at} disabled={!!savingPhase || !a?.setup_started_at || !!a?.guests_arrived_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "guests_arrived_at"} onStamp={() => setPendingPhase({ order: o, phase: "guests_arrived_at" })} />
+                  <PhaseRow label="Service started" iconKey="service" stampedAt={a?.service_started_at} disabled={!!savingPhase || !a?.guests_arrived_at || !!a?.service_started_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "service_started_at"} onStamp={() => setPendingPhase({ order: o, phase: "service_started_at" })} />
+                  <PhaseRow label="Service ended" iconKey="ended" stampedAt={a?.service_ended_at} disabled={!!savingPhase || !a?.service_started_at || !!a?.service_ended_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "service_ended_at"} onStamp={() => setPendingPhase({ order: o, phase: "service_ended_at" })} />
+                  <PhaseRow label="Event complete" iconKey="complete" stampedAt={a?.event_complete_at} disabled={!!savingPhase || !a?.service_ended_at || !!a?.event_complete_at} loading={savingPhase?.orderId === o.id && savingPhase.phase === "event_complete_at"} onStamp={() => setPendingPhase({ order: o, phase: "event_complete_at" })} primary />
                 </div>
 
                 {/* Who brings the equipment back on this job. */}
@@ -539,34 +574,30 @@ export function WaiterServicePanel({ onSummary }: { onSummary?: (summary: Waiter
                   </p>
                 )}
 
-                {/* Notes capture - admin reads on /admin/orders */}
-                <details className="text-xs">
-                  <summary className="cursor-pointer text-slate-600 inline-flex items-center gap-1 hover:text-slate-900">
-                    <MessageSquareText className="w-3 h-3" />
-                    {a?.notes ? "Notes" : "Add notes"}
-                  </summary>
-                  <div className="mt-2 space-y-2">
-                    <Textarea
-                      rows={2}
-                      placeholder="Allergies, complaints, compliments, anything the office should know"
-                      value={noteDrafts[o.id] ?? a?.notes ?? ""}
-                      onChange={(e) => setNoteDrafts((s) => ({ ...s, [o.id]: e.target.value }))}
-                    />
-                    <Button
-                      size="sm"
-                      onClick={() => saveNote(o.id)}
-                      disabled={savingNote === o.id}
-                      className="bg-brand-primary text-white hover:bg-brand-primary/90"
-                    >
-                      {savingNote === o.id ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />Saving</> : "Save notes"}
-                    </Button>
-                  </div>
-                </details>
+                <WaiterEventNotes
+                  savedNote={a?.notes}
+                  storageKey={`waiter-note:${user?.company_id}:${user?.id}:${o.id}`}
+                  busy={!!savingNote}
+                  onSave={(draft) => saveNote(o.id, draft)}
+                />
               </CardContent>
             </Card>
           );
         })}
       </CardContent>
+      {pendingPhase && <WaiterPhaseConfirmation
+        key={`${pendingPhase.order.id}:${pendingPhase.phase}`}
+        label={PHASE_LABELS[pendingPhase.phase]}
+        eventName={`${pendingPhase.order.order_number || "Event"} - ${orderDisplayName(pendingPhase.order as any)}`}
+        eventWhen={`${pendingPhase.order.event_date}${pendingPhase.order.event_time ? ` - ${formatClock(pendingPhase.order.event_time)}` : ""}`}
+        venue={pendingPhase.order.venue_address || pendingPhase.order.venue_name}
+        closing={["service_ended_at", "event_complete_at"].includes(pendingPhase.phase)}
+        busy={!!savingPhase}
+        onCancel={() => setPendingPhase(null)}
+        onConfirm={async () => {
+          if (await stampPhase(pendingPhase.order.id, pendingPhase.phase)) setPendingPhase(null);
+        }}
+      />}
       {returnFor && (
         <EquipmentReturnDialog
           open={!!returnFor}
@@ -589,49 +620,3 @@ const PHASE_LABELS: Record<Phase, string> = {
   event_complete_at: "Event complete",
   equipment_returned_at: "Equipment returned",
 };
-
-function PhaseRow({ label, iconKey, stampedAt, disabled, loading, onStamp, primary }: {
-  label: string;
-  iconKey: "arrived" | "setup" | "guests" | "service" | "ended" | "complete";
-  stampedAt: string | null | undefined;
-  disabled: boolean;
-  loading: boolean;
-  onStamp: () => void;
-  primary?: boolean;
-}) {
-  const Icon =
-    iconKey === "arrived" ? MapPin :
-    iconKey === "setup" ? Sparkles :
-    iconKey === "guests" ? Users :
-    iconKey === "service" ? Truck :
-    iconKey === "ended" ? Clock :
-    CheckCircle2;
-  if (stampedAt) {
-    return (
-      <div className="flex items-center justify-between gap-2 text-xs px-2 py-1.5 rounded bg-brand-primary/10 border border-brand-primary/20">
-        <span className="inline-flex items-center gap-1.5 text-brand-primary font-medium">
-          <Icon className="w-3.5 h-3.5" />
-          {label}
-        </span>
-        <span className="text-[11px] text-brand-primary tabular-nums">
-          {new Date(stampedAt).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}
-        </span>
-      </div>
-    );
-  }
-  return (
-    <Button
-      size="sm"
-      variant={primary ? "default" : "outline"}
-      onClick={onStamp}
-      disabled={disabled || loading}
-      className={`w-full justify-between h-9 ${primary ? "bg-brand-primary text-white hover:bg-brand-primary/90" : ""}`}
-    >
-      <span className="inline-flex items-center gap-1.5">
-        <Icon className="w-3.5 h-3.5" />
-        {label}
-      </span>
-      {loading && <Loader2 className="w-3 h-3 animate-spin" />}
-    </Button>
-  );
-}

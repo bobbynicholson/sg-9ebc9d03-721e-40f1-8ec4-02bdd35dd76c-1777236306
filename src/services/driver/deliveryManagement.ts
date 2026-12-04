@@ -113,7 +113,7 @@ export async function updateDeliveryStatus(
       const companyId = await companyIdForOrder(orderId);
       if (companyId) {
         const timer = await driverPayService.autoClockIn({ companyId, driverId, orderId });
-        if (!timer.ok) console.error("[driver/deliveryManagement] auto clock-in failed:", timer.error);
+        if (!timer.ok) return { success: false, error: `Delivery status saved, but the trip timer could not start: ${timer.error || "Refresh and retry starting the trip."}` };
       }
     }
 
@@ -286,7 +286,7 @@ export async function markOrderPickedUp(
     const companyId = await companyIdForOrder(orderId);
     if (companyId) {
       const timer = await driverPayService.autoClockIn({ companyId, driverId, orderId });
-      if (!timer.ok) console.error("[driver/deliveryManagement] auto clock-in failed:", timer.error);
+      if (!timer.ok) return { success: false, error: `Pickup saved, but the trip timer could not start: ${timer.error || "Refresh and retry starting the trip."}` };
     }
 
     return { success: true };

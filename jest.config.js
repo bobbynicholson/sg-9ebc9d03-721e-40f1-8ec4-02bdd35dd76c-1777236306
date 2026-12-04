@@ -51,6 +51,7 @@ const customJestConfig = {
   // test browsers from scripts/open-all-users-local.mjs are running),
   // and .next-dev/ is the dev server's build output.
   modulePathIgnorePatterns: [
+    '<rootDir>/tmp/',
     '<rootDir>/.browser-profiles-local/',
     '<rootDir>/.next-dev/',
     '<rootDir>/.next/',

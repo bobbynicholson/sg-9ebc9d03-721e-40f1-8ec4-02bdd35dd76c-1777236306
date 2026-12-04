@@ -6,6 +6,7 @@
  */
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { formatWorkDuration } from "@/lib/workDuration";
 import type { DriverPaySummary } from "./driverPayService";
 
 export interface PayslipMeta {
@@ -396,8 +397,8 @@ export const driverPayslipService = {
 
     const dispatchCount = summary.deliveries.length;
     const parts: Array<[string, number, string]> = [
-      ["Hourly pay", totals.hourly_pay, `${totals.hours_total.toFixed(2)} hours worked`],
-      ["Distance pay", totals.distance_pay, `${totals.distance_total_km.toFixed(1)} km driven`],
+      ["Hourly pay", totals.hourly_pay, `${formatWorkDuration(totals.hours_total)} worked`],
+      ["Distance pay", totals.distance_pay, `${totals.distance_total_km.toFixed(1)} km payable`],
       ["Callout pay", totals.callout_pay, `${dispatchCount} completed dispatch${dispatchCount === 1 ? "" : "es"}`],
     ];
     const partsX = MARGIN + contentWidth * 0.42;
@@ -446,11 +447,11 @@ export const driverPayslipService = {
           | Array<{ overtimeHours: number }>
           | undefined;
         const rate = `${fmtMoney(shift.hourly_rate)}/h${shift.multiplier !== 1 ? ` x ${shift.multiplier}` : ""}`;
-        const note = buckets?.some((bucket) => bucket.overtimeHours > 0) ? "Includes overtime" : "";
+        const note = `${shift.role === "waiter" ? "Waiter" : "Driver"}${buckets?.some((bucket) => bucket.overtimeHours > 0) ? "; includes overtime" : ""}`;
         return [
           formatDate(shift.shift_date),
           note,
-          `${shift.hours.toFixed(2)} h`,
+          formatWorkDuration(shift.hours),
           rate,
           fmtMoney(shift.pay),
         ];
@@ -460,7 +461,7 @@ export const driverPayslipService = {
         startY: shiftStart,
         head: [["Date", "Notes", "Hours", "Rate", "Pay"]],
         body: shiftRows,
-        foot: [["Total", "", `${totals.hours_total.toFixed(2)} h`, "", fmtMoney(totals.hourly_pay)]],
+        foot: [["Total", "", formatWorkDuration(totals.hours_total), "", fmtMoney(totals.hourly_pay)]],
         columnStyles: {
           0: { cellWidth: 32 },
           2: { cellWidth: 26 },

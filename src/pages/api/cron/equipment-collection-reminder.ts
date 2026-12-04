@@ -6,6 +6,7 @@ import { recordCronHeartbeat } from "@/lib/cronHeartbeat";
 import { withApiLogging } from "@/lib/withApiLogging";
 import { runWaiterReturnReminders } from "@/services/waiterReturnReminders";
 import { EQUIPMENT_RETURN_ADMIN_ROLES } from "@/lib/equipmentReturn";
+import { shouldRemindCollection } from "@/lib/collectionReminder";
 
 
 const CRON_NAME = "equipment-collection-reminder";
@@ -54,7 +55,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     const { data: assignments, error } = await (sb as any)
       .from("driver_assignments")
-      .select("id, company_id, order_id, driver_id, scheduled_for, status")
+      .select("id, company_id, order_id, driver_id, scheduled_for, status, completed_at")
       .eq("assignment_type", "collection")
       .not("status", "in", "(completed,cancelled)")
       .lte("scheduled_for", tomorrowEnd);
@@ -80,12 +81,24 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     for (const a of assignments as any[]) {
       try {
-        const { data: order } = await (sb as any)
+        const { data: order, error: orderError } = await (sb as any)
           .from("orders")
-          .select("id, client_email, client_name, order_number, event_name, venue_address, company_id, region_id")
+          .select("id, client_email, client_name, order_number, event_name, venue_address, company_id, region_id, status, deleted_at, equipment_return_method, collection_next_day, requires_waiter, waiter_service_required")
           .eq("id", a.order_id)
+          .eq("company_id", a.company_id)
           .maybeSingle();
+        if (orderError) throw orderError;
         if (!order) continue;
+        const { data: bookings, error: bookingsError } = await sb.from("equipment_bookings")
+          .select("quantity, returned_quantity, status")
+          .eq("company_id", a.company_id).eq("order_id", a.order_id);
+        if (bookingsError) throw bookingsError;
+        // An old trip is not proof that equipment is still out. Reconcile
+        // order close-out and equipment returns before ANY reminder is sent.
+        if (!shouldRemindCollection(order, a, bookings || [])) continue;
+        // No separate collection date is required for same-day returns.
+        // Without a saved trip time, however, we cannot claim it is overdue.
+        if (!a.scheduled_for || !Number.isFinite(Date.parse(a.scheduled_for))) continue;
 
         const orderLabel = (order as any).order_number || String(a.order_id).slice(0, 8);
         const venue = (order as any).venue_address ? String((order as any).venue_address).split(",")[0] : "";

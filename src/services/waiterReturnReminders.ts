@@ -44,6 +44,9 @@ export async function runWaiterReturnReminders(sb: any, now: Date = new Date()):
   }
 
   for (const o of (orders || []) as any[]) {
+    // A completed order has been closed out, even if an old attendance
+    // or equipment row did not receive its corresponding return stamp.
+    if (["completed", "cancelled", "archived"].includes(String(o.status || "").toLowerCase())) continue;
     if (resolveEquipmentReturn(o) !== "waiter") continue;
     out.considered += 1;
     try {

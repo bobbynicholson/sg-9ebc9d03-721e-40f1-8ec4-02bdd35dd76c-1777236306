@@ -36,7 +36,7 @@ import { NoIndexMeta } from "@/components/NoIndexMeta";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Sparkles, CalendarPlus, ChevronLeft, ChevronRight, Loader2, Download, RefreshCw, AlertTriangle, Users, CalendarClock, Clock } from "lucide-react";
-import { DEFAULT_TENANT_TIMEZONE, tenantToday, toLocalISO } from "@/lib/localDate";
+import { DEFAULT_TENANT_TIMEZONE, tenantToday, toLocalISO, toZonedISO } from "@/lib/localDate";
 import { useTenantHref } from "@/lib/tenantUrl";
 import { LogKitchenShiftModal } from "@/components/admin/LogKitchenShiftModal";
 import { ShiftTasksChips } from "@/components/admin/ShiftTasksChips";
@@ -52,6 +52,8 @@ import {
   resolveRosterProfileId,
   type RosterDepartmentRow,
 } from "@/lib/rosterStaff";
+
+import { rosterRoleStartForDay, type KitchenRoleAttendance, roleAttendanceWindow, projectCompletedRoleAttendance } from "@/lib/kitchenRoleAttendance";
 
 interface Staffer {
   id: string;
@@ -224,7 +226,8 @@ function CleaningScheduleGrid() {
     try {
       const fromIso = toLocalISO(weekStart);
       const toIso = toLocalISO(addDays(weekStart, 6));
-      const [staffRes, shiftsRes, cleaningMembersRes, tileAttendanceRes] = await Promise.all([
+      const clockWindow = roleAttendanceWindow(fromIso, toIso);
+      const [staffRes, shiftsRes, cleaningMembersRes, tileAttendanceRes, roleAttendanceRes, dutyAttendanceRes] = await Promise.all([
         // Cleaning roster eligibility is department-specific. Admins
         // can manage the page, but they should not appear as cleaners
         // unless their profile/active role or department says cleaning.
@@ -251,13 +254,22 @@ function CleaningScheduleGrid() {
           .eq("department", "cleaning")
           .is("shift_end", null)
           .is("deleted_at", null),
+        (supabase as any).from("role_work_sessions")
+          .select("user_id, role, started_at, ended_at").eq("company_id", companyId)
+          .in("role", ["cleaning", "cleaning_manager"])
+          .gte("started_at", clockWindow.from).lt("started_at", clockWindow.to),
+        (supabase as any).from("cleaning_duty_logs")
+          .select("user_id, duty_started_at").eq("company_id", companyId)
+          .eq("on_duty", true).is("duty_ended_at", null),
       ]);
+      if (roleAttendanceRes.error) throw roleAttendanceRes.error;
+      if (dutyAttendanceRes.error) throw dutyAttendanceRes.error;
       if (staffRes.error) throw staffRes.error;
       if (shiftsRes.error) throw shiftsRes.error;
       if (cleaningMembersRes.error) throw cleaningMembersRes.error;
       if (tileAttendanceRes.error) console.warn("Could not load cleaning tablet attendance:", tileAttendanceRes.error);
       const profileRows = ((staffRes.data || []) as Array<Omit<Staffer, "profile_id" | "staff_member_id" | "phone"> & { is_active?: boolean | null; phone_number?: string | null; mobile_number?: string | null }>)
-        .filter((row) => row.is_active !== false);
+        .filter((row) => row.is_active !== false || ((shiftsRes.data || []) as ShiftRow[]).some((shift) => shift.staff_id === row.id));
       const staffRows: Staffer[] = profileRows.map((row) => ({
         ...row,
         profile_id: row.id,
@@ -279,6 +291,14 @@ function CleaningScheduleGrid() {
       const cleaningProfileIds = new Set(
         filterRosterStaff(staffRows, departmentRows, "cleaning").map((row) => row.id),
       );
+      // A saved roster assignment is evidence of department membership too.
+      // Keep scheduled managers visible even if their primary role changed.
+      for (const shift of (shiftsRes.data || []) as ShiftRow[]) {
+        if (shift.staff_id) cleaningProfileIds.add(shift.staff_id);
+      }
+      for (const session of (roleAttendanceRes.data || []) as KitchenRoleAttendance[]) {
+        cleaningProfileIds.add(session.user_id);
+      }
       const cleaningProfileForMember = (member: StaffMemberLinkRow) =>
         resolveRosterProfileId(member, staffRows, cleaningProfileIds);
       const rosterStaff = new Map<string, Staffer>();
@@ -339,9 +359,23 @@ function CleaningScheduleGrid() {
         recordActiveStart(staffRosterKey(null, row.staff_member_id), row.shift_start);
       }
 
+      const attendanceTimezone = tenantTimezone || DEFAULT_TENANT_TIMEZONE;
+      const roleAttendance = (roleAttendanceRes.data || []) as KitchenRoleAttendance[];
+      for (const row of roleAttendance) {
+        const date = toZonedISO(new Date(row.started_at), attendanceTimezone);
+        recordActiveStart(row.user_id, rosterRoleStartForDay(roleAttendance, row.user_id, date, "cleaning", attendanceTimezone));
+      }
+      for (const row of dutyAttendanceRes.data || []) {
+        recordActiveStart(row.user_id, row.duty_started_at);
+      }
+      for (const member of staffMemberLinks) {
+        const profileId = cleaningProfileForMember(member);
+        if (profileId) recordActiveStart(staffRosterKey(null, member.id), activeStartByStaff.get(profileId) || null);
+      }
+
       const scheduleRows = shiftRows.map((shift) => {
         const liveStart = activeStartByStaff.get(staffRosterKey(shift.staff_id, shift.staff_member_id));
-        if (!liveStart || toLocalISO(new Date(liveStart)) !== shift.shift_date) return shift;
+        if (!liveStart || shift.actual_end || ["cancelled", "completed"].includes(shift.status) || toZonedISO(new Date(liveStart), attendanceTimezone) !== shift.shift_date) return shift;
         return {
           ...shift,
           actual_start: shift.actual_start || liveStart,
@@ -350,7 +384,7 @@ function CleaningScheduleGrid() {
       });
       const scheduledKeys = new Set(scheduleRows.map((shift) => `${staffRosterKey(shift.staff_id, shift.staff_member_id)}|${shift.shift_date}`));
       for (const [key, liveStart] of activeStartByStaff) {
-        const shiftDate = toLocalISO(new Date(liveStart));
+        const shiftDate = toZonedISO(new Date(liveStart), attendanceTimezone);
         if (shiftDate < fromIso || shiftDate > toIso || scheduledKeys.has(`${key}|${shiftDate}`)) continue;
         const person = rosterStaff.get(key);
         if (!person) continue;
@@ -370,7 +404,7 @@ function CleaningScheduleGrid() {
           order_id: null,
         });
       }
-      setShifts(scheduleRows);
+      setShifts(projectCompletedRoleAttendance(scheduleRows, roleAttendance, "cleaning", (row) => row.staff_id || profileIdByStaffMember.get(row.staff_member_id || "") || null, attendanceTimezone));
       const shiftIds = shiftRows.map((s) => s.id);
       if (shiftIds.length > 0) {
         const taskMap = await listTasksForShifts(supabase as any, shiftIds);
@@ -400,7 +434,7 @@ function CleaningScheduleGrid() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, weekStart]);
+  }, [companyId, weekStart, tenantTimezone]);
 
   useEffect(() => {
     if (!companyId) return;
@@ -423,13 +457,21 @@ function CleaningScheduleGrid() {
       .on("postgres_changes", { event: "*", schema: "public", table: "kitchen_staff_shifts", filter: `company_id=eq.${companyId}` }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "staff_shift_tasks", filter: `company_id=eq.${companyId}` }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "user_departments" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "role_work_sessions", filter: `company_id=eq.${companyId}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "cleaning_duty_logs", filter: `company_id=eq.${companyId}` }, refresh)
       .subscribe();
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, 30000);
+    window.addEventListener("focus", refresh);
     return () => {
+      window.clearInterval(poll);
+      window.removeEventListener("focus", refresh);
       if (timer) clearTimeout(timer);
       void supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, weekStart]);
+  }, [companyId, weekStart, tenantTimezone]);
 
   const shiftIndex = useMemo(() => {
     const map: Record<string, ShiftRow[]> = {};

@@ -1,3 +1,4 @@
+import { hasRosterAttendance } from "@/services/rosterAttendanceService";
 /**
  * GET /api/cron/missed-clock-in-check
  *
@@ -19,6 +20,7 @@ import { getServiceSupabase } from "@/lib/supabase/service";
 import { requireCronAuth } from "@/lib/cronAuth";
 import { recordCronHeartbeat } from "@/lib/cronHeartbeat";
 import { withApiLogging } from "@/lib/withApiLogging";
+import { DEFAULT_TENANT_TIMEZONE } from "@/lib/localDate";
 
 
 const CRON_NAME = "missed-clock-in-check";
@@ -59,7 +61,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   // for the same human.
   const { data: rows, error } = await supabase
     .from("kitchen_shifts")
-    .select("id, company_id, staff_id, shift_date, planned_start, planned_end, actual_start, status")
+    .select("id, company_id, staff_id, staff_member_id, shift_date, planned_start, planned_end, actual_start, status")
     .eq("shift_date", todayIso)
     .eq("status", "scheduled")
     .eq("shift_type", "kitchen")
@@ -96,6 +98,17 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       // Skip shifts whose planned_start is still in the future or
       // less than 15min late.
       if (!shift.planned_start || shift.planned_start > cutoffHM) {
+        continue;
+      }
+
+      const company = await supabase.from("companies").select("timezone").eq("id", shift.company_id).maybeSingle();
+      if (company.error) throw company.error;
+      if (await hasRosterAttendance(supabase, {
+        companyId: shift.company_id, profileId: shift.staff_id,
+        staffMemberId: shift.staff_member_id,
+        date: shift.shift_date, department: "kitchen", timezone: company.data?.timezone || DEFAULT_TENANT_TIMEZONE,
+      })) {
+        skipped += 1;
         continue;
       }
 

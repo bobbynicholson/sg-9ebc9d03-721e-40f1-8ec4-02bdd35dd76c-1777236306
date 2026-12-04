@@ -3,6 +3,7 @@ import { tenantDateTime } from "@/lib/portalTime";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
@@ -42,6 +43,8 @@ import {
 } from "lucide-react";
 import { routeOptimizationService, hasValidVenueCoordinates, OptimizedRoute, UnassignedQueueOrder } from "@/services/routeOptimizationService";
 import dynamic from "next/dynamic";
+import { DriverDayItinerary } from "@/components/driver/DriverDayItinerary";
+import { LiveDriverRouteMap } from "@/components/driver/LiveDriverRouteMap";
 import driverService from "@/services/driverService";
 import { dispatchService, formatMinutesAsCountdown, minutesUntilSlaBreach } from "@/services/dispatchService";
 import { supabase } from "@/integrations/supabase/client";
@@ -88,6 +91,10 @@ function RoutePlanningInner() {
   const [planningWindow, setPlanningWindow] = useState<{ fromDate: string; toDate: string } | null>(null);
   const [drivers, setDrivers] = useState<DriverProfile[]>([]);
   const [optimizedRoutes, setOptimizedRoutes] = useState<OptimizedRoute[]>([]);
+  const [savedRoutes, setSavedRoutes] = useState<OptimizedRoute[]>([]);
+  const [savedRoutesLoading, setSavedRoutesLoading] = useState(false);
+  const [savedRouteRefresh, setSavedRouteRefresh] = useState(0);
+  const [routeViewDate, setRouteViewDate] = useState("");
   const [selectedRoute, setSelectedRoute] = useState<OptimizedRoute | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [dateRangePreset, setDateRangePreset] = useState<14 | 30 | 90 | "custom">(30);
@@ -246,6 +253,45 @@ function RoutePlanningInner() {
     loadDispatchData();
   }, [loadDispatchData]);
 
+  useEffect(() => {
+    if (!routeViewDate && planningWindow?.fromDate) setRouteViewDate(planningWindow.fromDate);
+  }, [routeViewDate, planningWindow?.fromDate]);
+
+  useEffect(() => {
+    const companyId = user?.company_id;
+    if (!companyId || !routeViewDate) return;
+    let cancelled = false;
+    setSavedRoutesLoading(true);
+    routeOptimizationService.getRoutesForDate(companyId, routeViewDate)
+      .then((routes) => {
+        if (cancelled) return;
+        const namedRoutes = routes.map((route) => ({
+          ...route,
+          driver_name: route.driver_name || drivers.find((driver) => driver.id === route.driver_id)?.full_name || "Driver",
+        }));
+        setSavedRoutes(namedRoutes);
+        setSelectedRoute((current) => {
+          const refreshed = current?.saved_route_id ? namedRoutes.find((route) => route.saved_route_id === current.saved_route_id) : null;
+          if (refreshed) return refreshed;
+          if (current?.route_date === routeViewDate && !current.saved_route_id) {
+            return namedRoutes.find((route) => route.driver_id === current.driver_id) || current;
+          }
+          return namedRoutes[0] || null;
+        });
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setSavedRoutes([]);
+        toast({
+          title: "Could not load saved routes",
+          description: error?.message || "Try refreshing the route list.",
+          variant: "destructive",
+        });
+      })
+      .finally(() => { if (!cancelled) setSavedRoutesLoading(false); });
+    return () => { cancelled = true; };
+  }, [user?.company_id, routeViewDate, drivers, savedRouteRefresh, toast]);
+
   const handleDateRangePresetChange = (value: string) => {
     if (value === "custom") {
       if (planningWindow) {
@@ -362,12 +408,12 @@ function RoutePlanningInner() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "orders", filter: `company_id=eq.${companyId}` },
-        () => { loadDispatchData(); loadBatchPairs(); },
+        () => { loadDispatchData(); loadBatchPairs(); setSavedRouteRefresh((revision) => revision + 1); },
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "driver_assignments", filter: `company_id=eq.${companyId}` },
-        () => { loadDispatchData(); loadBatchPairs(); },
+        () => { loadDispatchData(); loadBatchPairs(); setSavedRouteRefresh((revision) => revision + 1); },
       )
       .subscribe();
     return () => {
@@ -482,6 +528,7 @@ function RoutePlanningInner() {
 
       setOptimizedRoutes(named);
       if (named.length > 0) {
+        if (named[0].route_date) setRouteViewDate(named[0].route_date);
         setSelectedRoute(named[0]);
         toast({
           title: "Routes optimised",
@@ -524,6 +571,7 @@ function RoutePlanningInner() {
         r.driver_id !== route.driver_id || r.route_date !== route.route_date,
       ));
       setSelectedRoute(null);
+      setSavedRouteRefresh((revision) => revision + 1);
       emitOrderUpdated(route.stops.map((stop) => stop.order_id), "route-apply");
       loadDispatchData();
     } catch (error) {
@@ -549,7 +597,17 @@ function RoutePlanningInner() {
     && venuePinDraft.lat >= -90 && venuePinDraft.lat <= 90
     && venuePinDraft.lng >= -180 && venuePinDraft.lng <= 180;
 
-  const filteredRoutes = optimizedRoutes.filter((route) => {
+  const datePreviewRoutes = optimizedRoutes.filter((route) => route.route_date === routeViewDate);
+  const savedRoutesForSelectedDate = savedRoutes.filter((route) => route.route_date === routeViewDate);
+  const previewRoutesWithoutSaved = datePreviewRoutes.filter((preview) =>
+    !savedRoutesForSelectedDate.some((saved) => saved.driver_id === preview.driver_id && saved.route_date === preview.route_date),
+  );
+  const routesForSelectedDate = [...savedRoutesForSelectedDate, ...previewRoutesWithoutSaved];
+  const routeDriverOptions = Array.from(new Map([
+    ...drivers.map((driver) => [driver.id, { id: driver.id, full_name: driver.full_name || "Driver" }] as const),
+    ...savedRoutesForSelectedDate.map((route) => [route.driver_id, { id: route.driver_id, full_name: route.driver_name || "Driver" }] as const),
+  ]).values()).sort((a, b) => a.full_name.localeCompare(b.full_name));
+  const filteredRoutes = routesForSelectedDate.filter((route) => {
     if (driverFilter !== "all" && route.driver_id !== driverFilter) return false;
     return true;
   });
@@ -1008,26 +1066,40 @@ function RoutePlanningInner() {
                     <InfoTooltip content={"One card per route. Click Apply to lock the route in, the driver gets a notification and the orders move to their portal."} />
                   </CardTitle>
                   <CardDescription>
-                    {filteredRoutes.length} optimised route{filteredRoutes.length === 1 ? "" : "s"}
+                    {routesForSelectedDate.length} route{routesForSelectedDate.length === 1 ? "" : "s"} for {routeViewDate || "selected day"}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {optimizedRoutes.length > 0 && (
-                    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0">
-                        <label id="driver-route-filter-label" htmlFor="driver-route-filter" className="text-xs font-semibold text-slate-700">Filter routes by driver</label>
-                        <p className="text-xs text-slate-500">The selected driver&apos;s stops and map will stay in sync.</p>
-                      </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="min-w-0 space-y-1.5">
+                      <label htmlFor="driver-route-date" className="text-xs font-semibold text-slate-700">Route day</label>
+                      <Input
+                        id="driver-route-date"
+                        type="date"
+                        value={routeViewDate || planningWindow?.fromDate || ""}
+                        onChange={(event) => {
+                          setRouteViewDate(event.target.value);
+                          setDriverFilter("all");
+                          setSelectedRoute(null);
+                        }}
+                        className="h-10 bg-white text-sm"
+                      />
+                    </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <label id="driver-route-filter-label" htmlFor="driver-route-filter" className="text-xs font-semibold text-slate-700">Driver</label>
                       <Select value={driverFilter} onValueChange={(value) => {
                         setDriverFilter(value);
-                        if (value !== "all" && selectedRoute?.driver_id !== value) setSelectedRoute(null);
+                        const nextRoute = value === "all"
+                          ? routesForSelectedDate[0] || null
+                          : routesForSelectedDate.find((route) => route.driver_id === value) || null;
+                        setSelectedRoute(nextRoute);
                       }}>
                         <SelectTrigger id="driver-route-filter" aria-labelledby="driver-route-filter-label" className="h-10 w-full bg-white text-sm sm:max-w-xs">
                           <SelectValue placeholder="All drivers" />
                         </SelectTrigger>
                         <SelectContent align="start" className="w-[min(24rem,calc(100vw-2rem))]">
                           <SelectItem value="all">All drivers</SelectItem>
-                          {drivers.map((d) => (
+                          {routeDriverOptions.map((d) => (
                             <SelectItem key={d.id} value={d.id}>
                               {d.full_name || "Driver"}
                             </SelectItem>
@@ -1035,22 +1107,22 @@ function RoutePlanningInner() {
                         </SelectContent>
                       </Select>
                     </div>
-                  )}
+                  </div>
 
                   {filteredRoutes.length === 0 ? (
-                    optimizedRoutes.length > 0 ? (
+                    routesForSelectedDate.length > 0 ? (
                       <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
                         <p className="text-sm font-medium text-slate-800">No routes for this driver.</p>
-                        <p className="mt-1 text-xs text-slate-500">Choose another driver or show every optimised route.</p>
+                        <p className="mt-1 text-xs text-slate-500">Choose another driver or show every route for this day.</p>
                         <Button type="button" variant="outline" size="sm" className="mt-3 h-9" onClick={() => { setDriverFilter("all"); setSelectedRoute(null); }}>
-                          Show all routes
+                          Show all drivers
                         </Button>
                       </div>
                     ) : (
                       <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
                         <Route className="mx-auto h-8 w-8 text-slate-400" aria-hidden="true" />
-                        <p className="mt-2 text-sm font-medium text-slate-800">No routes generated yet.</p>
-                        <p className="mt-1 text-xs text-slate-500">Optimise the unassigned orders to preview routes by driver.</p>
+                        <p className="mt-2 text-sm font-medium text-slate-800">{savedRoutesLoading ? "Loading routes…" : `No saved or assigned routes for ${routeViewDate || "this day"}.`}</p>
+                        <p className="mt-1 text-xs text-slate-500">Choose another day, or optimise the unassigned deliveries to preview routes.</p>
                         <Button type="button" variant="outline" size="sm" className="mt-3 h-9" onClick={optimizeAllRoutes} disabled={optimising || routeableOrders.length === 0 || drivers.length === 0}>
                           {optimising ? <RefreshCw className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Route className="mr-1.5 h-3.5 w-3.5" />}
                           {optimising ? "Optimising…" : "Optimise routes"}
@@ -1062,9 +1134,11 @@ function RoutePlanningInner() {
                       const stats = getRouteStats(route);
                       return (
                         <Card
-                          key={`${route.driver_id}:${route.route_date || "undated"}`}
+                          key={route.saved_route_id || `${route.driver_id}:${route.route_date || "undated"}`}
                           className={`cursor-pointer transition-all ${
-                            selectedRoute?.driver_id === route.driver_id && selectedRoute?.route_date === route.route_date
+                            selectedRoute?.saved_route_id
+                              ? selectedRoute.saved_route_id === route.saved_route_id
+                              : selectedRoute?.driver_id === route.driver_id && selectedRoute?.route_date === route.route_date
                               ? "ring-2 ring-brand-primary/60 bg-brand-primary/5"
                               : "hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                           }`}
@@ -1081,7 +1155,13 @@ function RoutePlanningInner() {
                                   <p className="text-xs text-slate-500">{route.route_date ? formatLocalDate(tenantDateTime(route.route_date, "12:00")) : "Date unavailable"} · {route.stops.length} stop{route.stops.length === 1 ? "" : "s"}</p>
                                 </div>
                               </div>
-                              {route.infeasible_count != null && route.infeasible_count > 0 ? (
+                              {route.route_source === "saved" ? (
+                                <Badge className="bg-emerald-100 text-emerald-800 flex-shrink-0">
+                                  Saved{route.route_status ? ` · ${route.route_status.replace(/_/g, " ")}` : ""}
+                                </Badge>
+                              ) : route.route_source === "assigned" ? (
+                                <Badge className="bg-blue-100 text-blue-800 flex-shrink-0">Assigned</Badge>
+                              ) : route.infeasible_count != null && route.infeasible_count > 0 ? (
                                 <Badge className="bg-rose-100 text-rose-800 flex-shrink-0 gap-1">
                                   <AlertCircle className="w-3 h-3" />
                                   {route.infeasible_count} late
@@ -1101,11 +1181,11 @@ function RoutePlanningInner() {
                               </div>
                               <div className="flex items-center gap-1 text-slate-600">
                                 <Navigation className="w-3 h-3" />
-                                <span>{route.total_distance.toFixed(1)} km</span>
+                                <span>~{route.total_distance.toFixed(1)} km planned</span>
                               </div>
                               <div className="flex items-center gap-1 text-slate-600">
                                 <Clock className="w-3 h-3" />
-                                <span>{route.total_duration} min</span>
+                                <span>~{route.total_duration} min planned</span>
                               </div>
                               <div className="flex items-center gap-1 text-slate-600">
                                 <Fuel className="w-3 h-3" />
@@ -1113,17 +1193,19 @@ function RoutePlanningInner() {
                               </div>
                             </div>
 
-                            <Button
-                              size="sm"
-                              className="mt-3 h-9 w-full text-xs sm:text-sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                applyRoute(route);
-                              }}
-                            >
-                              <Save className="w-3 h-3 mr-1" />
-                              Apply &amp; notify driver
-                            </Button>
+                            {!route.saved_route_id && route.route_source !== "assigned" && (
+                              <Button
+                                size="sm"
+                                className="mt-3 h-9 w-full text-xs sm:text-sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  applyRoute(route);
+                                }}
+                              >
+                                <Save className="w-3 h-3 mr-1" />
+                                Apply &amp; notify driver
+                              </Button>
+                            )}
                           </CardContent>
                         </Card>
                       );
@@ -1135,7 +1217,10 @@ function RoutePlanningInner() {
 
             {/* Map & Details */}
             <div className="lg:col-span-2">
-              <Card className="h-[360px] sm:h-[500px] lg:h-[700px]">
+              {selectedRoute && user?.company_id && selectedRoute.route_date && (selectedRoute.route_source === "saved" || selectedRoute.route_source === "assigned") && (
+                <DriverDayItinerary key={`${selectedRoute.driver_id}:${selectedRoute.route_date}`} driverId={selectedRoute.driver_id} companyId={user.company_id} date={selectedRoute.route_date} driverName={selectedRoute.driver_name} />
+              )}
+              <Card className="flex h-[520px] flex-col sm:h-[620px] lg:h-[700px]">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <MapPin className="h-5 w-5" />
@@ -1143,21 +1228,23 @@ function RoutePlanningInner() {
                   </CardTitle>
                   <CardDescription>
                     {selectedRoute
-                      ? `Showing optimised route with ${selectedRoute.stops.length} stops`
+                      ? `Showing ${selectedRoute.route_source === "saved" ? "saved" : selectedRoute.route_source === "assigned" ? "assigned" : "optimised preview"} route · ${selectedRoute.stops.length} stops${selectedRoute.route_date ? ` · ${selectedRoute.route_date}` : ""}`
                       : "Select a route to view on map"}
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="h-[calc(100%-80px)]">
+                <CardContent className="min-h-0 flex-1">
                   {selectedRoute ? (
-                    <RouteMap route={selectedRoute} />
+                    user?.company_id && (selectedRoute.route_source === "saved" || selectedRoute.route_source === "assigned") ? (
+                      <LiveDriverRouteMap key={selectedRoute.driver_id} route={selectedRoute} companyId={user.company_id} driverId={selectedRoute.driver_id} />
+                    ) : <RouteMap route={selectedRoute} companyId={user?.company_id} />
                   ) : (
                     <div className="h-full flex items-center justify-center bg-slate-100 rounded-lg">
                       <div className="text-center">
                         <MapPin className="h-16 w-16 text-slate-400 mx-auto mb-4" />
                         <p className="text-slate-500">
-                          {optimizedRoutes.length === 0
-                            ? "Generate routes to see visualisation"
-                            : "Select a route from the list"}
+                          {routesForSelectedDate.length === 0
+                            ? "No route is available for this day"
+                            : "Select a driver route from the list"}
                         </p>
                       </div>
                     </div>
@@ -1167,10 +1254,10 @@ function RoutePlanningInner() {
 
               {/* Route Details */}
               {selectedRoute && (
-                <Card collapsible defaultOpen={false} collapseLabel="Route Details & Stops" className="mt-6">
+                <Card className="mt-6">
                   <CardHeader>
-                    <CardTitle>Route Details &amp; Stops</CardTitle>
-<CardDescription>Stop order, distances and timings for the selected route.</CardDescription>
+                    <CardTitle>Scheduled stops</CardTitle>
+                    <CardDescription>{selectedRoute.driver_name || "Driver"} ? {selectedRoute.route_date} ? {selectedRoute.stops.filter((stop) => ["delivered", "completed"].includes(stop.status)).length} of {selectedRoute.stops.length} delivered. Distances and route duration are estimates.</CardDescription>
                   </CardHeader>
                   <CardContent>
                     {selectedRoute.infeasible_count != null && selectedRoute.infeasible_count > 0 && (
@@ -1206,6 +1293,7 @@ function RoutePlanningInner() {
                             <div className="flex items-start justify-between mb-1 gap-2 flex-wrap">
                               <h4 className="font-semibold text-slate-900 truncate">{stop.client_name}</h4>
                               <div className="flex items-center gap-1.5 flex-wrap">
+                                <Badge variant="outline" className={["delivered", "completed"].includes(stop.status) ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "text-slate-700"}>{(stop.status || "Scheduled").replace(/_/g, " ")}</Badge>
                                 {stop.time_window_breach && (
                                   <Badge className="bg-rose-100 text-rose-800 border-0 text-[10px] gap-1">
                                     <AlertCircle className="w-3 h-3" />
@@ -1221,18 +1309,21 @@ function RoutePlanningInner() {
                                 </Badge>
                               </div>
                             </div>
-                            <p className="text-sm text-slate-600 mb-2 truncate">{stop.venue_address}</p>
+                            <p className="text-sm text-slate-600 mb-2 break-words">{stop.venue_address}</p>
                             <div className="flex items-center gap-4 text-xs text-slate-500 flex-wrap">
                               <span className="flex items-center gap-1">
                                 <Clock className="w-3 h-3" />
-                                Due {stop.delivery_time ? new Date(stop.delivery_time).toLocaleString("en-ZA", { dateStyle: "short", timeStyle: "short" }) : "-"}
+                                Scheduled delivery {stop.delivery_time ? new Date(stop.delivery_time).toLocaleString("en-ZA", { dateStyle: "short", timeStyle: "short" }) : "-"}
                               </span>
+                              {stop.picked_up_at && <span>Picked up {new Date(stop.picked_up_at).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}</span>}
+                              {stop.delivered_at && <span className="text-emerald-800">Delivered {new Date(stop.delivered_at).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}</span>}
+                              {stop.picked_up_at && stop.delivered_at && Date.parse(stop.delivered_at) >= Date.parse(stop.picked_up_at) && <span>Pickup to delivery: {Math.round((Date.parse(stop.delivered_at) - Date.parse(stop.picked_up_at)) / 60000)} min</span>}
                               {stop.predicted_arrival_at && (
                                 <span className={`flex items-center gap-1 tabular-nums ${
                                   stop.time_window_breach ? "text-rose-700 font-medium" : "text-brand-primary"
                                 }`}>
                                   <Clock className="w-3 h-3" />
-                                  ETA {new Date(stop.predicted_arrival_at).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}
+                                  Estimated arrival {new Date(stop.predicted_arrival_at).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}
                                   {stop.slack_minutes != null && (
                                     <span className="text-slate-500">
                                       {" "}({stop.slack_minutes >= 0 ? `${stop.slack_minutes}m slack` : `${Math.abs(stop.slack_minutes)}m late`})

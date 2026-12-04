@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getNavigationRefForPath } from "@/lib/chatbot/navigation";
+import { isLocalTrackingMode } from "@/lib/localTrackingMode";
 
 // Desk-panel shadow: layered and soft. A crisp 1px contact line plus a
 // wide low-alpha ambient makes panels feel physically seated on the
@@ -63,6 +64,10 @@ export function PortalShell({
           width === "narrow" ? "mx-auto max-w-3xl" : "max-w-none",
         )}
       >
+        {isLocalTrackingMode() && <aside aria-label="Developer GPS test mode" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 print:hidden">
+          <strong>Developer GPS test mode</strong>
+          <p className="mt-1">Locations and GPS journeys stay on this development server. Live staff locations are untouched. Other order and account actions still use the connected database.</p>
+        </aside>}
         {children}
       </div>
     </div>
@@ -250,9 +255,9 @@ export function PortalHeader({
 // breadcrumb names the page the same way the navigation does.
 const ADMIN_SEGMENT_LABELS: Record<string, string> = {
   "exceptions": "Attention center",
-  "order-assignments": "Dispatch",
+  "order-assignments": "Delivery assignments",
   "tracking": "Live operations",
-  "daily-operations": "Daily operations",
+  "daily-operations": "Tasks & schedules",
   "route-planning": "Routes",
   "financial-dashboard": "Finance overview",
   "cashflow-dashboard": "Cashflow",

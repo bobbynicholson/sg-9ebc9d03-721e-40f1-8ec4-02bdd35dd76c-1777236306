@@ -1,3 +1,5 @@
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants.js";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -212,4 +214,14 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+// Derive GPS mode from the Next command, never a manually managed hosting
+// variable. Every production build embeds "live" in both browser and API code.
+export default function configForPhase(phase) {
+  return {
+    ...nextConfig,
+    env: {
+      ...nextConfig.env,
+      NEXT_PUBLIC_TRACKING_DATA_MODE: phase === PHASE_DEVELOPMENT_SERVER ? "local-test" : "live",
+    },
+  };
+}

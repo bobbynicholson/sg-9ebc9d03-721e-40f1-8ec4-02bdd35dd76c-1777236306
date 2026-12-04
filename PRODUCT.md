@@ -32,6 +32,7 @@ Clients may require one event to be served in multiple sittings. A sitting has i
 ## Product Principles
 
 - Keep customer lead and change-request forms simple; sitting controls belong to staff.
+- Keep billing focused on catering events and ad-hoc invoices. Recurring invoice schedules do not belong in the catering navigation or invoice workflow.
 - Separate commercial approval from operational scheduling.
 - Show each team only the time-bound work it owns, while preserving one source of truth for the event.
 - Prefer explicit service, dispatch, reset, and return labels over ambiguous "collection" language.
