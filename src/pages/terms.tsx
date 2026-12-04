@@ -1,10 +1,87 @@
+import { VisitorMasthead } from "@/components/landing/VisitorMasthead";
+import { PolicyLayout } from "@/components/landing/PolicyContents";
 import Link from "next/link";
 import Head from "next/head";
-import { FileText } from "lucide-react";
 import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
+import { LandingFooter } from "@/components/landing/LandingFooter";
+import { MarketingBrand } from "@/components/landing/MarketingBrand";
 import { Reveal } from "@/components/motion/Reveal";
-import { EASE, Eyebrow } from "@/components/motion/marketing";
+import { EASE } from "@/components/motion/marketing";
+
+const POLICY_SECTIONS = [
+  {
+    "id": "agreement-to-terms",
+    "label": "1. Agreement to Terms"
+  },
+  {
+    "id": "pricing-and-payment",
+    "label": "2. Pricing and Payment"
+  },
+  {
+    "id": "currency-monitoring-and-price-adjustments",
+    "label": "3. Currency Monitoring and Price Adjustments"
+  },
+  {
+    "id": "subscription-management-and-automation",
+    "label": "4. Subscription Management and Automation"
+  },
+  {
+    "id": "cancellation-rights-and-procedures",
+    "label": "5. Cancellation Rights and Procedures"
+  },
+  {
+    "id": "account-deletion-and-data-rights",
+    "label": "6. Account Deletion and Data Rights"
+  },
+  {
+    "id": "user-accounts-and-security",
+    "label": "7. User Accounts and Security"
+  },
+  {
+    "id": "data-and-privacy",
+    "label": "8. Data and Privacy"
+  },
+  {
+    "id": "acceptable-use",
+    "label": "9. Acceptable Use"
+  },
+  {
+    "id": "service-availability",
+    "label": "10. Service Availability"
+  },
+  {
+    "id": "intellectual-property",
+    "label": "11. Intellectual Property"
+  },
+  {
+    "id": "limitation-of-liability",
+    "label": "12. Limitation of Liability"
+  },
+  {
+    "id": "indemnification",
+    "label": "13. Indemnification"
+  },
+  {
+    "id": "governing-law",
+    "label": "14. Governing Law"
+  },
+  {
+    "id": "automated-email-communications",
+    "label": "15. Automated Email Communications"
+  },
+  {
+    "id": "dispute-resolution",
+    "label": "16. Dispute Resolution"
+  },
+  {
+    "id": "changes-to-terms",
+    "label": "17. Changes to Terms"
+  },
+  {
+    "id": "contact-information",
+    "label": "18. Contact Information"
+  }
+];
 
 export default function TermsPage() {
   const schema = {
@@ -65,7 +142,7 @@ export default function TermsPage() {
   };
 
   return (
-    <>
+    <MarketingBrand>
       <Head>
         <title>Terms & Conditions - CateringMS</title>
         <meta name="description" content="Terms of Service for CateringMS. Review our subscription terms, billing policies, cancellation procedures, and user responsibilities for our catering management platform." />
@@ -77,23 +154,16 @@ export default function TermsPage() {
         />
       </Head>
       
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-50/40">
-        <Header />
+      <div className="min-h-screen bg-[#faf8f4]">
+        <Header branded />
+        <main>
+        <VisitorMasthead eyebrow="Legal" title="Terms & Conditions" description="The terms governing your account, subscription, and use of CateringMS." />
 
-        <main className="container mx-auto px-4 py-12 sm:py-16 max-w-3xl">
-          <Reveal>
-            <div className="mb-10 space-y-3">
-              <Eyebrow icon={FileText} className="w-fit border-slate-200 bg-slate-50 text-slate-700">
-                Terms of service
-              </Eyebrow>
-              <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight text-slate-900">Terms &amp; Conditions</h1>
-            </div>
-          </Reveal>
-
-          <div className="prose prose-slate max-w-none space-y-8 prose-headings:tracking-tight prose-h2:scroll-mt-24">
+        <PolicyLayout sections={POLICY_SECTIONS} related={{ href: "/privacy", label: "Read the Privacy Policy" }}>
+          <div className="prose prose-slate max-w-none space-y-6 break-words rounded-2xl border border-[var(--linen-200)] bg-white p-4 prose-headings:tracking-tight prose-h2:scroll-mt-24 sm:space-y-8 sm:p-7">
             <Reveal>
               <section>
-              <h2 className="text-2xl font-bold mb-4">1. Agreement to Terms</h2>
+              <h2 id="agreement-to-terms" className="text-2xl font-bold mb-4 scroll-mt-28">1. Agreement to Terms</h2>
               <p>
                 By accessing and using CateringMS ("the Service"), you agree to be bound by these Terms and Conditions. If you do not agree to these terms, please do not use the Service.
               </p>
@@ -102,7 +172,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-              <h2 className="text-2xl font-bold mb-4">2. Pricing and Payment</h2>
+              <h2 id="pricing-and-payment" className="text-2xl font-bold mb-4 scroll-mt-28">2. Pricing and Payment</h2>
               
               <h3 className="text-xl font-semibold mb-3 mt-4">2.1 Base Currency and Pricing</h3>
               <p>
@@ -159,7 +229,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-              <h2 className="text-2xl font-bold mb-4">3. Currency Monitoring and Price Adjustments</h2>
+              <h2 id="currency-monitoring-and-price-adjustments" className="text-2xl font-bold mb-4 scroll-mt-28">3. Currency Monitoring and Price Adjustments</h2>
               
               <h3 className="text-xl font-semibold mb-3 mt-4">3.1 Monitoring Process</h3>
               <p>
@@ -186,7 +256,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">4. Subscription Management and Automation</h2>
+                <h2 id="subscription-management-and-automation" className="text-2xl font-semibold mb-4 scroll-mt-28">4. Subscription Management and Automation</h2>
                 
                 <h3 className="text-xl font-semibold mt-4 mb-2">4.1 Automated Subscription Processes</h3>
                 <p className="text-slate-700 leading-relaxed mb-3">
@@ -245,7 +315,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">5. Cancellation Rights and Procedures</h2>
+                <h2 id="cancellation-rights-and-procedures" className="text-2xl font-semibold mb-4 scroll-mt-28">5. Cancellation Rights and Procedures</h2>
                 
                 <h3 className="text-xl font-semibold mt-4 mb-2">5.1 How to Cancel Your Subscription</h3>
                 <p className="text-slate-700 leading-relaxed mb-3">
@@ -289,7 +359,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">6. Account Deletion and Data Rights</h2>
+                <h2 id="account-deletion-and-data-rights" className="text-2xl font-semibold mb-4 scroll-mt-28">6. Account Deletion and Data Rights</h2>
                 
                 <h3 className="text-xl font-semibold mt-4 mb-2">6.1 Account Deletion Request</h3>
                 <p className="text-slate-700 leading-relaxed mb-3">
@@ -346,7 +416,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">7. User Accounts and Security</h2>
+                <h2 id="user-accounts-and-security" className="text-2xl font-semibold mb-4 scroll-mt-28">7. User Accounts and Security</h2>
                 <h3 className="text-xl font-semibold mt-4 mb-2">7.1 Account Registration</h3>
                 <p className="text-slate-700 leading-relaxed">
                   To use the Service, you must create an account with accurate and complete information. You are responsible for maintaining the confidentiality of your account credentials and for all activities that occur under your account.
@@ -366,7 +436,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">8. Data and Privacy</h2>
+                <h2 id="data-and-privacy" className="text-2xl font-semibold mb-4 scroll-mt-28">8. Data and Privacy</h2>
                 <h3 className="text-xl font-semibold mt-4 mb-2">8.1 Your Data</h3>
                 <p className="text-slate-700 leading-relaxed">
                   You retain all rights to the data you input into the Service. We do not claim ownership of your business data, customer information, or content. You grant us a limited license to use your data solely to provide and improve the Service.
@@ -391,7 +461,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">9. Acceptable Use</h2>
+                <h2 id="acceptable-use" className="text-2xl font-semibold mb-4 scroll-mt-28">9. Acceptable Use</h2>
                 <p className="text-slate-700 leading-relaxed mb-3">You agree not to:</p>
                 <ul className="list-disc pl-6 space-y-2 text-slate-700">
                   <li>Use the Service for any illegal or unauthorized purpose</li>
@@ -407,7 +477,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">10. Service Availability</h2>
+                <h2 id="service-availability" className="text-2xl font-semibold mb-4 scroll-mt-28">10. Service Availability</h2>
                 <h3 className="text-xl font-semibold mt-4 mb-2">10.1 Uptime</h3>
                 <p className="text-slate-700 leading-relaxed">
                   We strive to maintain 99.5% uptime but do not guarantee uninterrupted access. We may perform maintenance that temporarily affects availability, and will provide advance notice when possible.
@@ -422,7 +492,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">11. Intellectual Property</h2>
+                <h2 id="intellectual-property" className="text-2xl font-semibold mb-4 scroll-mt-28">11. Intellectual Property</h2>
                 <p className="text-slate-700 leading-relaxed">
                   The Service, including all software, features, functionality, and content, is owned by us and is protected by copyright, trademark, and other intellectual property laws. You may not copy, modify, distribute, or create derivative works without our explicit written permission.
                 </p>
@@ -431,7 +501,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">12. Limitation of Liability</h2>
+                <h2 id="limitation-of-liability" className="text-2xl font-semibold mb-4 scroll-mt-28">12. Limitation of Liability</h2>
                 <p className="text-slate-700 leading-relaxed">
                   To the maximum extent permitted by law, we shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including loss of profits, data, or business opportunities, arising from your use of the Service. Our total liability shall not exceed the amount you paid for the Service in the 12 months preceding the claim.
                 </p>
@@ -440,7 +510,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">13. Indemnification</h2>
+                <h2 id="indemnification" className="text-2xl font-semibold mb-4 scroll-mt-28">13. Indemnification</h2>
                 <p className="text-slate-700 leading-relaxed">
                   You agree to indemnify and hold us harmless from any claims, damages, liabilities, and expenses (including legal fees) arising from your use of the Service, your violation of these Terms, or your violation of any rights of another party.
                 </p>
@@ -449,7 +519,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">14. Governing Law</h2>
+                <h2 id="governing-law" className="text-2xl font-semibold mb-4 scroll-mt-28">14. Governing Law</h2>
                 <p className="text-slate-700 leading-relaxed">
                   These Terms shall be governed by and construed in accordance with the laws of South Africa. Any disputes arising from these Terms or the Service shall be subject to the exclusive jurisdiction of the courts of South Africa.
                 </p>
@@ -458,7 +528,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">15. Automated Email Communications</h2>
+                <h2 id="automated-email-communications" className="text-2xl font-semibold mb-4 scroll-mt-28">15. Automated Email Communications</h2>
                 <p className="text-slate-700 leading-relaxed mb-3">
                   By using our Service, you consent to receive automated transactional and service-related emails, including:
                 </p>
@@ -481,7 +551,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">16. Dispute Resolution</h2>
+                <h2 id="dispute-resolution" className="text-2xl font-semibold mb-4 scroll-mt-28">16. Dispute Resolution</h2>
                 <p className="text-slate-700 leading-relaxed mb-3">
                   If you have a billing dispute or concern:
                 </p>
@@ -499,7 +569,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">17. Changes to Terms</h2>
+                <h2 id="changes-to-terms" className="text-2xl font-semibold mb-4 scroll-mt-28">17. Changes to Terms</h2>
                 <p className="text-slate-700 leading-relaxed">
                   We reserve the right to modify these Terms at any time. We will notify you of material changes via email or through the Service. Your continued use of the Service after such notification constitutes acceptance of the modified Terms.
                 </p>
@@ -508,7 +578,7 @@ export default function TermsPage() {
 
             <Reveal>
               <section>
-                <h2 className="text-2xl font-semibold mb-4">18. Contact Information</h2>
+                <h2 id="contact-information" className="text-2xl font-semibold mb-4 scroll-mt-28">18. Contact Information</h2>
                 <p className="text-slate-700 leading-relaxed mb-3">
                   If you have any questions about these Terms of Service, please contact us. You can also learn more about our platform on our <Link href="/blog" className="text-slate-600 underline decoration-slate-200 underline-offset-2 transition-colors duration-150 hover:text-slate-700 hover:decoration-slate-400">blog</Link> or explore <Link href="/features" className="text-slate-600 underline decoration-slate-200 underline-offset-2 transition-colors duration-150 hover:text-slate-700 hover:decoration-slate-400">detailed features</Link>:
                 </p>
@@ -532,9 +602,10 @@ export default function TermsPage() {
               </section>
             </Reveal>
           </div>
+        </PolicyLayout>
         </main>
-        <Footer />
+        <LandingFooter branded />
       </div>
-    </>
+    </MarketingBrand>
   );
 }

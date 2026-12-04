@@ -17,7 +17,7 @@ export function LandingAccountMenu({ email, dashboardPath, onSignOut }: {
   return (
     <>
       <RoleSwitcher variant="compact" showLabel={false} />
-      <Button asChild className="rounded-full bg-amber-800 px-5 font-semibold text-white hover:bg-amber-900">
+      <Button asChild className="rounded-full bg-brand-primary px-5 font-semibold text-primary-foreground hover:bg-[var(--brand-primary-hover)]">
         <Link href={dashboardPath}>Dashboard</Link>
       </Button>
       <DropdownMenu>

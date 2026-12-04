@@ -1,3 +1,5 @@
+import { VisitorMasthead } from "@/components/landing/VisitorMasthead";
+import { visitorContainer, VisitorActions } from "@/components/landing/VisitorGuide";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -15,6 +17,7 @@ import Link from "next/link";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/Reveal";
 import { EASE, cardBase, btnPress } from "@/components/motion/marketing";
 import { LandingFooter } from "@/components/landing/LandingFooter";
+import { MarketingBrand, DEMO_REQUEST_PATH } from "@/components/landing/MarketingBrand";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 
 interface DemoPortal {
@@ -114,30 +117,18 @@ const DEMO_PORTALS: DemoPortal[] = [
 
 export default function DemoPage() {
   return (
-    <div className="font-body min-h-screen bg-stone-50 text-stone-900">
-      <LandingHeader />
+    <MarketingBrand>
+      <LandingHeader branded />
 
-      {/* ===================== HERO ===================== */}
+      <main>
+      <VisitorMasthead eyebrow="Live demo" title="Book a live CateringMS demo" description="Walk through a catering job with our team, from quoting and kitchen prep to delivery and client follow-up. Let us know which roles you want to see." />
       <section className="border-b border-stone-200 bg-white">
-        <div className="mx-auto max-w-3xl px-4 pb-14 pt-20 text-center sm:px-6 md:pb-20 md:pt-28 lg:px-8">
-          <Stagger gap={0.07}>
-            <StaggerItem>
-              <h1 className="text-balance font-display text-4xl font-medium leading-[1.05] tracking-tight text-stone-900 sm:text-5xl lg:text-[clamp(3.25rem,5.5vw,4.5rem)]">
-                Explore CateringMS Portals
-              </h1>
-            </StaggerItem>
-
-            <StaggerItem>
-              <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-stone-700 sm:text-xl">
-                Test drive our complete catering management system. Each portal is designed for specific roles in your catering business.
-              </p>
-            </StaggerItem>
-          </Stagger>
-
-          <Reveal className="mx-auto mt-9 max-w-2xl" delay={0.05}>
+        <div className={visitorContainer + " grid items-center gap-2 py-4 sm:py-6 lg:grid-cols-[1fr_1fr] lg:gap-6"}>
+          <div className="min-w-0"><VisitorActions label="Start here" actions={[{ label: "Request a live demo", href: DEMO_REQUEST_PATH }, { label: "Watch the team walkthrough", href: "/#product-tour" }, { label: "See team portals", href: "#demo-roles" }]} /></div>
+          <Reveal className="min-w-0" delay={0.05}>
             <Alert className="border-amber-200 bg-amber-50 text-left">
               <AlertDescription className="text-stone-800">
-                <strong className="font-semibold text-stone-900">Demo access:</strong> Public demo logins are temporarily disabled while we verify the demo workspace is isolated from live integrations and company data. Contact us for a guided walkthrough.
+                <strong className="font-semibold text-stone-900">Demo access:</strong> Public demo logins are temporarily disabled while we verify the demo workspace is isolated from live integrations and company data. <Link href={DEMO_REQUEST_PATH} className="font-semibold underline">Request a guided walkthrough</Link>.
               </AlertDescription>
             </Alert>
           </Reveal>
@@ -145,8 +136,8 @@ export default function DemoPage() {
       </section>
 
       {/* ===================== PORTAL CARDS ===================== */}
-      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 md:py-28 lg:px-8">
-        <Reveal className="mx-auto mb-16 max-w-3xl text-center">
+      <section id="demo-roles" className={visitorContainer + " scroll-mt-28 py-10 sm:py-12 lg:py-16"}>
+        <Reveal className="mb-6 max-w-3xl sm:mb-8">
           <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-stone-900 md:text-4xl">
             One platform, every role connected
           </h2>
@@ -155,7 +146,7 @@ export default function DemoPage() {
           </p>
         </Reveal>
 
-        <Stagger className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">
+        <Stagger className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {DEMO_PORTALS.map((portal) => {
             const Icon = portal.icon;
 
@@ -164,7 +155,7 @@ export default function DemoPage() {
                 <Card className={`${cardBase} flex h-full flex-col border-stone-200 hover:border-amber-200`}>
                   <CardHeader>
                     <div className="mb-4 flex items-center gap-3">
-                      <Icon className="h-7 w-7 flex-shrink-0 text-amber-600" />
+                      <Icon className="h-7 w-7 flex-shrink-0 text-brand-primary" />
                       <CardTitle className="font-display text-xl text-stone-900">{portal.name}</CardTitle>
                     </div>
                     <CardDescription className="text-sm leading-relaxed text-stone-600">
@@ -180,7 +171,7 @@ export default function DemoPage() {
                       <ul className="space-y-2">
                         {portal.features.slice(0, 4).map((feature, idx) => (
                           <li key={idx} className="flex items-start gap-2 text-sm text-stone-700">
-                            <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
+                            <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-brand-primary" />
                             <span>{feature}</span>
                           </li>
                         ))}
@@ -195,8 +186,8 @@ export default function DemoPage() {
                       </p>
                     </div>
 
-                    <Link href="/contact">
-                      <Button className={`w-full bg-amber-600 text-white hover:bg-amber-700 ${btnPress}`}>
+                    <Link href={DEMO_REQUEST_PATH}>
+                      <Button className={`w-full bg-brand-primary text-primary-foreground hover:bg-[var(--brand-primary-hover)] ${btnPress}`}>
                         Request a guided demo
                       </Button>
                     </Link>
@@ -209,18 +200,18 @@ export default function DemoPage() {
       </section>
 
       {/* ===================== FINAL CTA ===================== */}
-      <section className="px-4 pb-24 sm:px-6 lg:px-8">
-        <Reveal className="mx-auto max-w-6xl rounded-3xl bg-stone-950 px-6 py-16 text-center shadow-xl sm:px-12 md:py-20">
+      <section className="px-4 pb-12 sm:px-6 sm:pb-16 lg:px-8">
+        <Reveal className="mx-auto max-w-6xl rounded-3xl border border-[var(--linen-200)] bg-[var(--ember-50)] px-5 py-10 text-center sm:px-12 sm:py-14">
           <div className="mx-auto max-w-3xl">
-            <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-[var(--ink-950)] sm:text-4xl">
               Ready to Transform Your Catering Business?
             </h2>
-            <p className="mx-auto mt-5 max-w-2xl text-pretty text-lg text-stone-300">
+            <p className="mx-auto mt-5 max-w-2xl text-pretty text-lg text-[var(--linen-600)]">
               Our team will help set up your company workspace and show you the right plan for your operation.
             </p>
             <div className="mt-8 flex justify-center">
-              <Link href="/contact">
-                <Button size="lg" className={`group h-12 rounded-full bg-amber-500 px-9 text-base font-semibold text-stone-950 shadow-lg hover:bg-amber-400 ${btnPress}`}>
+              <Link href={DEMO_REQUEST_PATH}>
+                <Button size="lg" className={`group h-12 rounded-full bg-brand-primary px-9 text-base font-semibold text-primary-foreground shadow-lg hover:bg-[var(--brand-primary-hover)] ${btnPress}`}>
                   Talk to our team
                   <ArrowRight className={`ml-2 h-5 w-5 transition-transform duration-200 ${EASE} group-hover:translate-x-0.5`} />
                 </Button>
@@ -229,7 +220,8 @@ export default function DemoPage() {
           </div>
         </Reveal>
       </section>
-      <LandingFooter />
-    </div>
+      </main>
+      <LandingFooter branded />
+    </MarketingBrand>
   );
 }

@@ -1,7 +1,8 @@
+import { MarketingPage } from "@/components/landing/MarketingPage";
+import { VisitorCards, visitorSection } from "@/components/landing/VisitorGuide";
 import { useState, useEffect } from "react";
 import { useFuzzyItems } from "@/hooks/useFuzzySearch";
 import { useAuth } from "@/contexts/authContextCore";
-import { useRouter } from "next/router";
 import Head from "next/head";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
-import { Plus, Search, MessageSquare, Clock, Send, ArrowLeft, Lock } from "lucide-react";
+import { Plus, Search, MessageSquare, Clock, Send, ArrowLeft } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/Reveal";
@@ -27,7 +28,6 @@ type SupportTicket = Database["public"]["Tables"]["support_tickets"]["Row"];
 export default function SupportPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const router = useRouter();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -136,31 +136,15 @@ export default function SupportPage() {
   );
 
   if (!user) {
-    return (
-      <>
-        <Header />
-        <div className="font-body flex min-h-screen items-center justify-center bg-stone-50 px-4 text-stone-900">
-          <Reveal className="w-full max-w-sm">
-            <div className={`${cardBase} p-8 text-center`}>
-              <div className="mx-auto mb-6 inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                <Lock className="h-6 w-6" />
-              </div>
-              <h1 className="font-display text-2xl font-semibold tracking-tight text-balance text-stone-900">
-                Sign in to view support
-              </h1>
-              <p className="mt-3 text-stone-600">Your tickets and conversations live behind your account.</p>
-              <Button
-                onClick={() => router.push("/auth/login")}
-                className={`mt-7 h-11 w-full rounded-full bg-amber-600 font-semibold text-white hover:bg-amber-700 ${btnPress}`}
-              >
-                Sign In
-              </Button>
-            </div>
-          </Reveal>
-        </div>
-        <Footer />
-      </>
-    );
+    return <MarketingPage title="How can we help?" eyebrow="CateringMS support" description="Open your support tickets, find a how-to guide, or contact the team for help getting started." showActions={false}>
+      <div className={visitorSection}>
+        <VisitorCards label="Get help" items={[
+          { title: "Support tickets", copy: "Sign in to view your existing support conversations or open a ticket from your account.", action: { label: "Sign in to support", href: "/auth/login" } },
+          { title: "How-to guides", copy: "Find short walkthroughs for setup, quoting, prep, delivery and other day-to-day tasks.", action: { label: "Browse the guides", href: "/page/how-to" } },
+          { title: "Can't get into your account?", copy: "Contact the team if you cannot sign in or have a question before setting up a workspace.", action: { label: "Contact CateringMS", href: "/contact#contact-form" } },
+        ]} />
+      </div>
+    </MarketingPage>;
   }
 
   if (selectedTicket) {

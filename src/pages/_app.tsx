@@ -3,7 +3,8 @@ import type { AppProps } from "next/app";
 import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/router";
-import { Fraunces, Inter } from "next/font/google";
+import Head from "next/head";
+import { Fraunces, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import type { InitialBranding } from "@/lib/branding/serverBrandingForSlug";
 import { ThemeProvider } from "@/contexts/ThemeProvider";
 import { NoIndexMeta } from "@/components/NoIndexMeta";
@@ -36,6 +37,8 @@ const fraunces = Fraunces({
 // Clean, neutral body sans for marketing surfaces (opt-in via `font-body`).
 // Self-hosted by next/font. Pairs with Fraunces for a modern, warm, editorial
 // voice - without changing the default app/dashboard font.
+const marketingDisplay = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-marketing-display", display: "swap", preload: false });
+
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-body",
@@ -261,9 +264,11 @@ export default function App({ Component, pageProps }: AppProps) {
     };
   }, [onMarketingPage, router.events]);
 
+  const publicMarketingTheme = onMarketingPage || router.pathname === "/company-signup";
   const page = <Component {...pageProps} />;
   return (
-    <div className={`${fraunces.variable} ${inter.variable}`}>
+    <div className={[fraunces.variable, inter.variable, publicMarketingTheme ? marketingDisplay.variable + " public-marketing-theme" : ""].filter(Boolean).join(" ")}>
+      {publicMarketingTheme && <Head><link key="marketing-icon" rel="icon" type="image/svg+xml" sizes="any" href="/icons/cateringms-ring-favicon.svg?v=2" /></Head>}
       <NoIndexMeta />
       <ThemeProvider>
         {onMarketingPage

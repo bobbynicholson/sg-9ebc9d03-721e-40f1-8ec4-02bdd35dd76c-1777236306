@@ -1,4 +1,7 @@
 import Link from "next/link";
+import brand from "../CateringHomeBrand.module.css";
+import layout from "./HomeLayout.module.css";
+import { LeadButtons } from "../MarketingBrand";
 import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/motion/Reveal";
@@ -16,7 +19,8 @@ const ASSURANCES = [
   "Dedicated support included",
 ];
 
-export function FinalCtaSection() {
+export function FinalCtaSection({ branded = false }: { branded?: boolean } = {}) {
+  if (branded) return <section className={layout.section}><div className={layout.container}><div className="grid overflow-hidden rounded-[24px] bg-[#fff3ea] md:grid-cols-[1.1fr_.9fr]"><div className="self-center p-6 sm:p-10"><h2 className="font-display text-3xl font-bold md:text-4xl">Get every event under control.</h2><p className="mb-6 mt-3 text-[#5e5850]">Start your free trial, or book a live demo and we will show you around.</p><LeadButtons /></div><Photo src={IMG.cta} alt="" className="min-h-44" sizes="(min-width: 768px) 50vw, 100vw" /></div></div></section>;
   return (
     <section className="px-4 pb-20 md:pb-24">
       <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-stone-950 px-6 py-16 text-center shadow-2xl sm:px-12 md:py-20">
@@ -44,10 +48,10 @@ export function FinalCtaSection() {
             <Button
               asChild
               size="lg"
-              className={`group w-full px-9 sm:w-auto ${amberBtn}`}
+              className={`group w-full px-9 sm:w-auto ${amberBtn} ${branded ? brand.primary : ""}`}
             >
-              <Link href="/contact">
-                Talk to our team
+              <Link href={branded ? "/company-signup" : "/contact"}>
+                {branded ? "Start free trial" : "Talk to our team"}
                 <ArrowRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
             </Button>
@@ -57,18 +61,18 @@ export function FinalCtaSection() {
               variant="outline"
               className={`px-9 ${heroOutlineBtn}`}
             >
-              <Link href="/demo">Explore the demo</Link>
+              <Link href={branded ? "/contact#subject" : "/demo"}>{branded ? "Book a live demo" : "Explore the demo"}</Link>
             </Button>
           </div>
 
-          <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm text-stone-300">
+          {!branded && <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm text-stone-300">
             {ASSURANCES.map((item) => (
               <div key={item} className="flex items-center gap-2">
                 <Check className="h-4 w-4 flex-shrink-0 text-amber-400" />
                 <span>{item}</span>
               </div>
             ))}
-          </div>
+          </div>}
         </div>
       </Reveal>
     </section>

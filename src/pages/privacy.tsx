@@ -1,12 +1,74 @@
+import { VisitorMasthead } from "@/components/landing/VisitorMasthead";
+import { PolicyLayout } from "@/components/landing/PolicyContents";
 import Link from "next/link";
 import Head from "next/head";
 import { Shield } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
 import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
+import { LandingFooter } from "@/components/landing/LandingFooter";
+import { MarketingBrand } from "@/components/landing/MarketingBrand";
 import { Reveal } from "@/components/motion/Reveal";
 import { EASE, Eyebrow } from "@/components/motion/marketing";
+
+const POLICY_SECTIONS = [
+  {
+    "id": "introduction",
+    "label": "1. Introduction"
+  },
+  {
+    "id": "information-we-collect",
+    "label": "2. Information We Collect"
+  },
+  {
+    "id": "how-we-use-your-information",
+    "label": "3. How We Use Your Information"
+  },
+  {
+    "id": "how-we-share-your-information",
+    "label": "4. How We Share Your Information"
+  },
+  {
+    "id": "data-security",
+    "label": "5. Data Security"
+  },
+  {
+    "id": "data-retention",
+    "label": "6. Data Retention"
+  },
+  {
+    "id": "your-privacy-rights",
+    "label": "7. Your Privacy Rights"
+  },
+  {
+    "id": "children-s-privacy",
+    "label": "8. Children's Privacy"
+  },
+  {
+    "id": "international-data-transfers",
+    "label": "9. International Data Transfers"
+  },
+  {
+    "id": "third-party-links",
+    "label": "10. Third-Party Links"
+  },
+  {
+    "id": "marketing-communications",
+    "label": "11. Marketing Communications"
+  },
+  {
+    "id": "popia-compliance-south-africa",
+    "label": "12. POPIA Compliance (South Africa)"
+  },
+  {
+    "id": "changes-to-this-privacy-policy",
+    "label": "13. Changes to This Privacy Policy"
+  },
+  {
+    "id": "contact-us",
+    "label": "14. Contact Us"
+  }
+];
 
 export default function PrivacyPage() {
   const schema = {
@@ -67,7 +129,7 @@ export default function PrivacyPage() {
   };
 
   return (
-    <>
+    <MarketingBrand>
       <Head>
         <title>Privacy policy - CateringMS</title>
         <meta name="description" content="Privacy Policy for CateringMS. Learn how we collect, use, protect, and manage your personal information in compliance with POPIA and international data protection laws." />
@@ -79,27 +141,27 @@ export default function PrivacyPage() {
         />
       </Head>
 
-      <Header />
+      <Header branded />
 
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-50/40">
-        <div className="container mx-auto px-4 py-12 sm:py-16 max-w-3xl">
+      <main className="min-h-screen bg-[#faf8f4]">
+        <VisitorMasthead eyebrow="Legal" title="Privacy Policy" description="How CateringMS handles personal information and where to find your rights and contact options." />
+        <PolicyLayout sections={POLICY_SECTIONS} related={{ href: "/page/cookies", label: "Cookies and browser settings" }}>
           <Card className={`border border-slate-200/70 shadow-xl shadow-slate-900/[0.04] transition-shadow duration-300 ${EASE} hover:shadow-2xl hover:shadow-slate-900/[0.06]`}>
             <Reveal>
               <CardHeader className="space-y-3 pb-8">
                 <Eyebrow icon={Shield} className="w-fit border-slate-200 bg-slate-50 text-slate-700">
                   Privacy &amp; data protection
                 </Eyebrow>
-                <CardTitle className="text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900">Privacy Policy</CardTitle>
                 <p className="text-sm text-slate-500">Last updated: {new Date().toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" })}</p>
                 <p className="text-sm text-slate-600">
                   Learn about our <Link href="/features" className="text-slate-600 underline decoration-slate-200 underline-offset-2 transition-colors duration-150 hover:text-slate-700 hover:decoration-slate-400">secure platform features</Link> or read about <Link href="/blog/common-catering-problems-and-solutions" className="text-slate-600 underline decoration-slate-200 underline-offset-2 transition-colors duration-150 hover:text-slate-700 hover:decoration-slate-400">software benefits</Link> on our blog.
                 </p>
               </CardHeader>
             </Reveal>
-            <CardContent className="prose prose-slate max-w-none space-y-6 prose-headings:tracking-tight prose-h2:scroll-mt-24">
+            <CardContent className="prose prose-slate max-w-none space-y-6 break-words px-4 prose-headings:tracking-tight prose-h2:scroll-mt-24 sm:px-7">
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">1. Introduction</h2>
+                <h2 id="introduction" className="text-2xl font-semibold mb-4 scroll-mt-28">1. Introduction</h2>
                 <p className="text-slate-700 leading-relaxed">
                   Welcome to the Catering Management Platform. We are committed to protecting your privacy and ensuring the security of your personal information. This Privacy Policy explains how we collect, use, disclose, and safeguard your data when you use our Service.
                 </p>
@@ -111,7 +173,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">2. Information We Collect</h2>
+                <h2 id="information-we-collect" className="text-2xl font-semibold mb-4 scroll-mt-28">2. Information We Collect</h2>
                 <h3 className="text-xl font-semibold mt-4 mb-2">2.1 Information You Provide</h3>
                 <p className="text-slate-700 leading-relaxed mb-3">We collect information that you voluntarily provide when you:</p>
                 <ul className="list-disc pl-6 space-y-2 text-slate-700">
@@ -131,7 +193,7 @@ export default function PrivacyPage() {
                   <li>Location data (if you enable GPS tracking features for drivers)</li>
                 </ul>
 
-                <h3 className="text-xl font-semibold mt-4 mb-2">2.3 Cookies and Tracking Technologies</h3>
+                <h3 id="cookies-and-tracking" className="scroll-mt-28 text-xl font-semibold mt-4 mb-2">2.3 Cookies and Tracking Technologies</h3>
                 <p className="text-slate-700 leading-relaxed">
                   We use cookies and similar tracking technologies to enhance your experience, analyze usage patterns, and improve the Service. You can control cookie settings through your browser preferences.
                 </p>
@@ -140,7 +202,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">3. How We Use Your Information</h2>
+                <h2 id="how-we-use-your-information" className="text-2xl font-semibold mb-4 scroll-mt-28">3. How We Use Your Information</h2>
                 <p className="text-slate-700 leading-relaxed mb-3">We use the collected information for the following purposes:</p>
                 <ul className="list-disc pl-6 space-y-2 text-slate-700">
                   <li><strong>Service Delivery:</strong> To provide, operate, and maintain the Service</li>
@@ -157,7 +219,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">4. How We Share Your Information</h2>
+                <h2 id="how-we-share-your-information" className="text-2xl font-semibold mb-4 scroll-mt-28">4. How We Share Your Information</h2>
                 <p className="text-slate-700 leading-relaxed mb-3">We do not sell your personal information. We may share your information in the following circumstances:</p>
 
                 <h3 className="text-xl font-semibold mt-4 mb-2">4.1 Service Providers</h3>
@@ -190,7 +252,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">5. Data Security</h2>
+                <h2 id="data-security" className="text-2xl font-semibold mb-4 scroll-mt-28">5. Data Security</h2>
                 <p className="text-slate-700 leading-relaxed mb-3">We implement industry-standard security measures to protect your information. Read more about <Link href="/blog/common-catering-problems-and-solutions" className="text-slate-600 underline decoration-slate-200 underline-offset-2 transition-colors duration-150 hover:text-slate-700 hover:decoration-slate-400">security benefits</Link> of our platform, including:</p>
                 <ul className="list-disc pl-6 space-y-2 text-slate-700">
                   <li>Encryption of data in transit (HTTPS/TLS)</li>
@@ -207,7 +269,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">6. Data Retention</h2>
+                <h2 id="data-retention" className="text-2xl font-semibold mb-4 scroll-mt-28">6. Data Retention</h2>
                 <p className="text-slate-700 leading-relaxed">
                   We retain your personal information for as long as necessary to provide the Service and fulfill the purposes outlined in this Privacy Policy. When you cancel your account, we retain your data for 30 days to allow for account recovery. After this period, we permanently delete your data, except where required by law to retain it longer.
                 </p>
@@ -219,7 +281,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">7. Your Privacy Rights</h2>
+                <h2 id="your-privacy-rights" className="text-2xl font-semibold mb-4 scroll-mt-28">7. Your Privacy Rights</h2>
                 <p className="text-slate-700 leading-relaxed mb-3">Depending on your location, you may have the following rights:</p>
                 <ul className="list-disc pl-6 space-y-2 text-slate-700">
                   <li><strong>Access:</strong> Request a copy of your personal information</li>
@@ -238,7 +300,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">8. Children's Privacy</h2>
+                <h2 id="children-s-privacy" className="text-2xl font-semibold mb-4 scroll-mt-28">8. Children's Privacy</h2>
                 <p className="text-slate-700 leading-relaxed">
                   The Service is not intended for children under 18 years of age. We do not knowingly collect personal information from children. If you believe we have collected information from a child, please contact us immediately, and we will delete such information.
                 </p>
@@ -247,7 +309,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">9. International Data Transfers</h2>
+                <h2 id="international-data-transfers" className="text-2xl font-semibold mb-4 scroll-mt-28">9. International Data Transfers</h2>
                 <p className="text-slate-700 leading-relaxed">
                   Your information may be transferred to and processed in countries other than South Africa. These countries may have different data protection laws. By using the Service, you consent to such transfers. We ensure appropriate safeguards are in place to protect your information in accordance with this Privacy Policy.
                 </p>
@@ -256,7 +318,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">10. Third-Party Links</h2>
+                <h2 id="third-party-links" className="text-2xl font-semibold mb-4 scroll-mt-28">10. Third-Party Links</h2>
                 <p className="text-slate-700 leading-relaxed">
                   The Service may contain links to third-party websites or services. We are not responsible for the privacy practices of these third parties. We encourage you to review their privacy policies before providing any information.
                 </p>
@@ -265,7 +327,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">11. Marketing Communications</h2>
+                <h2 id="marketing-communications" className="text-2xl font-semibold mb-4 scroll-mt-28">11. Marketing Communications</h2>
                 <p className="text-slate-700 leading-relaxed">
                   We may send you marketing emails about new features, promotions, and updates. You can opt out of marketing communications at any time by clicking the unsubscribe link in our emails or by adjusting your account settings. Note that you cannot opt out of transactional emails related to your account or subscription.
                 </p>
@@ -274,7 +336,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">12. POPIA Compliance (South Africa)</h2>
+                <h2 id="popia-compliance-south-africa" className="text-2xl font-semibold mb-4 scroll-mt-28">12. POPIA Compliance (South Africa)</h2>
                 <p className="text-slate-700 leading-relaxed">
                   We comply with the Protection of Personal Information Act (POPIA) of South Africa. We process your information lawfully, transparently, and for specific purposes. You have the right to file a complaint with the Information Regulator if you believe we have violated your privacy rights.
                 </p>
@@ -283,7 +345,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">13. Changes to This Privacy Policy</h2>
+                <h2 id="changes-to-this-privacy-policy" className="text-2xl font-semibold mb-4 scroll-mt-28">13. Changes to This Privacy Policy</h2>
                 <p className="text-slate-700 leading-relaxed">
                   We may update this Privacy Policy from time to time. We will notify you of material changes by email or through a prominent notice on the Service. The "Last updated" date at the top of this policy indicates when it was last revised. Your continued use of the Service after such notification constitutes acceptance of the updated Privacy Policy.
                 </p>
@@ -292,7 +354,7 @@ export default function PrivacyPage() {
 
               <Reveal>
                 <section>
-                <h2 className="text-2xl font-semibold mb-4">14. Contact Us</h2>
+                <h2 id="contact-us" className="text-2xl font-semibold mb-4 scroll-mt-28">14. Contact Us</h2>
                 <p className="text-slate-700 leading-relaxed mb-4">
                   If you have questions, concerns, or requests regarding this Privacy Policy or our data practices, please contact us. You can also explore our <Link href="/pricing" className="text-slate-600 underline decoration-slate-200 underline-offset-2 transition-colors duration-150 hover:text-slate-700 hover:decoration-slate-400">pricing plans</Link> or read <Link href="/blog" className="text-slate-600 underline decoration-slate-200 underline-offset-2 transition-colors duration-150 hover:text-slate-700 hover:decoration-slate-400">helpful guides</Link> on our blog:
                 </p>
@@ -315,10 +377,10 @@ export default function PrivacyPage() {
               </Reveal>
             </CardContent>
           </Card>
-        </div>
-      </div>
+        </PolicyLayout>
+      </main>
 
-      <Footer />
-    </>
+      <LandingFooter branded />
+    </MarketingBrand>
   );
 }

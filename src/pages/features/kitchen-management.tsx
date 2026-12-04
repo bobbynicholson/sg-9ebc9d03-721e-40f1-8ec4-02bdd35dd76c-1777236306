@@ -1,3 +1,5 @@
+import heroBrand from "@/components/landing/CateringHomeBrand.module.css";
+import { visitorContainer } from "@/components/landing/VisitorGuide";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,7 +10,8 @@ import {
   Users
 } from "lucide-react";
 import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
+import { LandingFooter } from "@/components/landing/LandingFooter";
+import { MarketingBrand } from "@/components/landing/MarketingBrand";
 import Head from "next/head";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/Reveal";
 import { EASE, btnPress } from "@/components/motion/marketing";
@@ -42,33 +45,31 @@ export default function KitchenManagementPage() {
   ];
 
   return (
-    <>
+    <MarketingBrand>
       <Head>
         <title>Kitchen production management - CateringMS</title>
-        <meta name="description" content="Smart prep lists, order coordination, and production workflows for your kitchen team. Reduce prep time by 30% with automated kitchen management." />
+        <meta name="description" content="Smart prep lists, order coordination, and production workflows for your kitchen team." />
         <meta name="keywords" content="kitchen management, food production, prep lists, catering kitchen, workflow optimization, team coordination" />
         <link rel="canonical" href="https://cateringms.com/features/kitchen-management" />
       </Head>
 
-      <Header />
+      <Header branded />
 
       <div className="font-body min-h-screen bg-stone-50 text-stone-900">
         {/* ===================== HERO ===================== */}
-        <section className="relative overflow-hidden border-b border-stone-200 bg-white">
-          {/* Single warm wash anchored at the top - solid colour, no glass. */}
-          <div className="pointer-events-none absolute inset-x-0 -top-40 h-[480px] bg-[radial-gradient(60%_60%_at_50%_0%,rgba(245,158,11,0.10),transparent)]" />
+        <section className={heroBrand.marketingHero}>
 
-          <div className="relative mx-auto max-w-6xl px-4 py-20 md:py-28">
+          <div className={visitorContainer + " relative py-10 sm:py-12 lg:py-16"}>
             <Stagger className="mx-auto max-w-3xl text-center" gap={0.07}>
               <StaggerItem>
-                <h1 className="text-balance font-display text-4xl font-medium leading-[1.06] tracking-tight text-stone-900 sm:text-5xl lg:text-[clamp(3rem,5vw,4.5rem)]">
+                <h1 className="text-balance font-display text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
                   Turn kitchen chaos into{" "}
-                  <em className="font-semibold not-italic text-amber-700">smooth operations</em>
+                  <em className="font-semibold not-italic text-[var(--brand-accent)]">smooth operations</em>
                 </h1>
               </StaggerItem>
 
               <StaggerItem>
-                <p className="mx-auto mt-6 max-w-2xl text-balance text-lg leading-relaxed text-stone-600 sm:text-xl">
+                <p className="mx-auto mt-6 max-w-2xl text-balance text-lg leading-relaxed text-[var(--ink-200)] sm:text-xl">
                   Smart prep schedules, automated shopping lists, and team coordination that keeps your kitchen running efficiently
                 </p>
               </StaggerItem>
@@ -98,7 +99,7 @@ export default function KitchenManagementPage() {
         </section>
 
         {/* ===================== EVERYONE KNOWS WHAT TO DO ===================== */}
-        <section className="mx-auto max-w-6xl px-4 py-20 md:py-28">
+        <section className={visitorContainer + " py-10 sm:py-12 lg:py-16"}>
           <div className="grid items-center gap-12 md:grid-cols-2">
             <Reveal>
               <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-stone-900 md:text-4xl">
@@ -110,7 +111,7 @@ export default function KitchenManagementPage() {
               <Stagger className="mt-8 space-y-4" gap={0.06}>
                 {features.map((feature, i) => (
                   <StaggerItem key={i} className="flex items-start gap-3">
-                    <CheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+                    <CheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-brand-primary" />
                     <span className="text-stone-700">{feature}</span>
                   </StaggerItem>
                 ))}
@@ -119,38 +120,15 @@ export default function KitchenManagementPage() {
 
             {/* Editorial stat panel - solid figure, no gradient text. */}
             <Reveal delay={0.08}>
-              <figure className="rounded-3xl border border-stone-200 bg-white p-10 shadow-sm">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-display text-6xl font-semibold tracking-tight text-stone-900">30-35</span>
-                  <span className="font-display text-3xl font-semibold text-amber-700">%</span>
-                </div>
-                <figcaption className="mt-4">
-                  <p className="text-xl font-semibold text-stone-900">Faster prep times</p>
-                  <p className="mt-2 text-sm leading-relaxed text-stone-600">
-                    Optimized workflows reduce kitchen prep by roughly a third.
-                  </p>
-                </figcaption>
-                <div className="mt-8 space-y-3">
-                  {[
-                    "Prep timed backwards from service",
-                    "Shopping lists built from the menu",
-                    "Every station sees its own tasks",
-                  ].map((line) => (
-                    <div key={line} className="flex items-center gap-3 text-sm text-stone-700">
-                      <CheckCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                      {line}
-                    </div>
-                  ))}
-                </div>
-              </figure>
+              <aside className="rounded-[20px] border border-[#e6e0d6] bg-white p-5 sm:p-7"><h3 className="font-display text-xl font-bold">In your workspace</h3><p className="mt-3 leading-relaxed text-[#5e5850]">Check prep quantities and dietary notes against the current event plan.</p></aside>
             </Reveal>
           </div>
         </section>
 
         {/* ===================== BENEFITS ===================== */}
-        <section className="bg-white py-20 md:py-28">
-          <div className="mx-auto max-w-6xl px-4">
-            <Reveal className="mx-auto mb-16 max-w-3xl text-center">
+        <section className="bg-white py-10 sm:py-12 lg:py-16">
+          <div className={visitorContainer}>
+            <Reveal className="mb-6 max-w-3xl sm:mb-8">
               <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-stone-900 md:text-5xl">
                 Production that runs like clockwork
               </h2>
@@ -163,8 +141,8 @@ export default function KitchenManagementPage() {
                 <StaggerItem key={i}>
                   <div className={`flex h-full flex-col rounded-2xl border border-stone-200 bg-white p-7 shadow-sm transition-[border-color,box-shadow] duration-300 ${EASE} hover:border-amber-200 hover:shadow-md`}>
                     <div className="flex items-center justify-between">
-                      <benefit.icon className="h-7 w-7 text-amber-600" />
-                      <span className="font-display text-3xl font-semibold tabular-nums text-stone-200">
+                      <benefit.icon className="h-7 w-7 text-brand-primary" />
+                      <span className="font-display text-3xl font-semibold tabular-nums text-[var(--brand-link)]">
                         {String(i + 1).padStart(2, "0")}
                       </span>
                     </div>
@@ -178,21 +156,20 @@ export default function KitchenManagementPage() {
         </section>
 
         {/* ===================== CTA BANNER ===================== */}
-        <section className="px-4 py-20 md:py-24">
-          <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-stone-950 px-6 py-16 text-center shadow-2xl sm:px-12 md:py-20">
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_50%_0%,rgba(245,158,11,0.28),transparent)]" />
+        <section className={visitorContainer + " py-10 sm:py-12 lg:py-16"}>
+          <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl border border-[var(--linen-200)] bg-[var(--ember-50)] px-5 py-10 text-center sm:px-12 sm:py-14">
             <div className="relative mx-auto max-w-3xl">
-              <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl md:text-5xl">
+              <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-[var(--ink-950)] sm:text-4xl md:text-5xl">
                 No More Last-Minute Kitchen Panic
               </h2>
-              <p className="mx-auto mt-6 max-w-2xl text-balance text-lg text-stone-200 sm:text-xl">
+              <p className="mx-auto mt-6 max-w-2xl text-balance text-lg text-[var(--linen-600)] sm:text-xl">
                 Stop the chaos. Give your team clear timelines, tasks, and coordination tools that keep production flowing smoothly.
               </p>
               <div className="mx-auto mt-8 flex max-w-md flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center">
                 <Link href="/contact" className="w-full sm:w-auto">
                   <Button
                     size="lg"
-                    className={`group h-12 w-full rounded-full bg-gradient-to-b from-amber-700 to-amber-800 px-9 text-base font-semibold text-white shadow-lg shadow-amber-900/25 hover:from-amber-800 hover:to-amber-900 sm:w-auto ${btnPress}`}
+                    className={`group h-12 w-full rounded-full bg-brand-primary px-9 text-base font-semibold text-white hover:bg-[var(--brand-primary-hover)] sm:w-auto ${btnPress}`}
                   >
                     Organize Your Kitchen Today
                     <ArrowRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -208,15 +185,15 @@ export default function KitchenManagementPage() {
           <Reveal className="text-center">
             <p className="text-stone-600">
               Discover{" "}
-              <Link href="/blog/kitchen-workflow-optimization" className="font-medium text-amber-700 underline-offset-2 hover:underline">
+              <Link href="/blog/kitchen-workflow-optimization" className="font-medium text-[var(--brand-link)] underline underline-offset-2">
                 kitchen workflow optimization tips
               </Link>
             </p>
           </Reveal>
         </section>
 
-        <Footer />
+        <LandingFooter branded />
       </div>
-    </>
+    </MarketingBrand>
   );
 }

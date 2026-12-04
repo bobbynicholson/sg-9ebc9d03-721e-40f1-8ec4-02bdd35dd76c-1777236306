@@ -16,7 +16,7 @@ export default function EUHomePage() {
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://cateringms.com/eu" />
       </Head>
-      <LandingHomeContent includeLocalProof={false} regionPrefix="eu" />
+      <LandingHomeContent branded regionPrefix="eu" />
     </>
   );
 }

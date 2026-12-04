@@ -980,3 +980,45 @@
     line-height: 1.125rem !important;
   }
 }
+
+/* Public-site palette; signed-in and tenant pages keep their own tokens. */
+.public-marketing-theme {
+  --ink-950: #01191d;
+  --ink-900: #002b30;
+  --ink-800: #1a3640;
+  --ink-300: #9fb0b5;
+  --ink-200: #c9d3d6;
+  --linen-50: #faf8f4;
+  --linen-100: #f3efe8;
+  --linen-200: #e6e0d6;
+  --linen-400: #a39c91;
+  --linen-600: #5e5850;
+  --ember-500: #fd5100;
+  --ember-600: #c8500f;
+  --ember-700: #a9410b;
+  --ember-50: #fff3ea;
+  --ring-green-500: #4bb102;
+  --green-400: #6ccb5f;
+  --green-700: #226b2e;
+  --green-50: #eef8ec;
+  --ring-saffron-400: #fbd301;
+  --saffron-700: #8a6406;
+  --saffron-50: #fff9e0;
+  --error-600: #b42318;
+  --brand-primary: var(--ember-600);
+  --brand-primary-hover: var(--ember-700);
+  --brand-link: var(--ember-700);
+  --brand-accent-text: var(--saffron-700);
+  --brand-secondary-text: var(--green-700);
+  --brand-ink: var(--ink-950);
+  --brand-linen: var(--linen-50);
+  --brand-highlight: var(--ember-500);
+  --brand-secondary: var(--ring-green-500);
+  --brand-accent: var(--ring-saffron-400);
+  --brand-primary-rgb: 200 80 15;
+  --brand-secondary-rgb: 75 177 2;
+  --brand-accent-rgb: 251 211 1;
+  --font-display: var(--font-marketing-display);
+  --brand-font-display: var(--font-marketing-display);
+  --brand-font-body: var(--font-body);
+}

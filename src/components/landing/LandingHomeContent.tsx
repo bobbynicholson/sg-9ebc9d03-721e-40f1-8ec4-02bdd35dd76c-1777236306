@@ -1,3 +1,7 @@
+import layout from "./home/HomeLayout.module.css";
+import { MarketingBrand } from "./MarketingBrand";
+import { HomeProblem, HomeSetup } from "./home/BriefSections";
+import { ProductTour } from "./home/ProductTour";
 import { LandingFooter } from "@/components/landing/LandingFooter";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { HeroSection } from "@/components/landing/home/HeroSection";
@@ -13,25 +17,41 @@ import { FaqSection } from "@/components/landing/home/FaqSection";
 import { FinalCtaSection } from "@/components/landing/home/FinalCtaSection";
 
 /** Shared marketing page composition for the default and regional URLs. */
-export function LandingHomeContent({ includeLocalProof = true, regionPrefix = "" }: {
+export function LandingHomeContent({ includeLocalProof = true, regionPrefix = "", branded = false }: {
+  branded?: boolean;
   includeLocalProof?: boolean;
   regionPrefix?: "" | "us" | "uk" | "eu";
 }) {
+  if (branded) return (
+    <MarketingBrand>
+      <LandingHeader branded />
+      <main className={layout.home}>
+        <HeroSection branded />
+        <HomeProblem />
+        <ProcessSection branded />
+        <ProductTour />
+        <HomeSetup pricingPath={regionPrefix ? "/" + regionPrefix + "/pricing" : "/pricing"} />
+        <FaqSection branded />
+        <FinalCtaSection branded />
+      </main>
+      <LandingFooter branded regionPrefix={regionPrefix} />
+    </MarketingBrand>
+  );
   return (
     <div className="font-body min-h-screen bg-stone-50 text-stone-900">
-      <LandingHeader />
-      <HeroSection />
-      {includeLocalProof && <SocialProofSection />}
+      <LandingHeader branded={branded} />
+      <HeroSection branded={branded} />
+      {includeLocalProof && !branded && <SocialProofSection />}
       <ServicesSection />
-      <MenuSection />
+      {!branded && <MenuSection />}
       <WhySection />
-      {includeLocalProof && <TestimonialsSection />}
+      {includeLocalProof && !branded && <TestimonialsSection />}
       <GallerySection />
       <StatementSection />
-      <ProcessSection />
+      <ProcessSection branded={branded} />
       <FaqSection />
-      <FinalCtaSection />
-      <LandingFooter regionPrefix={regionPrefix} />
+      <FinalCtaSection branded={branded} />
+      <LandingFooter regionPrefix={regionPrefix} branded={branded} />
     </div>
   );
 }

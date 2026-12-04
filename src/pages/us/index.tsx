@@ -20,7 +20,7 @@ export default function USHomePage() {
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://cateringms.com/us" />
       </Head>
-      <LandingHomeContent includeLocalProof={false} regionPrefix="us" />
+      <LandingHomeContent branded regionPrefix="us" />
     </>
   );
 }

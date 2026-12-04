@@ -1,3 +1,4 @@
+import heroBrand from "@/components/landing/CateringHomeBrand.module.css";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/router";
 import { Card } from "@/components/ui/card";
@@ -8,6 +9,10 @@ import {
   ChevronRight, BookOpen, Share2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MarketingBrand } from "@/components/landing/MarketingBrand";
+import { LandingHeader } from "@/components/landing/LandingHeader";
+import { LandingFooter } from "@/components/landing/LandingFooter";
+import { visitorContainer, visitorSection } from "@/components/landing/VisitorGuide";
 import { Reveal } from "@/components/motion/Reveal";
 import { EASE, btnPress } from "@/components/motion/marketing";
 
@@ -22,44 +27,10 @@ interface BlogPostProps {
   coverImage?: string;
 }
 
-// Category-based theming
-const CATEGORY_THEMES = {
-  "Catering Tips": {
-    gradient: "from-blue-500 to-brand-secondary",
-    badge: "bg-blue-100 text-blue-700 border-blue-200",
-    accent: "text-blue-600",
-    button: "bg-blue-600 hover:bg-blue-700",
-  },
-  "Business Growth": {
-    gradient: "from-slate-500 to-rose-500",
-    badge: "bg-slate-100 text-slate-700 border-slate-200",
-    accent: "from-slate-500",
-    button: "from-slate-500 hover:to-rose-500",
-  },
-  "Event Planning": {
-    gradient: "from-brand-primary to-brand-secondary",
-    badge: "bg-brand-primary/15 text-brand-primary border-brand-primary/20",
-    accent: "text-brand-primary",
-    button: "bg-brand-primary hover:bg-brand-primary/90",
-  },
-  "Recipes": {
-    gradient: "from-orange-500 to-rose-500",
-    badge: "bg-orange-100 text-orange-700 border-orange-200",
-    accent: "text-orange-600",
-    button: "bg-orange-600 hover:bg-orange-700",
-  },
-  "Industry News": {
-    gradient: "from-slate-500 to-gray-600",
-    badge: "bg-slate-100 text-slate-700 border-slate-200",
-    accent: "text-slate-600",
-    button: "bg-slate-600 hover:bg-slate-700",
-  },
-  "General": {
-    gradient: "from-blue-500 to-blue-500",
-    badge: "bg-blue-100 text-blue-700 border-blue-200",
-    accent: "text-blue-600",
-    button: "bg-blue-600 hover:bg-blue-700",
-  },
+const theme = {
+  progress: "bg-[var(--brand-link)]",
+  badge: "border-[var(--linen-200)] bg-[var(--linen-100)] text-[var(--ink-950)]",
+  accent: "text-[var(--brand-link)]",
 };
 
 export function BlogPost({ 
@@ -76,8 +47,6 @@ export function BlogPost({
   const [readingProgress, setReadingProgress] = useState(0);
   const [activeSection, setActiveSection] = useState<string>("");
   const [tableOfContents, setTableOfContents] = useState<Array<{ id: string; title: string; level: number }>>([]);
-
-  const theme = CATEGORY_THEMES[category as keyof typeof CATEGORY_THEMES] || CATEGORY_THEMES.General;
 
   // Guard nullable DB columns: prop defaults only cover undefined, but
   // rows can carry null content/tags and a null published_date.
@@ -158,13 +127,13 @@ export function BlogPost({
 
         if (level === 2) {
           return (
-            <h2 key={index} id={id} className={cn("text-3xl font-bold mt-12 mb-4", theme.accent)}>
+            <h2 key={index} id={id} className={cn("mb-3 mt-8 scroll-mt-24 text-2xl font-bold sm:text-3xl", theme.accent)}>
               {text}
             </h2>
           );
         } else if (level === 3) {
           return (
-            <h3 key={index} id={id} className="text-2xl font-semibold mt-8 mb-3 text-slate-800">
+            <h3 key={index} id={id} className="mb-2 mt-6 scroll-mt-24 text-xl font-semibold text-slate-800 sm:text-2xl">
               {text}
             </h3>
           );
@@ -218,22 +187,24 @@ export function BlogPost({
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
+    <MarketingBrand>
+      <LandingHeader branded />
+      <main>
       {/* Reading Progress Bar */}
-      <div className="fixed top-0 left-0 w-full h-1 bg-slate-200 z-50">
+      <div className="fixed top-0 left-0 z-50 h-0.5 w-full bg-[var(--linen-200)]">
         <div
-          className={cn("h-full bg-gradient-to-r transition-[width] duration-150 ease-out", theme.gradient)}
+          className={cn("h-full transition-[width] duration-150 ease-out", theme.progress)}
           style={{ width: `${readingProgress}%` }}
         />
       </div>
 
       {/* Hero Section */}
-      <div className={cn("bg-gradient-to-r py-20", theme.gradient)}>
-        <Reveal className="max-w-4xl mx-auto px-6">
+      <div className={heroBrand.marketingHero + " py-9 sm:py-12 lg:py-16"}>
+        <Reveal className={visitorContainer}>
           <Button
             variant="ghost"
             onClick={() => router.push("/blog")}
-            className="text-white hover:text-white hover:bg-white/20 mb-6"
+            className="mb-6 text-white hover:bg-white/10 hover:text-white"
           >
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back to Blog
@@ -243,15 +214,15 @@ export function BlogPost({
             {category}
           </Badge>
 
-          <h1 className="text-5xl font-bold text-white mb-6 leading-tight">
+          <h1 className="mb-4 max-w-4xl font-display text-3xl font-bold leading-tight text-white sm:text-4xl lg:text-5xl">
             {title}
           </h1>
 
-          <p className="text-xl text-white/90 mb-8">
+          <p className="mb-5 max-w-2xl leading-relaxed text-[var(--ink-200)] sm:text-lg">
             {excerpt}
           </p>
 
-          <div className="flex flex-wrap items-center gap-6 text-white/80">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[var(--ink-200)]">
             <div className="flex items-center gap-2">
               <User className="w-4 h-4" />
               <span>{author}</span>
@@ -270,16 +241,16 @@ export function BlogPost({
         </Reveal>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+      <div className={visitorSection}>
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,3fr)] lg:gap-8">
           {/* Table of Contents - Sticky */}
-          <div className="lg:col-span-1">
-            <Card className="sticky top-24 p-6">
+          <div className="min-w-0 lg:sticky lg:top-24">
+            <Card className="rounded-2xl border-[var(--linen-200)] p-4 sm:p-5">
               <div className="flex items-center gap-2 mb-4">
                 <BookOpen className="w-5 h-5 text-slate-600" />
                 <h3 className="font-semibold text-slate-900">Table of Contents</h3>
               </div>
-              <nav className="space-y-2">
+              <nav aria-label="Article sections" className="max-h-52 space-y-1 overflow-y-auto lg:max-h-[min(40vh,24rem)]">
                 {tableOfContents.map((item) => (
                   <button
                     key={item.id}
@@ -308,7 +279,7 @@ export function BlogPost({
                 </div>
                 <div className="w-full bg-slate-200 rounded-full h-2">
                   <div
-                    className={cn("h-2 rounded-full bg-gradient-to-r transition-[width] duration-150 ease-out", theme.gradient)}
+                    className={cn("h-2 rounded-full transition-[width] duration-150 ease-out", theme.progress)}
                     style={{ width: `${readingProgress}%` }}
                   />
                 </div>
@@ -327,8 +298,8 @@ export function BlogPost({
           </div>
 
           {/* Main Content */}
-          <div className="lg:col-span-3">
-            <Card className="p-8 lg:p-12">
+          <div className="min-w-0">
+            <Card className="rounded-2xl border-[var(--linen-200)] p-4 sm:p-7 lg:p-9">
               {/* Featured image - the prop existed but was never rendered,
                   so the editor's image field was a dead end. */}
               {coverImage && (
@@ -339,7 +310,7 @@ export function BlogPost({
                   className="mb-8 w-full max-h-[420px] rounded-xl object-cover"
                 />
               )}
-              <article className="prose prose-lg max-w-none">
+              <article className="prose max-w-[72ch] break-words sm:prose-lg">
                 {renderContent()}
               </article>
 
@@ -357,22 +328,22 @@ export function BlogPost({
               )}
 
               {/* Related Articles CTA */}
-              <Reveal className={cn("mt-12 p-8 rounded-xl bg-gradient-to-r text-white", theme.gradient)}>
+              <Reveal className="mt-8 rounded-2xl border border-[var(--linen-200)] bg-[var(--green-50)] p-5 text-[var(--ink-950)] sm:p-7">
                 <h3 className="text-2xl font-bold mb-4">Ready to Grow Your Catering Business?</h3>
-                <p className="text-white/90 mb-6">
+                <p className="mb-6 text-[var(--linen-600)]">
                   Explore our platform features and see how we can help you scale.
                 </p>
                 <div className="flex flex-wrap gap-4">
                   <Button
                     onClick={() => router.push("/features")}
-                    className="bg-white text-slate-900 hover:bg-slate-100"
+                    className="bg-brand-primary text-primary-foreground hover:bg-[var(--brand-primary-hover)]"
                   >
                     Explore Features
                   </Button>
                   <Button
                     onClick={() => router.push("/pricing")}
                     variant="outline"
-                    className="border-white text-white hover:bg-white/20"
+                    className="border-[#8a8174] bg-white text-[var(--ink-950)] hover:bg-[var(--linen-100)]"
                   >
                     View Pricing
                   </Button>
@@ -382,6 +353,8 @@ export function BlogPost({
           </div>
         </div>
       </div>
-    </div>
+      </main>
+      <LandingFooter branded />
+    </MarketingBrand>
   );
 }

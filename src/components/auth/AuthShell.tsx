@@ -18,6 +18,7 @@ interface AuthShellProps {
   accentTo?: string;
   pills?: string[];
   footerNote?: React.ReactNode;
+  formHasTitle?: boolean;
 }
 
 export function AuthShell({
@@ -29,7 +30,9 @@ export function AuthShell({
   accent = DEFAULT_ACCENT,
   pills = DEFAULT_PILLS,
   footerNote,
+  formHasTitle = false,
 }: AuthShellProps) {
+  const BrandHeadline = formHasTitle ? "p" : "h1";
   const LogoChip = ({ size }: { size: "lg" | "sm" }) => {
     if (!brandLogoUrl && brandName === "CateringMS") {
       return <CateringMark className={`${size === "lg" ? "h-11 w-11" : "h-10 w-10"} shrink-0`} />;
@@ -65,9 +68,9 @@ export function AuthShell({
           <p className="mb-5 text-sm font-semibold uppercase tracking-[0.16em]" style={{ color: accent }}>
             Workspace access
           </p>
-          <h1 className="text-balance font-display text-4xl font-semibold leading-tight tracking-tight xl:text-5xl">
+          <BrandHeadline className="text-balance font-display text-4xl font-semibold leading-tight tracking-tight xl:text-5xl">
             {headline}
-          </h1>
+          </BrandHeadline>
           <p className="mt-5 max-w-lg text-pretty text-lg leading-relaxed text-stone-300">{subcopy}</p>
           <ul className="mt-8 grid gap-3 sm:grid-cols-2">
             {pills.map((pill) => (

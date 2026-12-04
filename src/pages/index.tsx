@@ -3,7 +3,7 @@ import { LandingHomeContent } from "@/components/landing/LandingHomeContent";
 import { FAQS } from "@/components/landing/home/FaqSection";
 
 const SITE_URL = "https://cateringms.com";
-const BRAND_IMAGE = `${SITE_URL}/logo.png`;
+const BRAND_IMAGE = `${SITE_URL}/cateringms-full-logo.png`;
 
 // ---- Structured data ----
 const organizationSchema = {
@@ -13,10 +13,9 @@ const organizationSchema = {
   legalName: "CateringMS (A product of Skylight Digital)",
   url: SITE_URL,
   logo: BRAND_IMAGE,
-  description: "The ultimate catering management solution for profitable, scalable catering businesses in South Africa",
+  description: "Catering logistics software for teams in South Africa",
   address: { "@type": "PostalAddress", streetAddress: "17 Swalle Street", addressLocality: "Golden Acre", addressCountry: "ZA" },
   contactPoint: { "@type": "ContactPoint", telephone: "+27-83-652-5755", contactType: "customer support", areaServed: "ZA", availableLanguage: ["English", "Afrikaans"] },
-  sameAs: ["https://www.facebook.com/cateringms", "https://www.linkedin.com/company/cateringms"],
 };
 
 const localBusinessSchema = {
@@ -29,7 +28,6 @@ const localBusinessSchema = {
   address: { "@type": "PostalAddress", streetAddress: "17 Swalle Street", addressLocality: "Golden Acre", addressCountry: "ZA" },
   geo: { "@type": "GeoCoordinates", latitude: "-33.9249", longitude: "18.4241" },
   url: SITE_URL,
-  priceRange: "R899-R4999",
   openingHoursSpecification: { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], opens: "08:00", closes: "17:00" },
 };
 
@@ -39,8 +37,6 @@ const softwareSchema = {
   name: "CateringMS",
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web, iOS, Android",
-  offers: { "@type": "Offer", price: "899", priceCurrency: "ZAR", priceValidUntil: "2026-12-31" },
-  aggregateRating: { "@type": "AggregateRating", ratingValue: "4.9", ratingCount: "127" },
   description: "Complete catering management platform with lead management, GPS tracking, inventory control, and automated email follow-ups",
 };
 
@@ -54,14 +50,14 @@ export default function HomePage() {
   return (
     <>
       <Head>
-        <title>CateringMS - The Ultimate Catering Management Solution for South Africa</title>
-        <meta name="description" content="Transform your South African catering business with CateringMS. Streamline operations, boost profits, and delight clients with our all-in-one management platform." />
+        <title>CateringMS: catering logistics software</title>
+        <meta name="description" content="Manage quotes, kitchen prep, stock, equipment, drivers and invoices from one plan." />
         <meta name="keywords" content="catering software South Africa, catering management system, SA catering business, event catering management" />
         <link rel="canonical" href={SITE_URL} />
 
         {/* Open Graph */}
         <meta property="og:title" content="CateringMS - South African Catering Management Software" />
-        <meta property="og:description" content="The ultimate catering management platform for South African caterers" />
+        <meta property="og:description" content="One plan for catering quotes, prep, equipment and delivery." />
         <meta property="og:type" content="website" />
         <meta property="og:url" content={SITE_URL} />
         <meta property="og:site_name" content="CateringMS" />
@@ -78,7 +74,7 @@ export default function HomePage() {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
       </Head>
 
-      <LandingHomeContent />
+      <LandingHomeContent branded />
     </>
   );
 }

@@ -1,29 +1,22 @@
-import { useState } from "react";
+import { VisitorMasthead } from "@/components/landing/VisitorMasthead";
+import { visitorContainer } from "@/components/landing/VisitorGuide";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/router";
+import { MarketingBrand } from "@/components/landing/MarketingBrand";
 import Link from "next/link";
 import Head from "next/head";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Mail,
-  Phone,
-  MapPin,
-  Clock,
-  Send,
-  CheckCircle,
-  ArrowRight,
-  Headphones,
-  Book,
-  Users,
-  Zap
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, CheckCircle, ChevronDown, Mail, MapPin, Phone, Send } from "lucide-react";
 import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
-import { Reveal, Stagger, StaggerItem } from "@/components/motion/Reveal";
-import { btnPress } from "@/components/motion/marketing";
+import { LandingFooter } from "@/components/landing/LandingFooter";
 
 export default function ContactPage() {
+  const router = useRouter();
+  const preferredSubject = router.query.subject === "demo" ? "demo" : router.query.subject === "sales" ? "sales" : null;
+  const isDemo = preferredSubject === "demo";
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -32,6 +25,7 @@ export default function ContactPage() {
     message: "",
     subject: "general"
   });
+  useEffect(() => { if (preferredSubject) setFormData(current => ({ ...current, subject: preferredSubject })); }, [preferredSubject]);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -72,52 +66,31 @@ export default function ContactPage() {
     }
   };
 
-  const contactMethods = [
-    {
-      icon: Mail,
-      title: "Email Us",
-      value: "support@cateringms.com",
-      description: "Get a response within 24 hours",
-      href: "mailto:support@cateringms.com"
-    },
-    {
-      icon: Phone,
-      title: "Call Us",
-      value: "083 652 5755",
-      description: "Mon-Fri, 8am-5pm SAST",
-      href: "tel:+27836525755"
-    },
-    {
-      icon: MapPin,
-      title: "Visit Us",
-      value: "17 Swalle Street, Golden Acre",
-      description: "South Africa",
-      href: "https://maps.google.com/?q=17+Swalle+Street+Golden+Acre"
-    }
+  const isSales = preferredSubject === "sales";
+  const fieldClass = "min-h-11 border-[var(--linen-200)] bg-[var(--linen-50)] text-base";
+  const messageHelp = isDemo ? "Helpful details: your city, team size, workflows to see, and times that suit you."
+    : isSales ? "Helpful details: team size, how many events you handle, and what you want to improve."
+      : "Please don’t include passwords or payment details.";
+  const helpTopics = isSales ? [
+    "Choose a plan for your team and order volume.",
+    "Set up your first workspace or coordinate several kitchens.",
+    "Ask about the trial and onboarding.",
+  ] : isDemo ? [
+    "Pick the workflows and roles you want to see.",
+    "Tell us how your team handles bookings today.",
+  ] : [
+    "Open a support ticket for help with an existing account.",
+    "Use this form for setup, sales, or general questions.",
   ];
-
-  const supportOptions = [
-    {
-      icon: Book,
-      title: "Documentation",
-      description: "Browse our comprehensive guides and tutorials",
-      link: "/blog",
-      linkText: "View Guides"
-    },
-    {
-      icon: Headphones,
-      title: "Live Support",
-      description: "Chat with our support team in real-time",
-      link: "/auth/login",
-      linkText: "Start Chat"
-    },
-    {
-      icon: Users,
-      title: "Community",
-      description: "Connect with other catering professionals",
-      link: "/blog",
-      linkText: "Join Community"
-    }
+  const contactMethods = [
+    { icon: Mail, title: "Email", value: "support@cateringms.com", href: "mailto:support@cateringms.com" },
+    { icon: Phone, title: "Phone", value: "083 652 5755", description: "Mon–Fri, 08:00–17:00 SAST", href: "tel:+27836525755" },
+    { icon: MapPin, title: "Office", value: "17 Swalle Street, Golden Acre", description: "South Africa", href: "https://maps.google.com/?q=17+Swalle+Street+Golden+Acre", external: true },
+  ];
+  const contactFaqs = [
+    { question: "Where can I compare plans?", answer: "See plan features, limits and regional pricing.", href: "/pricing", linkLabel: "View pricing" },
+    { question: "Where can I get help with my account?", answer: "Visit Support to open or check a ticket.", href: "/support", linkLabel: "Go to Support" },
+    { question: "Can I see the software before booking a call?", answer: "Yes. Browse the tutorial videos and written guides.", href: "/page/how-to#video-library", linkLabel: "Explore the video library" },
   ];
 
   const organizationSchema = {
@@ -155,10 +128,10 @@ export default function ContactPage() {
   };
 
   return (
-    <>
+    <MarketingBrand>
       <Head>
         <title>Contact us - CateringMS</title>
-        <meta name="description" content="Get in touch with CateringMS support team. Email, phone, or visit us. We're here to help you succeed with your catering business. Response within 24 hours guaranteed." />
+        <meta name="description" content="Get in touch with CateringMS support team. Email, phone, or visit us. We're here to help you succeed with your catering business. Use the contact form to tell us what you need." />
         <meta name="keywords" content="contact cateringms, catering software support, get help, customer service" />
         <link rel="canonical" href="https://cateringms.com/contact" />
 
@@ -168,322 +141,139 @@ export default function ContactPage() {
         />
       </Head>
 
-      <Header />
+      <Header branded />
 
-      <div className="font-body min-h-screen bg-stone-50 text-stone-900">
-        {/* ===================== HERO ===================== */}
-        <section className="border-b border-stone-200 bg-white">
-          <div className="mx-auto max-w-7xl px-4 pb-16 pt-20 md:pb-20 md:pt-28">
-            <Stagger className="mx-auto mb-16 max-w-3xl text-center" gap={0.07}>
-              <StaggerItem>
-                <h1 className="text-balance font-display text-4xl font-semibold tracking-tight text-stone-900 sm:text-5xl lg:text-6xl">
-                  Get in Touch with Our Team
-                </h1>
-              </StaggerItem>
+      <main className="bg-[var(--linen-50)] text-[var(--ink-950)]">
+        <VisitorMasthead
+          eyebrow={isDemo ? "Live demo" : isSales ? "Sales" : "Contact"}
+          title={isDemo ? "Book a live demo" : isSales ? "Talk to sales" : "Contact our team"}
+          description={isDemo
+            ? "Tell us which jobs or team roles you’d like to see in CateringMS."
+            : isSales
+              ? "Get help choosing a plan or setting up CateringMS for one kitchen or several."
+              : "Get help with workspace setup, product questions, or an existing account."}
+        />
+        <div className={visitorContainer + " pb-10 pt-6 sm:pb-14 sm:pt-9 lg:pt-11"}>
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(16rem,1fr)] lg:gap-7">
+            {submitted ? (
+              <section id="contact-form" aria-labelledby="message-sent" className="scroll-mt-24 rounded-2xl border border-[var(--linen-200)] bg-white p-6 sm:p-8">
+                <div role="status">
+                  <CheckCircle size={32} aria-hidden="true" className="mb-3 text-[#226B2E]" />
+                  <h2 id="message-sent" className="font-display text-2xl font-bold tracking-tight">Message sent</h2>
+                  <p className="mt-2 text-sm leading-relaxed text-[var(--linen-600)]">Thanks for getting in touch. Our team will reply to the email address you provided.</p>
+                </div>
+                <Button type="button" onClick={() => {
+                  setFormData(current => ({ ...current, subject: preferredSubject ?? "general" }));
+                  setSubmitted(false);
+                }} className="mt-5 min-h-11 bg-brand-primary text-primary-foreground hover:bg-[var(--brand-primary-hover)]">
+                  Send another message
+                </Button>
+              </section>
+            ) : (
+              <form id="contact-form" aria-labelledby="contact-form-title" onSubmit={handleSubmit} className="min-w-0 scroll-mt-24 overflow-hidden rounded-2xl border border-[var(--linen-200)] bg-white">
+                <div className="border-b border-[var(--linen-200)] px-4 py-4 sm:px-7 sm:py-5">
+                  <p className="text-xs font-bold uppercase tracking-widest text-[var(--brand-link)]">{isDemo ? "Product walkthrough" : isSales ? "Sales enquiry" : "Get in touch"}</p>
+                  <h2 id="contact-form-title" className="mt-1.5 font-display text-2xl font-bold tracking-tight sm:text-3xl">{isDemo ? "Request a live demo" : isSales ? "Tell us about your business" : "Send us a message"}</h2>
+                  <p className="mt-2 text-sm leading-relaxed text-[var(--linen-600)]">{isDemo ? "Include any workflows or roles you’d like us to cover." : isSales ? "Share what your team needs and we’ll help you find the right setup." : "Choose a subject so we know how to help."} Fields marked * are required.</p>
+                </div>
 
-              <StaggerItem>
-                <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-stone-700 sm:text-xl">
-                  Have questions about our platform? Need help getting started? Our dedicated support team is ready to assist you.
-                </p>
-              </StaggerItem>
-
-              <StaggerItem>
-                <p className="mt-5 text-sm text-stone-600">
-                  Learn more from our <Link href="/blog" className="font-medium text-amber-700 underline-offset-2 hover:underline">comprehensive guides</Link> or explore <Link href="/features" className="font-medium text-amber-700 underline-offset-2 hover:underline">platform features</Link>.
-                </p>
-              </StaggerItem>
-            </Stagger>
-
-            {/* Contact methods - a quiet divided row, not three matching cards.
-                The icon sits inline with the label so the three options read as
-                one list of channels rather than a uniform card grid. */}
-            <Stagger className="mx-auto grid max-w-4xl gap-px overflow-hidden rounded-2xl border border-stone-200 bg-stone-200 sm:grid-cols-3">
-              {contactMethods.map((method, index) => (
-                <StaggerItem key={index}>
-                  <a
-                    href={method.href}
-                    target={method.href.startsWith("http") ? "_blank" : undefined}
-                    rel={method.href.startsWith("http") ? "noopener noreferrer" : undefined}
-                    className="group flex h-full flex-col bg-white p-7 transition-colors duration-200 hover:bg-amber-50/60"
-                  >
-                    <div className="mb-4 inline-flex items-center gap-2.5 text-amber-700">
-                      <method.icon className="h-5 w-5" />
-                      <h3 className="text-sm font-semibold uppercase tracking-wide text-stone-500">{method.title}</h3>
+                <div className="space-y-4 px-4 py-5 sm:space-y-5 sm:px-7 sm:py-6">
+                  <div className="grid gap-4 sm:grid-cols-2 sm:gap-x-5">
+                    <div className="min-w-0 space-y-2">
+                      <Label htmlFor="name">Full name *</Label>
+                      <Input id="name" name="name" autoComplete="name" value={formData.name} onChange={handleChange} required className={fieldClass} />
                     </div>
-                    <p className="break-words text-lg font-semibold text-stone-900">{method.value}</p>
-                    <p className="mt-1 text-sm text-stone-600">{method.description}</p>
-                    <div className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-amber-700">
-                      <span>Contact Now</span>
-                      <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                    <div className="min-w-0 space-y-2">
+                      <Label htmlFor="email">Email address *</Label>
+                      <Input id="email" name="email" type="email" autoComplete="email" value={formData.email} onChange={handleChange} required className={fieldClass} />
                     </div>
-                  </a>
-                </StaggerItem>
-              ))}
-            </Stagger>
-          </div>
-        </section>
+                    <div className="min-w-0 space-y-2">
+                      <Label htmlFor="company">Company <span className="font-normal text-[var(--linen-600)]">(optional)</span></Label>
+                      <Input id="company" name="company" autoComplete="organization" value={formData.company} onChange={handleChange} className={fieldClass} />
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                      <Label htmlFor="phone">Phone <span className="font-normal text-[var(--linen-600)]">(optional)</span></Label>
+                      <Input id="phone" name="phone" type="tel" autoComplete="tel" value={formData.phone} onChange={handleChange} className={fieldClass} />
+                    </div>
+                  </div>
 
-        {/* ===================== FORM + SIDEBAR ===================== */}
-        <section className="mx-auto max-w-6xl px-4 py-20 md:py-28">
-          <div className="grid gap-8 sm:gap-12 lg:grid-cols-2">
-            {/* Form column */}
-            <div>
-              <Reveal className="mb-8">
-                <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-stone-900 md:text-4xl">
-                  Send Us a Message
-                </h2>
-                <p className="mt-4 text-pretty text-lg leading-relaxed text-stone-700">
-                  Fill out the form below and our team will get back to you within 24 hours. For urgent matters, please call us directly.
-                </p>
-              </Reveal>
+                  <div className="space-y-2">
+                    <Label htmlFor="subject">Subject *</Label>
+                    <select id="subject" name="subject" value={formData.subject} onChange={handleChange} required className={fieldClass + " block w-full rounded-lg border border-[var(--linen-200)] px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"}>
+                      <option value="general">General Inquiry</option>
+                      <option value="sales">Sales Question</option>
+                      <option value="support">Technical Support</option>
+                      <option value="demo">Request a Demo</option>
+                      <option value="pricing">Pricing Information</option>
+                      <option value="partnership">Partnership Opportunities</option>
+                    </select>
+                  </div>
 
-              {submitted ? (
-                <Reveal>
-                  <div className="rounded-3xl border border-brand-primary/20 bg-brand-primary/10 p-8 text-center sm:p-12">
-                    <CheckCircle className="mx-auto mb-5 h-12 w-12 text-brand-primary" />
-                    <h3 className="mb-3 font-display text-2xl font-semibold tracking-tight text-stone-900">Message Sent Successfully!</h3>
-                    <p className="mb-6 text-base text-stone-700">
-                      Thank you for contacting us. We've received your message and will respond within 24 hours.
-                    </p>
-                    <Button
-                      onClick={() => setSubmitted(false)}
-                      className={`h-12 rounded-full bg-brand-primary/90 px-8 text-base font-semibold text-white shadow-sm hover:bg-brand-primary/90 ${btnPress}`}
-                    >
-                      Send Another Message
+                  <div className="space-y-2">
+                    <Label htmlFor="message">Message *</Label>
+                    <Textarea id="message" name="message" value={formData.message} onChange={handleChange} aria-describedby="contact-message-help" rows={4} required className="min-h-28 resize-y border-[var(--linen-200)] bg-[var(--linen-50)] text-base" />
+                    <p id="contact-message-help" className="text-xs leading-relaxed text-[var(--linen-600)]">{messageHelp}</p>
+                  </div>
+
+                  {/* Keep the existing spam honeypot out of the visual layout and tab order. */}
+                  <input type="text" name="website" value={website} onChange={e => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }} />
+
+                  {submitError && <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">{submitError}</p>}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-[var(--linen-200)] pt-4">
+                    <Button type="submit" disabled={submitting} className="min-h-11 w-full bg-brand-primary px-5 font-semibold text-primary-foreground hover:bg-[var(--brand-primary-hover)] sm:w-auto">
+                      <Send size={16} aria-hidden="true" /> {submitting ? "Sending…" : "Send message"}
                     </Button>
-                  </div>
-                </Reveal>
-              ) : (
-                <Reveal>
-                  <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-                    <form id="contact-form" onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
-                      <div className="grid gap-4 sm:gap-6 md:grid-cols-2">
-                        <div className="space-y-2">
-                          <Label htmlFor="name" className="text-sm sm:text-base">Full Name *</Label>
-                          <Input
-                            id="name"
-                            name="name"
-                            value={formData.name}
-                            onChange={handleChange}
-                            placeholder="John Smith"
-                            required
-                            className="h-11 text-base sm:h-12"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="email" className="text-sm sm:text-base">Email Address *</Label>
-                          <Input
-                            id="email"
-                            name="email"
-                            type="email"
-                            value={formData.email}
-                            onChange={handleChange}
-                            placeholder="john@example.com"
-                            required
-                            className="h-11 text-base sm:h-12"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid gap-4 sm:gap-6 md:grid-cols-2">
-                        <div className="space-y-2">
-                          <Label htmlFor="phone" className="text-sm sm:text-base">Phone Number</Label>
-                          <Input
-                            id="phone"
-                            name="phone"
-                            value={formData.phone}
-                            onChange={handleChange}
-                            placeholder="082 123 4567"
-                            className="h-11 text-base sm:h-12"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="company" className="text-sm sm:text-base">Company Name</Label>
-                          <Input
-                            id="company"
-                            name="company"
-                            value={formData.company}
-                            onChange={handleChange}
-                            placeholder="Your Catering Business"
-                            className="h-11 text-base sm:h-12"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="subject" className="text-sm sm:text-base">Subject *</Label>
-                        <select
-                          id="subject"
-                          name="subject"
-                          value={formData.subject}
-                          onChange={handleChange}
-                          className="h-11 w-full rounded-lg border border-stone-300 px-3 text-base text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500 sm:h-12"
-                          required
-                        >
-                          <option value="general">General Inquiry</option>
-                          <option value="sales">Sales Question</option>
-                          <option value="support">Technical Support</option>
-                          <option value="demo">Request a Demo</option>
-                          <option value="pricing">Pricing Information</option>
-                          <option value="partnership">Partnership Opportunities</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="message" className="text-sm sm:text-base">Message *</Label>
-                        <Textarea
-                          id="message"
-                          name="message"
-                          value={formData.message}
-                          onChange={handleChange}
-                          placeholder="Tell us how we can help you..."
-                          rows={6}
-                          required
-                          className="resize-none text-base"
-                        />
-                      </div>
-
-                      {/* Honeypot - hidden from real users, bots fill it. */}
-                      <input
-                        type="text"
-                        name="website"
-                        value={website}
-                        onChange={(e) => setWebsite(e.target.value)}
-                        tabIndex={-1}
-                        autoComplete="off"
-                        aria-hidden="true"
-                        style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
-                      />
-
-                      {submitError && (
-                        <p className="text-center text-sm text-rose-600" role="alert">
-                          {submitError}
-                        </p>
-                      )}
-
-                      <Button
-                        type="submit"
-                        size="lg"
-                        disabled={submitting}
-                        className={`h-12 w-full rounded-full bg-amber-600 text-base font-semibold text-white shadow-lg shadow-amber-700/25 hover:bg-amber-700 hover:shadow-xl hover:shadow-amber-700/30 disabled:opacity-60 sm:h-14 sm:text-lg ${btnPress}`}
-                      >
-                        <Send className="mr-2 h-5 w-5" />
-                        {submitting ? "Sending..." : "Send Message"}
-                      </Button>
-
-                      <p className="text-center text-xs text-stone-600 sm:text-sm">
-                        By submitting this form, you agree to our{" "}
-                        <Link href="/privacy" className="font-medium text-amber-700 underline-offset-2 hover:underline">
-                          Privacy Policy
-                        </Link>
-                      </p>
-                    </form>
-                  </div>
-                </Reveal>
-              )}
-            </div>
-
-            {/* Sidebar column */}
-            <div className="space-y-8">
-              {/* Support options as a divided list rather than a stack of
-                  matching icon-chip cards: a thin amber-led glyph, a hairline
-                  between rows, no repeated gradient chips. */}
-              <Reveal>
-                <h3 className="mb-6 font-display text-2xl font-semibold tracking-tight text-stone-900">Other Ways to Get Help</h3>
-                <Stagger className="divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white" gap={0.06}>
-                  {supportOptions.map((option, index) => (
-                    <StaggerItem key={index}>
-                      <div className="flex items-start gap-4 p-6">
-                        <option.icon className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
-                        <div className="min-w-0 flex-1">
-                          <h4 className="mb-1.5 text-lg font-semibold text-stone-900">{option.title}</h4>
-                          <p className="mb-3 text-sm text-stone-600">{option.description}</p>
-                          <Link href={option.link} className="group inline-flex items-center gap-2 text-sm font-medium text-amber-700 transition-colors duration-150 hover:text-amber-800">
-                            {option.linkText}
-                            <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                          </Link>
-                        </div>
-                      </div>
-                    </StaggerItem>
-                  ))}
-                </Stagger>
-              </Reveal>
-
-              {/* Business hours: a quiet utility panel - no icon chip, just a
-                  small leading glyph beside the label. */}
-              <Reveal delay={0.05}>
-                <div className="rounded-2xl border border-stone-200 bg-white p-7">
-                  <h4 className="mb-3 inline-flex items-center gap-2 text-lg font-semibold text-stone-900">
-                    <Clock className="h-5 w-5 text-amber-600" />
-                    Business Hours
-                  </h4>
-                  <div className="space-y-1 text-sm text-stone-700 sm:text-base">
-                    <p>Monday to Friday: 8:00am to 5:00pm SAST</p>
-                    <p>Saturday to Sunday: Closed</p>
-                  </div>
-                  <p className="mt-5 text-xs text-stone-600 sm:text-sm">
-                    For urgent technical issues outside business hours, please email us and we'll respond as soon as possible.
-                  </p>
-                </div>
-              </Reveal>
-
-              {/* The one deliberately emphasised panel: a solid amber-tinted CTA
-                  block. Single accent, no gradient icon chip. */}
-              <Reveal delay={0.1}>
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-7">
-                  <Zap className="h-7 w-7 text-amber-600" />
-                  <h4 className="mb-2 mt-4 font-display text-xl font-semibold tracking-tight text-stone-900">Ready to Get Started?</h4>
-                  <p className="mb-6 text-sm text-stone-700 sm:text-base">
-                    Our platform team creates each company workspace and can help confirm the right plan and trial for your business.
-                  </p>
-
-                  <div className="flex flex-col gap-3">
-                    <Link href="#contact-form" className="block">
-                      <Button className={`h-12 w-full rounded-full bg-amber-600 text-base font-semibold text-white shadow-lg shadow-amber-700/25 hover:bg-amber-700 ${btnPress}`}>
-                        Request company setup
-                        <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                      </Button>
-                    </Link>
-                    <Link href="/pricing" className="block">
-                      <Button variant="outline" className={`h-12 w-full rounded-full border-stone-300 bg-white text-base font-semibold text-stone-800 hover:border-stone-400 hover:bg-stone-50 ${btnPress}`}>
-                        View Pricing Plans
-                      </Button>
-                    </Link>
+                    <p className="max-w-[42ch] text-xs leading-relaxed text-[var(--linen-600)]">By submitting this form, you agree to our <Link href="/privacy" className="font-semibold text-[var(--brand-link)] underline underline-offset-2">Privacy Policy</Link>.</p>
                   </div>
                 </div>
-              </Reveal>
-            </div>
+              </form>
+            )}
+
+            <aside aria-label="Contact options" className="min-w-0 space-y-4">
+              <section className="rounded-2xl border border-[var(--linen-200)] bg-[var(--green-50)] p-5 text-[var(--ink-950)] sm:p-6">
+                <p className="text-xs font-bold uppercase tracking-widest text-[var(--green-700)]">{isSales ? "Talk through your options" : isDemo ? "Plan your demo" : "Find the right team"}</p>
+                <h2 className="mt-2 font-display text-xl font-bold tracking-tight">{isSales ? "What can we help with?" : isDemo ? "Make the walkthrough useful" : "Already using CateringMS?"}</h2>
+                <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-[var(--linen-600)]">
+                  {helpTopics.map(topic => <li key={topic} className="flex items-start gap-2"><Check size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--green-700)]" /><span>{topic}</span></li>)}
+                </ul>
+                <Link href={isSales ? "/pricing" : "/support"} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded text-sm font-bold text-[var(--brand-link)] underline underline-offset-4 hover:text-[var(--ink-950)]">
+                  {isSales ? "Compare pricing plans" : "Go to account support"} <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </section>
+              <section className="rounded-2xl border border-[var(--linen-200)] bg-white px-4 py-4 sm:px-5">
+                <h2 className="mb-2 font-display text-lg font-bold">Prefer to reach us directly?</h2>
+                <ul className="divide-y divide-[var(--linen-200)]">
+                  {contactMethods.map(({ icon: Icon, title, value, description, href, external }) => <li key={title}>
+                    <a href={href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} className="group flex min-h-12 items-start gap-3 rounded py-3">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--linen-100)] text-[var(--brand-link)]"><Icon aria-hidden="true" size={16} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs text-[var(--linen-600)]">{title}</span>
+                        <span className="mt-0.5 block break-words text-sm font-semibold group-hover:underline">{value}</span>
+                        {description && <span className="mt-0.5 block text-xs leading-relaxed text-[var(--linen-600)]">{description}</span>}
+                      </span>
+                      <ArrowUpRight aria-hidden="true" size={15} className="mt-1 shrink-0 text-[var(--brand-link)]" />
+                    </a>
+                  </li>)}
+                </ul>
+              </section>
+            </aside>
           </div>
-        </section>
 
-        {/* ===================== FAQ CTA ===================== */}
-        <section className="border-t border-stone-200 bg-white py-20 md:py-28">
-          <Reveal className="mx-auto max-w-3xl px-4 text-center">
-            <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-stone-900 md:text-4xl">
-              Frequently Asked Questions
-            </h2>
-            <p className="mt-4 text-lg text-stone-700">
-              Find quick answers to common questions in our help center.
-            </p>
-            <p className="mt-3 text-base text-stone-600">
-              Visit our <Link href="/blog" className="font-medium text-amber-700 underline-offset-2 hover:underline">blog for detailed guides</Link> on getting started and maximizing your results.
-            </p>
-
-            <Link href="/blog" className="mt-8 inline-block w-full sm:w-auto">
-              <Button
-                size="lg"
-                variant="outline"
-                className={`h-12 w-full rounded-full border-stone-300 bg-white px-8 font-semibold text-stone-800 hover:border-stone-400 hover:bg-stone-50 sm:w-auto ${btnPress}`}
-              >
-                <Book className="mr-2 h-5 w-5" />
-                Visit Help Center
-              </Button>
-            </Link>
-          </Reveal>
-        </section>
-
-        <Footer />
-      </div>
-    </>
+          <section id="contact-faqs" aria-labelledby="contact-faq-title" className="mt-6 grid scroll-mt-24 items-start gap-3 rounded-2xl border border-[var(--linen-200)] bg-[var(--linen-100)] p-4 sm:mt-8 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-7">
+            <div>
+              <h2 id="contact-faq-title" className="font-display text-xl font-bold tracking-tight sm:text-2xl">Quick answers</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-[var(--linen-600)]">Find the right place to go before sending a message.</p>
+            </div>
+            <div className="divide-y divide-[var(--linen-200)]">
+              {contactFaqs.map(({ question, answer, href, linkLabel }) => <details key={question} className="group">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">{question}<ChevronDown aria-hidden="true" size={16} className="shrink-0 text-[var(--brand-link)] transition-transform group-open:rotate-180" /></summary>
+                <p className="pb-3 pr-4 text-sm leading-relaxed text-[var(--linen-600)]">{answer} <Link href={href} className="font-semibold text-[var(--brand-link)] underline underline-offset-2">{linkLabel}</Link></p>
+              </details>)}
+            </div>
+          </section>
+        </div>
+      </main>
+      <LandingFooter branded />
+    </MarketingBrand>
   );
 }

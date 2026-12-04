@@ -68,6 +68,12 @@ const config: Config = {
         "brand-primary":   "rgb(var(--brand-primary-rgb)   / <alpha-value>)",
         "brand-secondary": "rgb(var(--brand-secondary-rgb) / <alpha-value>)",
         "brand-accent":    "rgb(var(--brand-accent-rgb)    / <alpha-value>)",
+        "brand-action":   "var(--brand-primary)",
+        "brand-hover":    "var(--brand-primary-hover)",
+        "brand-link":     "var(--brand-link)",
+        ink: { 950: "var(--ink-950)", 900: "var(--ink-900)", 800: "var(--ink-800)", 300: "var(--ink-300)", 200: "var(--ink-200)" },
+        linen: { 50: "var(--linen-50)", 100: "var(--linen-100)", 200: "var(--linen-200)", 400: "var(--linen-400)", 600: "var(--linen-600)" },
+        ember: { 50: "var(--ember-50)", 500: "var(--ember-500)", 600: "var(--ember-600)", 700: "var(--ember-700)" },
         // Shared portal accent. Each portal sidebar sets
         // --portal-accent-rgb from the tenant's brand tokens. Falls back to
         // brand accent when unset so portal chrome does not collapse to a

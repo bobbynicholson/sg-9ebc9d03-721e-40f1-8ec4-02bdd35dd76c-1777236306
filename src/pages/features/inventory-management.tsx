@@ -1,3 +1,5 @@
+import heroBrand from "@/components/landing/CateringHomeBrand.module.css";
+import { visitorContainer } from "@/components/landing/VisitorGuide";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,7 +10,8 @@ import {
   RefreshCw
 } from "lucide-react";
 import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
+import { LandingFooter } from "@/components/landing/LandingFooter";
+import { MarketingBrand } from "@/components/landing/MarketingBrand";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/Reveal";
 import { btnPress } from "@/components/motion/marketing";
 import Head from "next/head";
@@ -42,33 +45,31 @@ export default function InventoryManagementPage() {
   ];
 
   return (
-    <>
+    <MarketingBrand>
       <Head>
         <title>Inventory & Equipment Tracking - CateringMS</title>
-        <meta name="description" content="Complete inventory management with automatic expiry alerts, equipment availability tracking, and waste reduction. Cut food waste by 45% with smart inventory control." />
+        <meta name="description" content="Complete inventory management with automatic expiry alerts, equipment availability tracking, and waste reduction." />
         <meta name="keywords" content="catering inventory management, food tracking, equipment management, expiry alerts, waste reduction, stock control" />
         <link rel="canonical" href="https://cateringms.com/features/inventory-management" />
       </Head>
 
-      <Header />
+      <Header branded />
 
       <div className="font-body min-h-screen bg-stone-50 text-stone-900">
         {/* ===================== HERO ===================== */}
-        <section className="relative overflow-hidden border-b border-stone-200 bg-white">
-          {/* Single warm wash anchored at the top - solid colour, no glass. */}
-          <div className="pointer-events-none absolute inset-x-0 -top-40 h-[480px] bg-[radial-gradient(60%_60%_at_50%_0%,rgba(245,158,11,0.10),transparent)]" />
+        <section className={heroBrand.marketingHero}>
 
-          <div className="relative mx-auto max-w-7xl px-4 py-20 md:py-28">
+          <div className={visitorContainer + " relative py-10 sm:py-12 lg:py-16"}>
             <Stagger className="mx-auto max-w-3xl text-center" gap={0.07}>
               <StaggerItem>
-                <h1 className="text-balance font-display text-4xl font-medium leading-[1.06] tracking-tight text-stone-900 sm:text-5xl lg:text-[clamp(3rem,5vw,4.5rem)]">
+                <h1 className="text-balance font-display text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
                   Never run out or throw away{" "}
-                  <em className="font-semibold not-italic text-amber-700">food again</em>
+                  <em className="font-semibold not-italic text-[var(--brand-accent)]">food again</em>
                 </h1>
               </StaggerItem>
 
               <StaggerItem>
-                <p className="mx-auto mt-6 max-w-2xl text-balance text-lg leading-relaxed text-stone-600 sm:text-xl">
+                <p className="mx-auto mt-6 max-w-2xl text-balance text-lg leading-relaxed text-[var(--ink-200)] sm:text-xl">
                   Track every ingredient and piece of equipment with automatic expiry alerts and availability monitoring.
                 </p>
               </StaggerItem>
@@ -98,7 +99,7 @@ export default function InventoryManagementPage() {
         </section>
 
         {/* ===================== OVERVIEW ===================== */}
-        <section className="mx-auto max-w-7xl px-4 py-20 md:py-28">
+        <section className={visitorContainer + " py-10 sm:py-12 lg:py-16"}>
           <div className="grid items-center gap-12 md:grid-cols-2">
             <Reveal>
               <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-stone-900 md:text-4xl">
@@ -110,7 +111,7 @@ export default function InventoryManagementPage() {
               <Stagger className="mt-8 space-y-4" gap={0.06}>
                 {features.map((feature, i) => (
                   <StaggerItem key={i} className="flex items-start gap-3">
-                    <CheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+                    <CheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-brand-primary" />
                     <span className="text-stone-700">{feature}</span>
                   </StaggerItem>
                 ))}
@@ -119,38 +120,15 @@ export default function InventoryManagementPage() {
 
             {/* Editorial stat panel - solid figure, no gradient text. */}
             <Reveal delay={0.05}>
-              <figure className="rounded-3xl border border-stone-200 bg-white p-10 shadow-sm">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-display text-6xl font-semibold tracking-tight text-stone-900">45-50</span>
-                  <span className="font-display text-3xl font-semibold text-amber-700">%</span>
-                </div>
-                <figcaption className="mt-4">
-                  <p className="text-xl font-semibold text-stone-900">Less food waste</p>
-                  <p className="mt-2 text-sm leading-relaxed text-stone-600">
-                    Reduce waste with expiry tracking and smarter ordering.
-                  </p>
-                </figcaption>
-                <div className="mt-8 space-y-3">
-                  {[
-                    { k: "7 days out", v: "First expiry alert" },
-                    { k: "3 days out", v: "Use-it-now reminder" },
-                    { k: "1 day out", v: "Final warning" },
-                  ].map((row) => (
-                    <div key={row.k} className="flex items-center justify-between border-b border-stone-100 pb-3 text-sm last:border-0 last:pb-0">
-                      <span className="font-medium text-stone-900">{row.k}</span>
-                      <span className="text-stone-600">{row.v}</span>
-                    </div>
-                  ))}
-                </div>
-              </figure>
+              <aside className="rounded-[20px] border border-[#e6e0d6] bg-white p-5 sm:p-7"><h3 className="font-display text-xl font-bold">In your workspace</h3><p className="mt-3 leading-relaxed text-[#5e5850]">Record stock and equipment, track what goes out, and check what comes back.</p></aside>
             </Reveal>
           </div>
         </section>
 
         {/* ===================== BENEFITS ===================== */}
-        <section className="bg-white py-20 md:py-28">
-          <div className="mx-auto max-w-7xl px-4">
-            <Reveal className="mx-auto mb-16 max-w-3xl text-center">
+        <section className="bg-white py-10 sm:py-12 lg:py-16">
+          <div className={visitorContainer}>
+            <Reveal className="mb-6 max-w-3xl sm:mb-8">
               <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-stone-900 md:text-5xl">
                 Everything you need to stay ahead of stock
               </h2>
@@ -160,7 +138,7 @@ export default function InventoryManagementPage() {
             <Stagger className="grid gap-x-10 gap-y-12 sm:grid-cols-3 sm:divide-x sm:divide-stone-200">
               {benefits.map((benefit, i) => (
                 <StaggerItem key={i} className="sm:px-8 sm:first:pl-0 sm:last:pr-0">
-                  <benefit.icon className="h-8 w-8 text-amber-600" />
+                  <benefit.icon className="h-8 w-8 text-brand-primary" />
                   <h3 className="mb-2 mt-5 text-xl font-semibold text-stone-900">{benefit.title}</h3>
                   <p className="leading-relaxed text-stone-600">{benefit.description}</p>
                 </StaggerItem>
@@ -170,21 +148,20 @@ export default function InventoryManagementPage() {
         </section>
 
         {/* ===================== CTA ===================== */}
-        <section className="px-4 py-20 md:py-24">
-          <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-stone-950 px-6 py-16 text-center shadow-2xl sm:px-12 md:py-20">
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_50%_0%,rgba(245,158,11,0.28),transparent)]" />
+        <section className={visitorContainer + " py-10 sm:py-12 lg:py-16"}>
+          <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl border border-[var(--linen-200)] bg-[var(--ember-50)] px-5 py-10 text-center sm:px-12 sm:py-14">
             <div className="relative mx-auto max-w-3xl">
-              <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl md:text-5xl">
+              <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-[var(--ink-950)] sm:text-4xl md:text-5xl">
                 Stop throwing money in the bin
               </h2>
-              <p className="mx-auto mt-6 max-w-2xl text-balance text-lg text-stone-200 sm:text-xl">
+              <p className="mx-auto mt-6 max-w-2xl text-balance text-lg text-[var(--linen-600)] sm:text-xl">
                 Food waste kills your margins. CateringMS tracks expiry dates and helps you use ingredients before they go bad.
               </p>
               <div className="mt-8 flex justify-center">
                 <Link href="/contact" className="w-full sm:w-auto">
                   <Button
                     size="lg"
-                    className={`group h-12 w-full rounded-full bg-gradient-to-b from-amber-700 to-amber-800 px-9 text-base font-semibold text-white shadow-lg shadow-amber-900/25 hover:from-amber-800 hover:to-amber-900 sm:w-auto ${btnPress}`}
+                    className={`group h-12 w-full rounded-full bg-brand-primary px-9 text-base font-semibold text-white hover:bg-[var(--brand-primary-hover)] sm:w-auto ${btnPress}`}
                   >
                     Start Saving Money Today
                     <ArrowRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -197,15 +174,15 @@ export default function InventoryManagementPage() {
           <Reveal className="mt-12 text-center">
             <p className="text-stone-600">
               Learn more about{" "}
-              <Link href="/blog/managing-equipment-like-a-pro" className="font-medium text-amber-700 underline-offset-2 hover:underline">
+              <Link href="/blog/managing-equipment-like-a-pro" className="font-medium text-[var(--brand-link)] underline underline-offset-2">
                 inventory management best practices
               </Link>
             </p>
           </Reveal>
         </section>
 
-        <Footer />
+        <LandingFooter branded />
       </div>
-    </>
+    </MarketingBrand>
   );
 }

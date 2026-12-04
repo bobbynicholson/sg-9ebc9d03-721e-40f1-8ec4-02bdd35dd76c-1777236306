@@ -1,10 +1,13 @@
+import { VisitorMasthead } from "@/components/landing/VisitorMasthead";
+import { visitorContainer, VisitorActions } from "@/components/landing/VisitorGuide";
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, ArrowRight, Calendar, Clock, Search } from "lucide-react";
-import { Footer } from "@/components/Footer";
+import { ArrowRight, Calendar, Clock, Search } from "lucide-react";
+import { LandingFooter } from "@/components/landing/LandingFooter";
+import { MarketingBrand } from "@/components/landing/MarketingBrand";
 import { Header } from "@/components/Header";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/Reveal";
 import { EASE, btnPress } from "@/components/motion/marketing";
@@ -145,7 +148,7 @@ export default function BlogPage({ posts: allPosts = blogPosts as BlogPost[] }: 
   const [featured, ...rest] = posts;
 
   return (
-    <>
+    <MarketingBrand>
       <Head>
         <title>Catering business insights - CateringMS</title>
         <meta name="description" content="Expert insights on automation, profitability, and growth for catering businesses. Learn strategies to reduce costs, increase margins, and scale operations." />
@@ -162,41 +165,26 @@ export default function BlogPage({ posts: allPosts = blogPosts as BlogPost[] }: 
         />
       </Head>
 
-      <Header />
+      <Header branded />
 
-      <div className="font-body min-h-screen bg-stone-50 text-stone-900">
-        {/* ===================== HEADER ===================== */}
+      <main className="font-body min-h-screen bg-stone-50 text-stone-900">
+        <VisitorMasthead eyebrow="Resources" title="The catering business blog" description="Practical articles on catering operations, quoting, automation and running a more profitable business." />
         <section className="border-b border-stone-200 bg-stone-50">
-          <div className="mx-auto max-w-7xl px-4 pb-10 pt-12 md:pb-14 md:pt-16">
-            <Reveal>
-              <Link
-                href="/"
-                className={`mb-10 inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 shadow-sm hover:border-stone-400 hover:text-stone-900 ${btnPress}`}
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back to Home
-              </Link>
-            </Reveal>
-
-            <Reveal className="max-w-3xl" delay={0.05}>
-              <h1 className="text-balance font-display text-4xl font-medium leading-[1.05] tracking-tight text-stone-900 sm:text-5xl lg:text-6xl">
-                The catering business blog
-              </h1>
-              <p className="mt-6 max-w-[60ch] text-pretty text-lg leading-relaxed text-stone-700 sm:text-xl">
-                Expert insights on automation, profitability, and growth for catering businesses
-              </p>
-            </Reveal>
+          <div className={visitorContainer + " py-2 sm:py-3"}>
+            <VisitorActions label="Explore" actions={[{ label: "Browse articles", href: "#blog-articles" }, { label: "Product how-to guides", href: "/page/how-to" }]} />
           </div>
         </section>
 
         {/* ===================== BODY ===================== */}
-        <div className="mx-auto max-w-7xl px-4 py-14 md:py-20">
+        <div id="blog-articles" className={visitorContainer + " scroll-mt-28 py-10 sm:py-12 lg:py-16"}>
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-4 lg:gap-12">
             <div className="lg:col-span-3">
               <Reveal className="mb-6">
                 <div className="relative">
                   <Search className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-400" />
                   <Input
+                    type="search"
+                    aria-label="Search catering articles"
                     placeholder="Search articles..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -211,6 +199,7 @@ export default function BlogPage({ posts: allPosts = blogPosts as BlogPost[] }: 
                     <Button
                       variant="outline"
                       size="sm"
+                      aria-pressed={activeCategory === category}
                       onClick={() => setActiveCategory(category)}
                       className={`rounded-full ${btnPress} ${
                         activeCategory === category
@@ -224,9 +213,11 @@ export default function BlogPage({ posts: allPosts = blogPosts as BlogPost[] }: 
                 ))}
               </Stagger>
 
+              <p className="mb-5 text-sm text-stone-600" aria-live="polite">{posts.length} {posts.length === 1 ? "article" : "articles"}</p>
               {posts.length === 0 && (
                 <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-stone-600">
-                  No articles match &quot;{searchTerm}&quot;{activeCategory !== "All" ? ` in ${activeCategory}` : ""}. Try different keywords or clear the category filter.
+                  No articles match &quot;{searchTerm}&quot;{activeCategory !== "All" ? ` in ${activeCategory}` : ""}.
+                  <div><Button type="button" variant="outline" className="mt-4" onClick={() => { setSearchTerm(""); setActiveCategory("All"); }}>Clear filters</Button></div>
                 </div>
               )}
 
@@ -357,7 +348,7 @@ export default function BlogPage({ posts: allPosts = blogPosts as BlogPost[] }: 
                     {posts.slice(0, 3).map((post, idx) => (
                       <li key={post.slug}>
                         <Link href={`/blog/${post.slug}`} className="group flex gap-3.5">
-                          <span className="font-display text-lg font-semibold leading-none text-amber-700/70">
+                          <span className="font-display text-lg font-semibold leading-none text-[var(--brand-link)]">
                             {String(idx + 1).padStart(2, "0")}
                           </span>
                           <div className="space-y-1">
@@ -395,8 +386,8 @@ export default function BlogPage({ posts: allPosts = blogPosts as BlogPost[] }: 
           </div>
         </div>
 
-        <Footer />
-      </div>
-    </>
+      </main>
+      <LandingFooter branded />
+    </MarketingBrand>
   );
 }

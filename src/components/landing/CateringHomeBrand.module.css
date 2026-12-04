@@ -1,0 +1,139 @@
+.root {
+  --ink: var(--brand-ink, #01191d);
+  --linen: var(--brand-linen, #faf8f4);
+  --linen-alt: var(--linen-100);
+  --linen-border: var(--linen-200);
+  --ember: var(--brand-primary);
+  --ember-hover: var(--brand-primary-hover);
+  --ring-green: var(--brand-secondary, #4bb102);
+  --ring-saffron: var(--brand-accent, #fbd301);
+  --ring-ember: var(--brand-highlight, #fd5100);
+  background: var(--linen);
+  color: var(--ink);
+}
+.root > header, .root > header [id="landing-navigation"] { background-color: var(--linen); border-color: var(--linen-border); }
+.root :global(.bg-stone-950), .root footer:global(#site-footer):not(.footerSignature) { background-color: var(--ink); }
+.root :global(.bg-stone-50) { background-color: var(--linen); }
+.root :global(.bg-stone-100) { background-color: var(--linen-alt); }
+.root :global(.text-stone-900) { color: var(--ink); }
+.root :global(.bg-amber-500) { background-color: var(--ring-ember); }
+.root .primary { background: var(--ember); color: hsl(var(--primary-foreground)); }
+.root .primary:hover, .root .primary:focus-visible { background: var(--ember-hover); color: hsl(var(--primary-foreground)); }
+.root a.primary:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+/* Decorative card dividers stay soft; interactive boundaries need to be visible. */
+:global(html:not([data-company-theme])) .root :is(
+  input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="submit"]), select, textarea
+):not(:disabled) { border-color: #8a8174; }
+:global(html:not([data-company-theme])) .root :is(input, textarea)::placeholder {
+  color: #655d52;
+  opacity: 1;
+}
+:global(html:not([data-company-theme])) .root :is(
+  input:not([type="hidden"], [type="checkbox"], [type="radio"]), select, textarea
+):focus-visible {
+  outline: 2px solid var(--brand-link);
+  outline-offset: 1px;
+}
+
+.ringMark {
+  display: inline-block;
+  flex: none;
+  width: 32px;
+  height: 28px;
+  background: url("/cateringms-full-logo.png") 8.2% 52% / 413% 272% no-repeat;
+}
+/* Crop only the lettering from the approved lock-up. Keep its original
+   navy and green instead of reconstructing the wordmark in text. */
+.publicHeaderWordmark {
+  display: block;
+  flex: none;
+  width: 7.75rem;
+  aspect-ratio: 1023 / 189;
+  background: url("/cateringms-full-logo.png") 84.75% 47.47% / 163.44% auto no-repeat;
+}
+@media (max-width: 359px) { .publicHeaderWordmark { width: 6.5rem; } }
+.wordmarkAccent { color: var(--green-700); }
+:global(.portal-brand-band) .wordmarkAccent { color: var(--green-400); }
+.authRingMark { width: 46px; height: 40px; }
+.ringMark.scalableRingMark { width: 100%; height: 87.5%; }
+@media (max-width: 639px) { .ringMark.authRingMark { width: 40px; height: 35px; } }
+@media (max-width: 639px) { .ringMark { width: 29px; height: 25px; } }
+.root :is(h1,h2,h3,h4) { font-family: var(--brand-font-display, var(--font-display)), sans-serif; }
+.root :global(.bg-amber-600), .root :global(.bg-amber-800) { background-color: var(--ember); }
+.root :global(.bg-amber-600):hover, .root :global(.bg-amber-800):hover { background-color: var(--brand-link); }
+.root :global(.border-amber-600) { border-color: var(--ember); }
+.root :global(.text-amber-700) { color: var(--ember-hover); }
+@media (prefers-reduced-motion: reduce) { .root * { scroll-behavior: auto !important; } }
+.footerLogo {
+  display: block;
+  width: min(100%, 16rem);
+  aspect-ratio: 4 / 1;
+  border-radius: 0.5rem;
+  background: var(--linen) url("/cateringms-full-logo.png") center / 99% auto no-repeat;
+}
+.root .heroScrim { background: linear-gradient(100deg, rgba(1,25,29,.98), rgba(1,25,29,.83) 58%, rgba(1,25,29,.7)); }
+.stageKitchen { border-color: var(--ring-green); }
+.stageRoad { border-color: var(--ring-saffron); }
+.stageClient { border-color: var(--ring-ember); }
+
+.marketingHero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 100% 48%, #103a3f 0, transparent 72%), #0a272c;
+  border-bottom: 1px solid #37565a;
+}
+.marketingHero::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background: repeating-radial-gradient(ellipse at 94% 112%, transparent 0 35px, rgb(126 184 178 / .11) 36px 37px, transparent 38px 57px);
+  mask-image: linear-gradient(to left, #000, transparent 48%);
+  pointer-events: none;
+}
+.marketingHeroAccent { display: flex; gap: .3rem; }
+.marketingHeroAccent i { width: 1.25rem; height: .23rem; border-radius: 999px; background: var(--ring-green); }
+.marketingHeroAccent i:nth-child(2) { background: var(--ring-saffron); }
+.marketingHeroAccent i:nth-child(3) { background: var(--ring-ember); }
+
+/* Branded closing section. The pattern is decorative and contained to one callout. */
+.footerSignature {
+  --footer-reading-text: var(--linen-600);
+  --footer-divider: #b6aa9b;
+  --footer-focus: var(--brand-link);
+  --footer-link-hover: var(--brand-link);
+  background-color: var(--linen-100);
+  border-color: var(--linen-200);
+  color: var(--footer-reading-text);
+}
+.footerSpotlight {
+  position: relative;
+  isolation: isolate;
+  background: var(--ink-900);
+  border-color: var(--ink-800);
+}
+.footerSpotlight::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+  background: repeating-radial-gradient(circle at 102% 95%, transparent 0 19px, rgb(201 211 214 / .15) 20px 21px, transparent 22px 33px);
+  mask-image: linear-gradient(270deg, #000, transparent 49%);
+}
+.footerStageLine {
+  display: flex;
+  flex: 0 0 2.6rem;
+  gap: .16rem;
+}
+.footerStageLine span {
+  width: 100%;
+  height: .18rem;
+  border-radius: 1rem;
+  background: var(--brand-secondary, #4bb102);
+}
+.footerStageLine span:nth-child(2) { background: var(--brand-accent, #fbd301); }
+.footerStageLine span:nth-child(3) { background: var(--brand-highlight, #fd5100); }
+.footerLogoCompact { width: min(100%, 13rem); }

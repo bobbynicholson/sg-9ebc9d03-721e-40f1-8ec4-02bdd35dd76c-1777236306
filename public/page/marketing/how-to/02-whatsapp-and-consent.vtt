@@ -1,0 +1,229 @@
+WEBVTT
+
+00:00:04.060 --> 00:00:06.010
+Learn where to review WhatsApp setup,
+
+00:00:06.035 --> 00:00:08.248
+reusable wording, consent, incoming
+
+00:00:08.272 --> 00:00:10.420
+replies and delivery status.
+
+00:00:11.022 --> 00:00:13.310
+The incoming enquiry is clearly labelled
+
+00:00:13.335 --> 00:00:16.473
+simulated training data. The account is not
+
+00:00:16.498 --> 00:00:17.920
+connected for sending.
+
+00:00:18.420 --> 00:00:21.108
+Open WhatsApp. Review the account
+
+00:00:21.132 --> 00:00:22.870
+connection and the available message
+
+00:00:22.895 --> 00:00:25.845
+types. The training setup has message
+
+00:00:25.870 --> 00:00:27.718
+templates without Meta names.
+
+00:00:28.320 --> 00:00:30.182
+A visible message option does not mean
+
+00:00:30.208 --> 00:00:32.155
+the account is ready to deliver it.
+
+00:00:32.660 --> 00:00:34.710
+Routine messages do not need to be typed
+
+00:00:34.735 --> 00:00:36.232
+from scratch each time.
+
+00:00:36.835 --> 00:00:38.610
+In the message library, choose New
+
+00:00:38.635 --> 00:00:41.923
+enquiry reply. The app provides suggested
+
+00:00:41.948 --> 00:00:43.960
+wording for acknowledging an enquiry,
+
+00:00:43.985 --> 00:00:45.795
+with a preview of the message.
+
+00:00:46.300 --> 00:00:48.125
+Review the suggested wording and its
+
+00:00:48.150 --> 00:00:50.988
+numbered placeholders. For this enquiry
+
+00:00:51.012 --> 00:00:53.463
+reply, the app fills in the customer first
+
+00:00:53.488 --> 00:00:55.022
+name and the company name.
+
+00:00:55.625 --> 00:00:57.710
+The table explains each value.
+
+00:00:58.312 --> 00:01:00.538
+Review the sample preview, and customise
+
+00:01:00.562 --> 00:01:02.148
+the wording once when needed.
+
+00:01:02.660 --> 00:01:04.610
+Choose Quote sent to see another reusable
+
+00:01:04.635 --> 00:01:07.772
+message. Manual means a person chooses
+
+00:01:07.798 --> 00:01:09.760
+when it sends; the wording is already
+
+00:01:09.785 --> 00:01:12.697
+prepared. Automatic follows the trigger
+
+00:01:12.722 --> 00:01:15.648
+shown on screen. Cloud template sending
+
+00:01:15.672 --> 00:01:17.110
+needs a connected account and the
+
+00:01:17.135 --> 00:01:18.982
+matching Meta approved template.
+
+00:01:19.585 --> 00:01:21.785
+This demo account is not connected, so
+
+00:01:21.810 --> 00:01:24.132
+automatic sending stays unavailable.
+
+00:01:24.660 --> 00:01:27.158
+Open Sending rules and Client consent.
+
+00:01:27.760 --> 00:01:29.847
+Review the available timing and recipient
+
+00:01:29.872 --> 00:01:31.760
+controls before enabling automatic
+
+00:01:31.785 --> 00:01:34.685
+messages. Record the customer choice
+
+00:01:34.710 --> 00:01:36.895
+accurately and respect an opt-out.
+
+00:01:37.498 --> 00:01:38.860
+This walkthrough does not send a
+
+00:01:38.885 --> 00:01:40.245
+WhatsApp message.
+
+00:01:40.740 --> 00:01:43.300
+Incoming messages appear under Replies.
+
+00:01:43.902 --> 00:01:46.402
+This is a simulated training enquiry, not a
+
+00:01:46.428 --> 00:01:48.062
+message received from Meta.
+
+00:01:48.665 --> 00:01:50.540
+Choose Unread to find the sender, a
+
+00:01:50.565 --> 00:01:52.527
+preview of the latest message, and the
+
+00:01:52.552 --> 00:01:53.700
+unread count.
+
+00:01:54.220 --> 00:01:56.142
+Open the training conversation.
+
+00:01:56.745 --> 00:01:58.582
+The message history shows the enquiry
+
+00:01:58.608 --> 00:01:59.992
+and the time it arrived.
+
+00:02:00.595 --> 00:02:02.432
+Here the client asks about catering for
+
+00:02:02.458 --> 00:02:05.092
+thirty guests and a vegetarian option.
+
+00:02:05.695 --> 00:02:07.695
+Read the full request before preparing a
+
+00:02:07.720 --> 00:02:08.705
+response.
+
+00:02:09.220 --> 00:02:11.580
+Use Your reply to prepare a response.
+
+00:02:12.182 --> 00:02:14.120
+The screen explains the twenty four hour
+
+00:02:14.145 --> 00:02:16.170
+reply window after the latest client
+
+00:02:16.195 --> 00:02:18.995
+message. Type a short acknowledgement
+
+00:02:19.020 --> 00:02:20.930
+and confirm the event details.
+
+00:02:21.532 --> 00:02:23.682
+This draft stays unsent; the training
+
+00:02:23.708 --> 00:02:25.980
+account is not connected to WhatsApp.
+
+00:02:30.180 --> 00:02:32.418
+Activity now counts one incoming reply
+
+00:02:32.442 --> 00:02:33.865
+from our training entry.
+
+00:02:34.468 --> 00:02:36.805
+Sent, Delivered and Read remain zero
+
+00:02:36.830 --> 00:02:39.152
+because no outgoing message was sent.
+
+00:02:39.755 --> 00:02:41.480
+Check these statuses separately when you
+
+00:02:41.505 --> 00:02:43.565
+verify a future conversation.
+
+00:02:44.060 --> 00:02:46.172
+Use saved wording instead of typing every
+
+00:02:46.198 --> 00:02:48.860
+routine message again. Verify the
+
+00:02:48.885 --> 00:02:50.972
+connection, approved template, client
+
+00:02:50.998 --> 00:02:53.222
+consent and relevant reply window before
+
+00:02:53.248 --> 00:02:55.972
+sending. Read the conversation and
+
+00:02:55.998 --> 00:02:58.185
+distinguish incoming replies from outgoing
+
+00:02:58.210 --> 00:03:00.608
+sent, delivered and read counts.
+
+00:03:01.210 --> 00:03:03.485
+This example has one simulated incoming
+
+00:03:03.510 --> 00:03:05.658
+entry and no outgoing delivery.
