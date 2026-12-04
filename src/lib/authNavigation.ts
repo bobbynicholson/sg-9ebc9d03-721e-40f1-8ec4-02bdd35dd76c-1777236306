@@ -4,6 +4,7 @@ type RoleSelectionRouter = {
 };
 
 const roleSelectionNavigation = new WeakMap<object, { href: string; promise: Promise<void> }>();
+const documentNavigations = new WeakMap<object, string>();
 const SAME_URL_RELOAD_KEY = "__auth_same_url_reload_at";
 
 function reloadForSameUrlNavigation(error: unknown): boolean {
@@ -35,6 +36,21 @@ export async function navigateToRoleSelection(
   const href = redirectTo
     ? `/auth/select-role?redirectTo=${encodeURIComponent(redirectTo)}`
     : "/auth/select-role";
+
+  if (typeof window !== "undefined") {
+    // Session restore and submit can hold different Next router instances.
+    // Cross the auth boundary once per document with fresh cookies/bundles,
+    // rather than requesting a route cached before this deployment.
+    if (window.location.pathname === "/auth/select-role" || documentNavigations.has(window)) return;
+    documentNavigations.set(window, href);
+    try {
+      window.location.replace(href);
+    } catch (error) {
+      documentNavigations.delete(window);
+      throw error;
+    }
+    return;
+  }
 
   if (router.asPath === href) return;
 
