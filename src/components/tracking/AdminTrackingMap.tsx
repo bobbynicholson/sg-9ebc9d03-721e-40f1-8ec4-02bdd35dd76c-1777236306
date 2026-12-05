@@ -124,9 +124,16 @@ function MapUpdater({
   const lastSignalRef = useRef(0);
   const lastSelectedOrderRef = useRef<string | null | undefined>(undefined);
   const lastScopeRef = useRef<string | null>(null);
+  const [resizeTick, setResizeTick] = useState(0);
+  const lastResizeRef = useRef(0);
+  useEffect(() => {
+    const resized = () => setResizeTick((value) => value + 1);
+    window.addEventListener("resize", resized);
+    return () => window.removeEventListener("resize", resized);
+  }, []);
   useEffect(() => {
     const selectionChanged = lastSelectedOrderRef.current !== selectedOrderId;
-    const wantsFit = !didInitialFitRef.current || recentreSignal !== lastSignalRef.current || selectionChanged || lastScopeRef.current !== scopeKey;
+    const wantsFit = !didInitialFitRef.current || recentreSignal !== lastSignalRef.current || selectionChanged || lastScopeRef.current !== scopeKey || resizeTick !== lastResizeRef.current;
     if (!wantsFit) return;
     const candidates = selectedOrderId && focusPoints.length > 0 ? focusPoints : points;
     const valid = candidates.filter((p) => hasCoords(p.lat, p.lng));
@@ -148,7 +155,8 @@ function MapUpdater({
     lastSignalRef.current = recentreSignal;
     lastSelectedOrderRef.current = selectedOrderId;
     lastScopeRef.current = scopeKey;
-  }, [points, focusPoints, selectedOrderId, recentreSignal, fallbackPoint, scopeKey, map]);
+    lastResizeRef.current = resizeTick;
+  }, [points, focusPoints, selectedOrderId, recentreSignal, fallbackPoint, scopeKey, resizeTick, map]);
   return null;
 }
 
@@ -179,6 +187,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
   const [suppressedLocationCount, setSuppressedLocationCount] = useState(0);
   const [driverPickerOpen, setDriverPickerOpen] = useState(false);
   const [showAllDrivers, setShowAllDrivers] = useState(false);
+  const [focusedDriverId, setFocusedDriverId] = useState<string | null>(null);
   const [driverVisibilityOverride, setDriverVisibilityOverride] = useState<{
     scope: string;
     visibleIds: Set<string>;
@@ -219,6 +228,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
     setDriverVisibilityOverride(null);
     setDriverPickerOpen(false);
     setShowAllDrivers(false);
+    setFocusedDriverId(null);
   }, [selectedOrderId]);
   const toggleDriverVisibility = (driverId: string) => {
     setDriverVisibilityOverride((current) => {
@@ -242,6 +252,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
   const selectedDriverLocation = selectedDriverId
     ? currentMappableDrivers.find((driver) => driver.id === selectedDriverId) || null
     : null;
+  const focusedDriver = currentMappableDrivers.find((driver) => driver.id === focusedDriverId);
   const selectedTrailPoints = gpsTrail.points.map((point) => ({ lat: point.latitude, lng: point.longitude }));
   const focusedMapPoints = selectedOrder ? [
     ...(hasCoords(selectedOrder.dispatch_origin_lat, selectedOrder.dispatch_origin_lng)
@@ -370,7 +381,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
       {hasMappable && (
         <button
           type="button"
-          onClick={() => setRecentreSignal((n) => n + 1)}
+          onClick={() => { setFocusedDriverId(null); setRecentreSignal((n) => n + 1); }}
           title={selectedOrder ? "Center the selected delivery route" : "Center orders and driver positions"}
           style={{ zIndex: 1000 }}
           className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 transition-colors"
@@ -387,6 +398,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
           {gpsTrail.error && <p className="mt-1 text-amber-800">{gpsTrail.error}</p>}
           <button type="button" className="mt-2 rounded border border-slate-300 px-2 py-1 font-medium text-slate-800 hover:bg-slate-50" onClick={() => {
             setShowAllDrivers(true);
+            setFocusedDriverId(null);
             setDriverVisibilityOverride(null);
             setRecentreSignal((value) => value + 1);
           }}>Show all staff locations</button>
@@ -437,7 +449,8 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
                 {currentMappableDrivers.map((driver) => {
                   const isAssigned = selectedOrder && driver.id === selectedDriverId;
                   return (
-                    <label key={driver.id} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-xs hover:bg-slate-50">
+                    <div key={driver.id} className="flex items-center gap-2 rounded-md px-2 py-2 text-xs hover:bg-slate-50">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                       <input
                         type="checkbox"
                         checked={visibleDriverIds.has(driver.id)}
@@ -447,6 +460,20 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
                       <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{driver.driver_name || "Driver"}</span>
                       {isAssigned && <span className="shrink-0 text-[10px] font-medium text-teal-800">Assigned</span>}
                     </label>
+                      <button
+                        type="button"
+                        aria-label={`Locate ${driver.driver_name || "driver"}`}
+                        className="shrink-0 rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setDriverVisibilityOverride({ scope: driverVisibilityScope, visibleIds: new Set([...visibleDriverIds, driver.id]) });
+                          setFocusedDriverId(driver.id);
+                          setRecentreSignal((value) => value + 1);
+                          setDriverPickerOpen(false);
+                        }}
+                      >Locate</button>
+                    </div>
                   );
                 })}
               </div>
@@ -495,8 +522,8 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
       <InvalidateSizeFix />
       <MapUpdater
         points={mapPoints}
-        focusPoints={showAllDrivers ? [] : focusedMapPoints}
-        selectedOrderId={selectedOrderId}
+        focusPoints={focusedDriver ? [{ lat: focusedDriver.current_lat, lng: focusedDriver.current_lng }] : showAllDrivers ? [] : focusedMapPoints}
+        selectedOrderId={focusedDriver ? `driver:${focusedDriver.id}` : selectedOrderId}
         recentreSignal={recentreSignal}
         fallbackPoint={fallbackPoint}
         scopeKey={[...mappableOrders.map((order) => `order:${order.id}`), ...mappableDrivers.map((driver) => `driver:${driver.id}`)].sort().join(",")}

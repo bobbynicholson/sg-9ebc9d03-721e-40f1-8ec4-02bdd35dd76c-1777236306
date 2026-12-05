@@ -40,6 +40,9 @@ test("all active staff with saved GPS appear, with old fixes explicitly marked",
   expect(screen.queryByText("Inactive driver")).not.toBeInTheDocument();
   expect(screen.getAllByTestId("pin")).toHaveLength(2);
   expect(screen.getByText(/Last known GPS -/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Drivers/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Locate Last known driver" }));
+  expect(mockMap.setView).toHaveBeenLastCalledWith([-33.8, 18.5], 13);
 });
 
 test("an order's driver filter has a visible action to reveal everyone", async () => {
