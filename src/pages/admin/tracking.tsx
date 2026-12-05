@@ -1,5 +1,6 @@
+import { OperationsEquipmentReturns } from "@/components/tracking/OperationsEquipmentReturns";
 import { DriverNetworkLocationList } from "@/components/tracking/DriverNetworkLocation";
-import { TRACKING_REFRESH_INTERVAL_MS, resolveTrackingDriverId } from "@/lib/trackingSync";
+import { TRACKING_REFRESH_INTERVAL_MS, resolveTrackingDriverId, isOrderInTrackingScope } from "@/lib/trackingSync";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { formatClock } from "@/lib/portalTime";
 import { tenantDateTime } from "@/lib/portalTime";
@@ -229,7 +230,7 @@ function AdminTrackingInner() {
       // staff can still find them.
       const todayISO = getTodayISO(tenantTimezone);
 
-      let ordersQuery = supabase
+      const ordersQuery = supabase
         .from("orders")
         .select(`
           *,
@@ -242,18 +243,12 @@ function AdminTrackingInner() {
         `)
         .eq("company_id", companyId)
         .is("deleted_at", null)
-        // Live operations starts at today and moves forward. Delivered
-        // stays in the set so the Today scope can show completed work
-        // without forcing the admin back to the full orders page.
+        // Keep unfinished trips visible even if yesterday's event ran late.
         .in("status", ["confirmed", "preparing", "ready", "in_transit", "delivered"])
-        // Wave 70.61: removed the .or(event_date.is.null) branch.
-        // It was meant to keep "legacy rows" visible for cleanup but
-        // in practice it dragged every undated draft / quote shell
-        // into the live-ops page forever. The right home for those
-        // is the orders list, not today's tracker.
-        .gte("event_date", todayISO)
+        .or(operationsScope === "today"
+          ? `event_date.eq.${todayISO},status.eq.in_transit`
+          : `event_date.gte.${todayISO},status.eq.in_transit`)
         .order("created_at", { ascending: false });
-      if (operationsScope === "today") ordersQuery = ordersQuery.lte("event_date", todayISO);
       const [{ data: rawOrders, error: ordersErr }, fieldStaff] = await Promise.all([
         ordersQuery, getTrackingFieldStaff(companyId),
       ]);
@@ -632,7 +627,7 @@ function AdminTrackingInner() {
       className: "bg-slate-50 text-slate-600 border-slate-200",
     };
   }, [todayISO, tomorrowISO]);
-  const todayOrders = useMemo(() => orders.filter(isTodayOrder), [orders, isTodayOrder]);
+  const todayOrders = useMemo(() => orders.filter((order) => isOrderInTrackingScope(order, todayISO)), [orders, todayISO]);
   const operationalAnchors = useMemo(() => [
     ...(companyHeadquarters ? [companyHeadquarters] : []),
     ...getOperationalAnchors(orders),
@@ -786,14 +781,14 @@ function AdminTrackingInner() {
             title="Live operations"
             icon={Navigation}
             subtitle={operationsScope === "today"
-              ? "Today's confirmed-and-onwards orders, with live driver pins, prep status, and at-risk flags surfaced first."
-              : "All active and upcoming confirmed-and-onwards orders from today forward. Use Today when the floor is running service."}
+              ? "Today's orders and unfinished deliveries, with live driver pins, prep status, and at-risk flags surfaced first."
+              : "Active deliveries and upcoming confirmed orders, with live driver locations and progress."}
             meta={
               !loading && !loadError ? (
                 <>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    {stats.today} event{stats.today === 1 ? "" : "s"} today
+                    {stats.today} job{stats.today === 1 ? "" : "s"} today or on road
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
                     {stats.active} in transit
@@ -836,7 +831,7 @@ function AdminTrackingInner() {
           ) : (
             <div className="grid grid-cols-2 gap-3 mb-5 sm:gap-4 sm:mb-6 xl:grid-cols-4">
               <StatTile
-                label={operationsScope === "today" ? "Today" : "Shown"}
+                label={operationsScope === "today" ? "Today + on road" : "Shown"}
                 value={scopedOrders.length}
                 hint="In scope before search and filters"
                 icon={Clock}
@@ -865,6 +860,8 @@ function AdminTrackingInner() {
               />
             </div>
           )}
+
+          <OperationsEquipmentReturns companyId={user?.company_id} timezone={tenantTimezone} search={searchTerm} />
 
           {/* Keep the live board calm: search stays one tap away, while
               scope, filters and secondary actions live in one compact panel. */}
@@ -936,7 +933,7 @@ function AdminTrackingInner() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="today">Today ({stats.today})</SelectItem>
+                          <SelectItem value="today">Today + on road ({stats.today})</SelectItem>
                           <SelectItem value="all">All live orders ({stats.total})</SelectItem>
                         </SelectContent>
                       </Select>
@@ -1020,7 +1017,7 @@ function AdminTrackingInner() {
               </Popover>
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              {filteredOrders.length} shown · {operationsScope === "today" ? "Today" : "All live orders"}
+              {filteredOrders.length} shown · {operationsScope === "today" ? "Today + on road" : "All live orders"}
             </p>
           </PortalCard>
           {/* Main Content */}
@@ -1067,7 +1064,7 @@ function AdminTrackingInner() {
                   <PortalCardHeader
                     title={<>
                       <MapPin className="w-4 h-4" />
-                      {selectedOrder ? "Order progress" : operationsScope === "today" ? "Today's orders" : "Orders"}
+                      {selectedOrder ? "Order progress" : operationsScope === "today" ? "Today + on road" : "Orders"}
                     </>}
                     action={selectedOrder ? (
                       <Button
@@ -1436,7 +1433,7 @@ function AdminTrackingInner() {
         <p style={{ fontSize: "10pt", color: "#475569", marginBottom: "14pt", fontFamily: "sans-serif" }}>
           {new Date().toLocaleString("en-ZA", { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })}
           {" - "}
-          {filteredOrders.length} order{filteredOrders.length === 1 ? "" : "s"} shown in {operationsScope === "today" ? "today" : "all live orders"}
+          {filteredOrders.length} order{filteredOrders.length === 1 ? "" : "s"} shown in {operationsScope === "today" ? "today and on-road deliveries" : "all live orders"}
           {" · "}
           {stats.atRisk} at risk
         </p>
