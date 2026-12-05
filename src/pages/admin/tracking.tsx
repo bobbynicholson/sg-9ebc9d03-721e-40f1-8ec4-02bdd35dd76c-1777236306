@@ -1,4 +1,3 @@
-import { OperationsEquipmentReturns } from "@/components/tracking/OperationsEquipmentReturns";
 import { DriverNetworkLocationList } from "@/components/tracking/DriverNetworkLocation";
 import { TRACKING_REFRESH_INTERVAL_MS, resolveTrackingDriverId, isOrderInTrackingScope } from "@/lib/trackingSync";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -860,8 +859,6 @@ function AdminTrackingInner() {
               />
             </div>
           )}
-
-          <OperationsEquipmentReturns companyId={user?.company_id} timezone={tenantTimezone} search={searchTerm} />
 
           {/* Keep the live board calm: search stays one tap away, while
               scope, filters and secondary actions live in one compact panel. */}
