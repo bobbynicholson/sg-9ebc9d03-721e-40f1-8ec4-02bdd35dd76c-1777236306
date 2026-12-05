@@ -1,13 +1,13 @@
-import { TRACKING_REFRESH_INTERVAL_MS, formatTrackingTime } from "@/lib/trackingSync";
+import { TRACKING_GPS_INTERVAL_MS, formatTrackingTime } from "@/lib/trackingSync";
 import { driverMapIcon } from "./driverMapIcon";
 import { useEffect, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
-import { getAllFieldStaff } from "@/services/driverService";
+import { getTrackingFieldStaff } from "@/services/trackingFieldStaff";
 import { splitDriverMapTrail } from "@/lib/driverMapTrail";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrderGpsTrail } from "@/hooks/useOrderGpsTrail";
-import { getOperationalAnchors, isFreshDriverLocation, isNearOperationalArea, isValidGeoPoint, type GeoPoint } from "@/lib/liveDriverLocation";
+import { isLastKnownDriverLocation, mergeDriverLocationSnapshot, getOperationalAnchors, isFreshDriverLocation, isNearOperationalArea, isValidGeoPoint, type GeoPoint } from "@/lib/liveDriverLocation";
 import "leaflet/dist/leaflet.css";
 
 // Fix Leaflet default marker icon issue
@@ -178,6 +178,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
   const [liveDriverLocations, setLiveDriverLocations] = useState<DriverLocation[]>(driverLocations);
   const [suppressedLocationCount, setSuppressedLocationCount] = useState(0);
   const [driverPickerOpen, setDriverPickerOpen] = useState(false);
+  const [showAllDrivers, setShowAllDrivers] = useState(false);
   const [driverVisibilityOverride, setDriverVisibilityOverride] = useState<{
     scope: string;
     visibleIds: Set<string>;
@@ -188,7 +189,8 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
   // setMapCenter no longer fires on every driver ping - the
   // average-of-points effect was driving the auto-pan jank.
   const [mapCenter] = useState<[number, number]>([-29.8587, 31.0218]); // ZA-ish fallback
-  const subscriptionRef = useRef<any>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
   // Bumped by the Recentre button to re-fit the map to all points.
   const [recentreSignal, setRecentreSignal] = useState(0);
   const selectedOrder = orders.find((order) => order.id === selectedOrderId) || null;
@@ -205,10 +207,10 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
   const currentMappableDrivers = liveDriverLocations.filter((driver) =>
     driver.is_active !== false
     && hasCoords(driver.current_lat, driver.current_lng)
-    && isFreshDriverLocation(driver.last_updated),
+    && isLastKnownDriverLocation(driver.last_updated, now),
   );
   const defaultVisibleDriverIds = selectedOrder
-    ? new Set(selectedDriverId ? [selectedDriverId] : [])
+    && !showAllDrivers ? new Set(selectedDriverId ? [selectedDriverId] : [])
     : new Set(currentMappableDrivers.map((driver) => driver.id));
   const visibleDriverIds = driverVisibilityOverride?.scope === driverVisibilityScope
     ? driverVisibilityOverride.visibleIds
@@ -216,6 +218,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
   useEffect(() => {
     setDriverVisibilityOverride(null);
     setDriverPickerOpen(false);
+    setShowAllDrivers(false);
   }, [selectedOrderId]);
   const toggleDriverVisibility = (driverId: string) => {
     setDriverVisibilityOverride((current) => {
@@ -252,166 +255,81 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
       ? [{ lat: Number(selectedOrder.venue_lat), lng: Number(selectedOrder.venue_lng) }]
       : []),
   ] : [];
-  // Current positions are independent of trip history. Subscribe to the
-  // same driver_locations rows written by either staff portal.
+  // One reader with realtime and a lightweight polling fallback.
   useEffect(() => {
     setLiveDriverLocations([]);
-
+    setLocationError(null);
+    activeDriverIdsRef.current = new Set();
+    activeDriverNamesRef.current = new Map();
+    if (!companyId) return;
     let cancelled = false;
-
-    async function pullInitial() {
-      if (!companyId) return;
-      // Step A: current state from driver_locations, scoped to tenant.
-      // RLS already gates the read so company_id filter is belt-and-
-      // braces against any future relax.
-      const { data: locations } = await (supabase as any)
-        .from("driver_locations")
-        .select("driver_id, latitude, longitude, updated_at")
-        .eq("company_id", companyId);
-      if (cancelled || !locations) return;
-
-      // Step B: hydrate names. Single IN-query is cheaper than N
-      // round-trips and the driver list is small.
-      const profiles = await getAllFieldStaff(companyId);
-      const activeProfiles = (profiles || []).filter((profile: any) => profile.is_active !== false);
-      const activeDriverIds = new Set<string>(activeProfiles.map((profile: any) => profile.id));
-      activeDriverIdsRef.current = activeDriverIds;
-      activeDriverNamesRef.current = new Map(
-        activeProfiles.map((profile: any) => [profile.id, profile.full_name || "Driver"]),
-      );
-
-      const eligibleLocations = locations.filter((l: any) => {
-        const point = { lat: Number(l.latitude), lng: Number(l.longitude) };
-        return activeDriverIds.has(l.driver_id)
-          && isValidGeoPoint(point.lat, point.lng)
-          && isFreshDriverLocation(l.updated_at);
-      });
-      setSuppressedLocationCount(locations.length - eligibleLocations.length);
-      const hydrated: DriverLocation[] = eligibleLocations.map((l: any) => ({
-          id: l.driver_id,
-          driver_name: activeDriverNamesRef.current.get(l.driver_id) || "Driver",
-          current_lat: Number(l.latitude),
-          current_lng: Number(l.longitude),
-          last_updated: l.updated_at,
-          status: "active",
-          available: true,
-          is_active: true,
+    let pending = false;
+    const pull = async () => {
+      if (cancelled || pending || document.hidden) return;
+      pending = true;
+      try {
+        const [result, profiles] = await Promise.all([
+          supabase.from("driver_locations").select("driver_id, latitude, longitude, updated_at").eq("company_id", companyId),
+          getTrackingFieldStaff(companyId),
+        ]);
+        if (cancelled) return;
+        if (result.error) throw result.error;
+        const activeProfiles = profiles.filter((profile) => profile.is_active !== false);
+        activeDriverIdsRef.current = new Set(activeProfiles.map((profile) => profile.id));
+        activeDriverNamesRef.current = new Map(activeProfiles.map((profile) => [profile.id, profile.full_name || "Driver"]));
+        const locations = result.data || [];
+        const eligible = locations.filter((point) => activeDriverIdsRef.current.has(point.driver_id)
+          && isValidGeoPoint(point.latitude, point.longitude)
+          && isLastKnownDriverLocation(point.updated_at));
+        const hydrated: DriverLocation[] = eligible.map((point) => ({
+          id: point.driver_id, driver_name: activeDriverNamesRef.current.get(point.driver_id) || "Driver",
+          current_lat: Number(point.latitude), current_lng: Number(point.longitude),
+          last_updated: point.updated_at, status: "active", available: true, is_active: true,
         }));
-      if (cancelled) return;
-      setLiveDriverLocations(hydrated);
-
-    }
-
-    pullInitial();
-
-    // Realtime: each driver_locations INSERT/UPDATE is a fresh fix for some
-    // driver. Patch (or insert) the matching row in liveDriverLocations
-    // so the pin moves without re-running pullInitial.
-    const channel = supabase
-      .channel(`driver-locations-${companyId || "global"}`)
-      .on(
-        "postgres_changes",
-        // Scope the feed to the tenant; validate identity and freshness below.
-        companyId
-          ? { event: "*", schema: "public", table: "driver_locations", filter: `company_id=eq.${companyId}` }
-          : { event: "*", schema: "public", table: "driver_locations" },
-        (payload: any) => {
-          const row = payload?.new;
-          if (!row?.driver_id || row.company_id !== companyId) return;
-          const lat = Number(row.latitude);
-          const lng = Number(row.longitude);
-          const timestamp = row.updated_at;
-          if (
-            !activeDriverIdsRef.current.has(row.driver_id)
-            || !isValidGeoPoint(lat, lng)
-            || !isFreshDriverLocation(timestamp)
-          ) return;
-
-          setLiveDriverLocations((prev) => {
-            // Belt-and-braces: only accept a driver profile that was
-            // confirmed active for this tenant, including a driver who
-            // has just started sending their first location row.
-            const existing = prev.findIndex((d) => d.id === row.driver_id);
-            if (!activeDriverIdsRef.current.has(row.driver_id)) return prev;
-
-            const patched: DriverLocation = {
-              id: row.driver_id,
-              driver_name:
-                existing !== -1 ? prev[existing].driver_name : activeDriverNamesRef.current.get(row.driver_id) || "Driver",
-              current_lat: lat,
-              current_lng: lng,
-              last_updated: row.updated_at,
-              status: existing !== -1 ? prev[existing].status : "active",
-              available: existing !== -1 ? prev[existing].available : true,
-              is_active: true,
-            };
-            const next =
-              existing !== -1
-                ? prev.map((d, i) => (i === existing ? patched : d))
-                : [...prev, patched];
-
-            return next;
-          });
-        },
-      )
-      .subscribe();
-
-    subscriptionRef.current = channel;
-
+        setSuppressedLocationCount(locations.length - eligible.length);
+        setLiveDriverLocations((previous) => mergeDriverLocationSnapshot(previous, hydrated));
+        setLocationError(null);
+        setNow(Date.now());
+      } catch {
+        if (!cancelled) setLocationError("Location updates interrupted. Showing saved positions; retrying automatically.");
+      } finally { pending = false; }
+    };
+    void pull();
+    const channel = supabase.channel(`driver-locations-${companyId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "driver_locations", filter: `company_id=eq.${companyId}` }, (payload: any) => {
+        if (cancelled) return;
+        if (payload.eventType === "DELETE") { void pull(); return; }
+        const row = payload.new;
+        if (row?.company_id !== companyId || !row.driver_id) return;
+        if (!activeDriverIdsRef.current.has(row.driver_id)) { void pull(); return; }
+        if (!isValidGeoPoint(row.latitude, row.longitude) || !isFreshDriverLocation(row.updated_at)) return;
+        const point: DriverLocation = {
+          id: row.driver_id, driver_name: activeDriverNamesRef.current.get(row.driver_id) || "Driver",
+          current_lat: Number(row.latitude), current_lng: Number(row.longitude), last_updated: row.updated_at,
+          status: "active", available: true, is_active: true,
+        };
+        setLiveDriverLocations((previous) => mergeDriverLocationSnapshot(previous, [
+          ...previous.filter((item) => item.id !== point.id), point,
+        ]));
+        setNow(Date.now());
+        setLocationError(null);
+      }).subscribe();
+    const refresh = () => { if (!document.hidden) { setNow(Date.now()); void pull(); } };
+    const timer = setInterval(refresh, TRACKING_GPS_INTERVAL_MS);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
     return () => {
       cancelled = true;
-      if (subscriptionRef.current) {
-        supabase.removeChannel(subscriptionRef.current);
-      }
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+      void supabase.removeChannel(channel);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onDriverLocationUpdate, companyId]);
+  }, [companyId]);
 
   useEffect(() => {
     onDriverLocationUpdate?.(liveDriverLocations);
   }, [liveDriverLocations, onDriverLocationUpdate]);
-
-  // Fallback polling. The realtime subscription drops on long-running
-  // tabs (browser throttling, network blips) and the operator should
-  // still see fresh pins. Polls driver_locations every 30s.
-  useEffect(() => {
-    if (!companyId) return;
-    const interval = setInterval(async () => {
-      const { data: locations } = await (supabase as any)
-        .from("driver_locations")
-        .select("driver_id, latitude, longitude, updated_at")
-        .eq("company_id", companyId);
-      if (!locations) return;
-      const profiles = await getAllFieldStaff(companyId);
-      const activeProfiles = (profiles || []).filter((profile: any) => profile.is_active !== false);
-      const activeDriverIds = new Set<string>(activeProfiles.map((profile: any) => profile.id));
-      activeDriverIdsRef.current = activeDriverIds;
-      activeDriverNamesRef.current = new Map(
-        activeProfiles.map((profile: any) => [profile.id, profile.full_name || "Driver"]),
-      );
-      const eligibleLocations = locations.filter((l: any) => {
-        const point = { lat: Number(l.latitude), lng: Number(l.longitude) };
-        return activeDriverIds.has(l.driver_id)
-          && isValidGeoPoint(point.lat, point.lng)
-          && isFreshDriverLocation(l.updated_at);
-      });
-      setSuppressedLocationCount(locations.length - eligibleLocations.length);
-      const hydrated: DriverLocation[] = eligibleLocations.map((l: any) => ({
-          id: l.driver_id,
-          driver_name: activeDriverNamesRef.current.get(l.driver_id) || "Driver",
-          current_lat: Number(l.latitude),
-          current_lng: Number(l.longitude),
-          last_updated: l.updated_at,
-          status: "active",
-          available: true,
-          is_active: true,
-        }));
-      setLiveDriverLocations(hydrated);
-
-    }, TRACKING_REFRESH_INTERVAL_MS);
-
-    return () => clearInterval(interval);
-  }, [onDriverLocationUpdate, companyId]);
 
   // Wave 70.63: empty-state gate now checks the actual points list
   // rather than the (0,0) sentinel. (0,0) used to be both "no data"
@@ -465,12 +383,23 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
       {selectedOrder && (
         <div className="min-h-16 shrink-0 pb-2 pr-28 text-xs text-slate-700" aria-live="polite">
           <p className="text-sm font-semibold text-slate-900">{selectedOrder.client_name || "Selected order"}</p>
-          <p className="mt-1">{selectedOrder.driver_name || selectedDriverLocation?.driver_name || "No driver assigned"} ? {selectedDriverLocation ? "Current GPS received" : "Waiting for driver GPS"}</p>
+          <p className="mt-1">{selectedOrder.driver_name || selectedDriverLocation?.driver_name || "No driver assigned"} ? {selectedDriverLocation ? (isFreshDriverLocation(selectedDriverLocation.last_updated, now) ? "Current GPS received" : "Last known GPS; waiting for update") : "Waiting for driver GPS"}</p>
           {gpsTrail.error && <p className="mt-1 text-amber-800">{gpsTrail.error}</p>}
+          <button type="button" className="mt-2 rounded border border-slate-300 px-2 py-1 font-medium text-slate-800 hover:bg-slate-50" onClick={() => {
+            setShowAllDrivers(true);
+            setDriverVisibilityOverride(null);
+            setRecentreSignal((value) => value + 1);
+          }}>Show all staff locations</button>
         </div>
       )}
 
-      {!selectedOrder && <div className="min-h-14 shrink-0 pb-2 pr-28 text-sm font-medium text-slate-700">{mappableOrders.length} order destinations · {mappableDrivers.length} staff locations</div>}
+      {locationError && <p role="status" className="pb-2 text-xs text-amber-800">{locationError}</p>}
+      {!selectedOrder && <div className="min-h-14 shrink-0 pb-2 pr-28 text-sm font-medium text-slate-700">
+        {mappableOrders.length} order destinations · {mappableDrivers.length} staff locations
+        {mappableDrivers.some((driver) => !isFreshDriverLocation(driver.last_updated, now)) && (
+          <p className="mt-1 text-xs font-normal text-slate-600">Faded pins show last-known GPS. Open a pin to see when it was saved.</p>
+        )}
+      </div>}
       <div className="absolute right-0 top-0 z-[1000]">
         <button
           type="button"
@@ -548,7 +477,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
         <div className="absolute bottom-4 left-3 z-[1000] max-w-[min(78%,26rem)] rounded-lg border border-amber-200 bg-white/95 px-3 py-2 text-xs text-slate-700 shadow-sm" role="status">
           <p className="font-semibold text-slate-900">No current driver GPS</p>
           <p className="mt-0.5 text-slate-600">
-            {suppressedLocationCount} saved driver position{suppressedLocationCount === 1 ? " is" : "s are"} inactive, invalid, or older than 5 minutes.
+            {suppressedLocationCount} saved driver position{suppressedLocationCount === 1 ? " is" : "s are"} inactive, invalid, or missing a valid update time.
           </p>
         </div>
       )}
@@ -566,7 +495,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
       <InvalidateSizeFix />
       <MapUpdater
         points={mapPoints}
-        focusPoints={focusedMapPoints}
+        focusPoints={showAllDrivers ? [] : focusedMapPoints}
         selectedOrderId={selectedOrderId}
         recentreSignal={recentreSignal}
         fallbackPoint={fallbackPoint}
@@ -635,22 +564,23 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
           key={driver.id}
           position={[Number(driver.current_lat), Number(driver.current_lng)]}
           icon={driverIcon}
+          opacity={isFreshDriverLocation(driver.last_updated, now) ? 1 : 0.5}
           eventHandlers={{ click: () => {
             const deliveries = orders.filter((order) => (order.assigned_driver_id || order.driver_id) === driver.id);
             const delivery = deliveries.find((order) => order.status === "in_transit") || deliveries.find((order) => order.status !== "delivered" && order.status !== "completed") || deliveries[0];
             if (delivery) onOrderSelect?.(delivery.id);
           } }}
         >
-          <Tooltip direction="bottom">{driver.driver_name}</Tooltip>
+          <Tooltip direction="bottom">{driver.driver_name}{!isFreshDriverLocation(driver.last_updated, now) && " - Last known location"}</Tooltip>
           <Popup>
             <div className="p-2">
               <h3 className="font-semibold text-sm mb-1">{driver.driver_name}</h3>
-              <p className="text-xs mb-1">Recent GPS position</p>
+              <p className="text-xs mb-1">{isFreshDriverLocation(driver.last_updated, now) ? "Recent GPS position" : "Last known GPS - driver is not sending fresh updates"}</p>
               {!isNearOperationalArea({ lat: Number(driver.current_lat), lng: Number(driver.current_lng) }, operationalAnchorsRef.current) && (
                 <p className="text-xs text-amber-800 mb-1">Outside the delivery area. Showing reported GPS location.</p>
               )}
               <p className="text-xs text-slate-500">
-                Last updated: {formatTrackingTime(driver.last_updated)}
+                Last updated: {new Date(driver.last_updated).toLocaleDateString("en-GB")} {formatTrackingTime(driver.last_updated)}
               </p>
               <p className="text-xs text-slate-400 mt-1">
                 📍 {Number(driver.current_lat).toFixed(4)}, {Number(driver.current_lng).toFixed(4)}

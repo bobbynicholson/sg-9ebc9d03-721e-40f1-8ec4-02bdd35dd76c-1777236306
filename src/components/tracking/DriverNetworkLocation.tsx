@@ -2,7 +2,7 @@ import { TRACKING_REFRESH_INTERVAL_MS } from "@/lib/trackingSync";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { DriverIpEstimate } from "@/lib/driverIpLocation";
-import { getAllFieldStaff } from "@/services/driverService";
+import { getTrackingFieldStaff } from "@/services/trackingFieldStaff";
 import { isFreshDriverLocation, isValidGeoPoint } from "@/lib/liveDriverLocation";
 
 interface StaffGps { driver_id: string; latitude: number; longitude: number; updated_at: string }
@@ -82,7 +82,7 @@ export function DriverNetworkLocationList({ companyId, drivers }: { companyId?: 
     setStaff([]); setStaffError(false);
     if (!companyId) return;
     let cancelled = false;
-    void getAllFieldStaff(companyId).then((rows) => { if (!cancelled) setStaff(rows); }).catch(() => { if (!cancelled) setStaffError(true); });
+    void getTrackingFieldStaff(companyId).then((rows) => { if (!cancelled) setStaff(rows); }).catch(() => { if (!cancelled) setStaffError(true); });
     return () => { cancelled = true; };
   }, [companyId]);
   const people = Array.from(new Map([...drivers, ...staff].map((person) => [person.id, person])).values());

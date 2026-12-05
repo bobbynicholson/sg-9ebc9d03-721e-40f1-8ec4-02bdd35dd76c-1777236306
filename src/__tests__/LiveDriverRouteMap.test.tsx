@@ -11,6 +11,7 @@ let mockGpsRows: any[] = [];
 let mockMapProps: any;
 jest.mock("@/components/driver/DriverPageShell", () => ({ useDriverGPSState: () => mockGps }));
 jest.mock("@/services/driverService", () => ({ getAllFieldStaff: async () => mockFieldStaff }));
+jest.mock("@/services/trackingFieldStaff", () => ({ getTrackingFieldStaff: async () => mockFieldStaff }));
 jest.mock("next/dynamic", () => () => function MockRouteMap(props: any) { mockMapProps = props; return <div data-testid="route-map" />; });
 jest.mock("@/integrations/supabase/client", () => ({ supabase: { channel: () => { const channel: any = { on: (_event: any, _filter: any, callback: any) => { mockPositionEvent = callback; return channel; }, subscribe: () => channel }; return channel; }, removeChannel: jest.fn(), auth: { getSession: async () => ({ data: { session: { access_token: "token" } } }) }, from: () => {
   const q: any = { select: () => q, eq: () => q, in: () => q, then: (resolve: any) => Promise.resolve({ data: mockGpsRows, error: null }).then(resolve), maybeSingle: async () => ({ data: mockSaved, error: null }) };

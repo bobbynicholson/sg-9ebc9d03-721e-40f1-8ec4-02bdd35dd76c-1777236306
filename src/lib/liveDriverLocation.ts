@@ -29,6 +29,24 @@ export function isFreshDriverLocation(
   return age >= -60_000 && age <= maxAgeMs;
 }
 
+// An operations map can show an old saved fix, explicitly labelled as last known.
+// Freshness checks for live status, ETA and arrival still use the five-minute limit.
+export function isLastKnownDriverLocation(timestamp: unknown, now = Date.now()): boolean {
+  return isFreshDriverLocation(timestamp, now, Infinity);
+}
+
+/** Preserve a newer realtime fix when a request started before it completes. */
+export function mergeDriverLocationSnapshot<T extends { id: string; last_updated: string }>(
+  previous: T[], snapshot: T[],
+): T[] {
+  const byId = new Map(previous.map((point) => [point.id, point]));
+  // The authoritative snapshot controls membership (deleted/inactive staff disappear).
+  return snapshot.map((point) => {
+    const current = byId.get(point.id);
+    return current && Date.parse(current.last_updated) > Date.parse(point.last_updated) ? current : point;
+  });
+}
+
 function distanceKm(a: GeoPoint, b: GeoPoint): number {
   const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
   const dLat = toRadians(b.lat - a.lat);

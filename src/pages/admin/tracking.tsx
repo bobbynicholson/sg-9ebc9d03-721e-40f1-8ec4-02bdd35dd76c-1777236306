@@ -25,7 +25,7 @@ import { PortalShell, PortalHeader,
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrderRefreshSignal } from "@/hooks/useOrderRefreshSignal";
-import driverService from "@/services/driverService";
+import { getTrackingFieldStaff } from "@/services/trackingFieldStaff";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { UserRole } from "@/types/app";
 import { Footer } from "@/components/Footer";
@@ -167,6 +167,10 @@ function AdminTrackingInner() {
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [arrivalBufferMinutes, setArrivalBufferMinutes] = useState(30);
   const activeDriverIdsRef = useRef<Set<string>>(new Set());
+  const loadPendingRef = useRef(false);
+  const reloadPendingRef = useRef(false);
+  const latestTrackingLoaderRef = useRef<(() => Promise<void>) | null>(null);
+  const realtimePinsRef = useRef<Record<string, any>>({});
   const operationalAnchorsRef = useRef<Array<{ lat: number; lng: number }>>([]);
   // LO-A (live-ops audit, 2026-05-19): controlled Tabs value so the
   // "View on Map" button in the list view can switch the active tab.
@@ -208,6 +212,11 @@ function AdminTrackingInner() {
       return;
     }
 
+    if (loadPendingRef.current) {
+      reloadPendingRef.current = true;
+      return;
+    }
+    loadPendingRef.current = true;
     try {
       const companyId = user.company_id;
 
@@ -220,7 +229,7 @@ function AdminTrackingInner() {
       // staff can still find them.
       const todayISO = getTodayISO(tenantTimezone);
 
-      const { data: rawOrders, error: ordersErr } = await supabase
+      let ordersQuery = supabase
         .from("orders")
         .select(`
           *,
@@ -244,6 +253,10 @@ function AdminTrackingInner() {
         // is the orders list, not today's tracker.
         .gte("event_date", todayISO)
         .order("created_at", { ascending: false });
+      if (operationsScope === "today") ordersQuery = ordersQuery.lte("event_date", todayISO);
+      const [{ data: rawOrders, error: ordersErr }, fieldStaff] = await Promise.all([
+        ordersQuery, getTrackingFieldStaff(companyId),
+      ]);
       if (ordersErr) {
         console.error("[admin/tracking] active-orders query error:", ordersErr);
         // Silent-failure audit: an empty board after a failed query
@@ -262,7 +275,8 @@ function AdminTrackingInner() {
       // the initial enrichment below would produce ETA=null on every
       // active order until the first realtime tick. One IN-query keeps
       // this cheap for tenants with O(20) drivers.
-      const driverData = await driverService.getAllDrivers(companyId);
+      // Clone cached staff records before adding page-specific GPS fields.
+      const driverData = fieldStaff.filter((person) => person.field_roles.driver).map((person) => ({ ...person }));
       activeDriverIdsRef.current = new Set(
         driverData.filter((driver: any) => driver.is_active !== false).map((driver: any) => driver.id),
       );
@@ -282,17 +296,21 @@ function AdminTrackingInner() {
           // .in() alone would surface every linked tenant's last
           // pin. eq()ing company_id makes the wrong-tenant case
           // a 0-row reply we can see.
-          const { data: pins } = await (supabase as any)
+          const { data: pins, error: pinsError } = await (supabase as any)
             .from("driver_locations")
             .select("driver_id, latitude, longitude, updated_at")
             .eq("company_id", companyId)
             .in("driver_id", driverIds);
+          if (pinsError) throw pinsError;
           const pinMap: Record<string, any> = {};
           for (const p of pins || []) {
             pinMap[(p as any).driver_id] = p;
           }
           for (const d of driverData as any[]) {
-            const pin = pinMap[d.id];
+            const saved = pinMap[d.id];
+            const realtime = realtimePinsRef.current[d.id];
+            const pin = realtime?.company_id === companyId
+              && (!saved || Date.parse(realtime.updated_at) > Date.parse(saved.updated_at)) ? realtime : saved;
             if (pin) d.location_updated_at = pin.updated_at || null;
             const point = pin && { lat: Number(pin.latitude), lng: Number(pin.longitude) };
             if (
@@ -405,9 +423,15 @@ function AdminTrackingInner() {
       console.error("Error loading tracking data:", error);
       setLoadError(error?.message || "Couldn't load live tracking data. It will retry on the next refresh.");
     } finally {
+      loadPendingRef.current = false;
       setLoading(false);
+      if (reloadPendingRef.current) {
+        reloadPendingRef.current = false;
+        void latestTrackingLoaderRef.current?.();
+      }
     }
-  }, [user?.company_id, tenantTimezone, companyHeadquarters]);
+  }, [user?.company_id, tenantTimezone, companyHeadquarters, operationsScope]);
+  latestTrackingLoaderRef.current = loadTrackingData;
 
   useEffect(() => {
     loadTrackingData();
@@ -435,6 +459,9 @@ function AdminTrackingInner() {
             !isValidGeoPoint(point.lat, point.lng)
             || !isFreshDriverLocation(timestamp)
           ) return;
+          const previousPin = realtimePinsRef.current[row.driver_id];
+          if (previousPin && Date.parse(previousPin.updated_at) > Date.parse(timestamp)) return;
+          realtimePinsRef.current[row.driver_id] = row;
           setOrders(prev => prev.map((o: any) => {
             if (o.driver_id !== row.driver_id && o.assigned_driver_id !== row.driver_id) return o;
             const newLat = point.lat;
@@ -541,7 +568,7 @@ function AdminTrackingInner() {
       refreshTimerRef.current = setInterval(() => {
         if (typeof document !== "undefined" && document.hidden) return;
         loadTrackingData();
-      }, TRACKING_REFRESH_INTERVAL_MS); // Realtime is primary; keep every portal's fallback in sync.
+      }, Math.max(60_000, TRACKING_REFRESH_INTERVAL_MS)); // GPS has its own fast, lightweight reader.
     }
     return () => {
       if (refreshTimerRef.current) {
