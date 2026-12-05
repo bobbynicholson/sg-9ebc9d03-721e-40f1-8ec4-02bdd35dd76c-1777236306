@@ -1,5 +1,5 @@
 import { DriverNetworkLocationList } from "@/components/tracking/DriverNetworkLocation";
-import { TRACKING_REFRESH_INTERVAL_MS } from "@/lib/trackingSync";
+import { TRACKING_REFRESH_INTERVAL_MS, resolveTrackingDriverId } from "@/lib/trackingSync";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { formatClock } from "@/lib/portalTime";
 import { tenantDateTime } from "@/lib/portalTime";
@@ -332,7 +332,7 @@ function AdminTrackingInner() {
       // Enrich orders with driver location data. Try assigned_driver_id
       // first then fall back to legacy driver_id (audit fix lives here).
       const enrichedOrders = activeOrders.map((order: any) => {
-        const driverId = order.assigned_driver_id || order.driver_id;
+        const driverId = resolveTrackingDriverId(order);
         const driver = driverData.find((d: any) => d.id === driverId) as any;
 
         // ETA calculation: driver pin -> venue.

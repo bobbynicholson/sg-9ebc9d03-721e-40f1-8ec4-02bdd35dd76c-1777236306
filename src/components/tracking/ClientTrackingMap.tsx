@@ -1,4 +1,4 @@
-import { formatTrackingTime } from "@/lib/trackingSync";
+import { formatTrackingTime, resolveTrackingDriverId } from "@/lib/trackingSync";
 import { driverMapIcon } from "./driverMapIcon";
 import { useEffect, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from "react-leaflet";
@@ -6,6 +6,7 @@ import L from "leaflet";
 import { supabase } from "@/integrations/supabase/client";
 import "leaflet/dist/leaflet.css";
 import { isCurrentTripLocation } from "@/lib/clientTripLocation";
+import { isLastKnownDriverLocation, isValidGeoPoint, newestDriverLocation } from "@/lib/liveDriverLocation";
 
 // Fix Leaflet default marker icon issue
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -34,7 +35,7 @@ interface ClientTrackingMapProps {
   };
   orderStatus: string;
   estimatedArrival?: string;
-  onLocationUpdate?: (location: { lat: number; lng: number }) => void;
+  onLocationUpdate?: (location: { driver_id: string; lat: number; lng: number; last_updated: string }) => void;
   // When false, the map stops following the driver entirely: no GPS
   // subscription/polling, no driver pin, and no driver->venue route line
   // (the "distance"). Used once the trip is finished so a delivered +
@@ -114,17 +115,12 @@ export function ClientTrackingMap({
   const subscriptionRef = useRef<any>(null);
   const [driverId, setDriverId] = useState<string | null>(null);
 
-  // Keep the latest callback + parent-provided location in refs so the
-  // realtime + polling effects below can depend ONLY on stable values
-  // ([orderId, driverId, trackDriver]). Without this, the un-memoized
-  // onLocationUpdate and the per-poll-new driverLocation object sat in the
-  // effect deps, tearing down and re-subscribing the driver_locations
-  // realtime channel every ~5s - which defeated the instant path and
-  // snapped the pin back to a staler prop (visible flicker).
+  // Parent renders must not restart the driver's realtime subscription.
   const onLocationUpdateRef = useRef(onLocationUpdate);
-  const driverLocationRef = useRef(driverLocation);
   useEffect(() => { onLocationUpdateRef.current = onLocationUpdate; }, [onLocationUpdate]);
-  useEffect(() => { driverLocationRef.current = driverLocation; }, [driverLocation]);
+  useEffect(() => {
+    if (liveDriverLocation && driverId) onLocationUpdateRef.current?.({ driver_id: driverId, lat: liveDriverLocation.lat, lng: liveDriverLocation.lng, last_updated: liveDriverLocation.last_updated });
+  }, [liveDriverLocation, driverId]);
 
   // Fetch driver ID for the order. Catering orders may use
   // assigned_driver_id (current dispatch flow) or driver_id (legacy),
@@ -141,8 +137,7 @@ export function ClientTrackingMap({
         .select("driver_id, assigned_driver_id, picked_up_at")
         .eq("id", orderId)
         .maybeSingle();
-      const resolved = trackingDriverId ||
-        (order as any)?.assigned_driver_id || (order as any)?.driver_id || null;
+      const resolved = trackingDriverId || resolveTrackingDriverId(order || {});
       let startedAt = (order as any)?.picked_up_at || null;
       if (orderStatus === "delivered" && resolved && trackDriver) {
         const { data: shift } = await (supabase as any).from("driver_shifts")
@@ -212,24 +207,23 @@ export function ClientTrackingMap({
 
   useEffect(() => {
     if (!driverId || !trackDriver) return;
+    let active = true;
 
-    // Seed from the parent's location only when it actually has one, so a
-    // (re)subscribe never clears a pin the child already resolved.
-    if (driverLocationRef.current) setLiveDriverLocation(driverLocationRef.current);
+    // The immediate current-state read below resolves this driver's own pin.
+    // A parent prop can still describe the previous driver during reassignment.
 
     // Shared patch used by both realtime sources below. Reads name/phone
     // + the callback from refs so this effect stays subscribed across
     // parent re-renders (deps: orderId/driverId/trackDriver only).
     const applyFix = (lat: number, lng: number, ts?: string) => {
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-      setLiveDriverLocation((prev) => ({
+      if (!active || !isValidGeoPoint(lat, lng) || !isLastKnownDriverLocation(ts)) return;
+      setLiveDriverLocation((prev) => newestDriverLocation(prev, {
         lat,
         lng,
-        driver_name: prev?.driver_name || driverLocationRef.current?.driver_name || "Your Driver",
-        driver_phone: prev?.driver_phone || driverLocationRef.current?.driver_phone,
+        driver_name: prev?.driver_name || "Your Driver",
+        driver_phone: prev?.driver_phone,
         last_updated: ts || "",
       }));
-      onLocationUpdateRef.current?.({ lat, lng });
     };
 
     const channel = supabase
@@ -275,6 +269,7 @@ export function ClientTrackingMap({
     subscriptionRef.current = channel;
 
     return () => {
+      active = false;
       if (subscriptionRef.current) {
         supabase.removeChannel(subscriptionRef.current);
       }
@@ -309,7 +304,7 @@ export function ClientTrackingMap({
       if (pin && pin.latitude != null && pin.longitude != null) {
         const lat = Number(pin.latitude);
         const lng = Number(pin.longitude);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        if (!isValidGeoPoint(lat, lng) || !isLastKnownDriverLocation(pin.updated_at)) return;
         const newLocation = {
           lat,
           lng,
@@ -317,8 +312,7 @@ export function ClientTrackingMap({
           driver_phone: (profile as any)?.phone,
           last_updated: pin.updated_at || "",
         };
-        setLiveDriverLocation(newLocation);
-        onLocationUpdateRef.current?.({ lat, lng });
+        setLiveDriverLocation((previous) => newestDriverLocation(previous, newLocation));
       }
     };
 

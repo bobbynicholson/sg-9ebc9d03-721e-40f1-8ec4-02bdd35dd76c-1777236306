@@ -35,6 +35,13 @@ export function isLastKnownDriverLocation(timestamp: unknown, now = Date.now()):
   return isFreshDriverLocation(timestamp, now, Infinity);
 }
 
+export function newestDriverLocation<T extends { last_updated: string }>(current: T | undefined, incoming: T): T {
+  const currentTime = Date.parse(current?.last_updated || "");
+  const incomingTime = Date.parse(incoming.last_updated);
+  return current && Number.isFinite(currentTime) && (!Number.isFinite(incomingTime) || currentTime > incomingTime)
+    ? current : incoming;
+}
+
 /** Preserve a newer realtime fix when a request started before it completes. */
 export function mergeDriverLocationSnapshot<T extends { id: string; last_updated: string }>(
   previous: T[], snapshot: T[],
@@ -43,7 +50,7 @@ export function mergeDriverLocationSnapshot<T extends { id: string; last_updated
   // The authoritative snapshot controls membership (deleted/inactive staff disappear).
   return snapshot.map((point) => {
     const current = byId.get(point.id);
-    return current && Date.parse(current.last_updated) > Date.parse(point.last_updated) ? current : point;
+    return newestDriverLocation(current, point);
   });
 }
 

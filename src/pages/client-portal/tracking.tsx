@@ -1,6 +1,7 @@
-import { TRACKING_REFRESH_INTERVAL_MS } from "@/lib/trackingSync";
+import { TRACKING_REFRESH_INTERVAL_MS, resolveTrackingDriverId } from "@/lib/trackingSync";
+import { newestDriverLocation } from "@/lib/liveDriverLocation";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MapPin, Clock, Package, User, Phone, Navigation, RefreshCw, MessageCircle } from "lucide-react";
@@ -65,6 +66,7 @@ interface OrderDetails {
 }
 
 interface DriverLocation {
+  driver_id: string;
   lat: number;
   lng: number;
   driver_name: string;
@@ -79,7 +81,10 @@ function ClientTrackingInner() {
   const requestedOrderId = typeof router.query.orderId === "string" ? router.query.orderId : null;
   const [orders, setOrders] = useState<OrderDetails[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<OrderDetails | null>(null);
+  const selectedOrderRef = useRef<OrderDetails | null>(null);
+  selectedOrderRef.current = selectedOrder;
   const [driverLocation, setDriverLocation] = useState<DriverLocation | null>(null);
+  const requestedDriverIdRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   // Client persona follow-up: mirror the admin money-page pattern
   // (admin.md section 5). Track a load error so we can render a
@@ -162,7 +167,7 @@ function ClientTrackingInner() {
       // `assigned_driver.id` but the rest of this page reads `driver_id`.
       let candidateOrders = (fetchedOrders || []).map((o: any) => ({
         ...o,
-        driver_id: o.driver_id || o.assigned_driver_id || o.assigned_driver?.id,
+        driver_id: resolveTrackingDriverId(o) || o.assigned_driver?.id,
         driver_name: o.assigned_driver?.full_name,
         driver_phone: o.assigned_driver?.phone
       }));
@@ -221,7 +226,7 @@ function ClientTrackingInner() {
 
       const nextSelectedOrder =
         requestedLiveTrip ||
-        (selectedOrder && liveTrips.find((order: OrderDetails) => order.id === selectedOrder.id)) ||
+        (selectedOrderRef.current && liveTrips.find((order: OrderDetails) => order.id === selectedOrderRef.current?.id)) ||
         liveTrips[0] ||
         null;
       setSelectedOrder(nextSelectedOrder as OrderDetails | null);
@@ -250,6 +255,7 @@ function ClientTrackingInner() {
       ? order.collection_driver_id
       : order.driver_id;
     const tenantCompanyId: string | null = company?.id ?? null;
+    requestedDriverIdRef.current = trackDriverId || null;
     if (!trackDriverId || !tenantCompanyId) {
       setDriverLocation(null);
       return;
@@ -266,20 +272,24 @@ function ClientTrackingInner() {
         .eq("company_id", tenantCompanyId)
         .maybeSingle();
 
+      if (requestedDriverIdRef.current !== trackDriverId) return;
       if (driver && isCurrentTripLocation({ lat: driver.latitude, lng: driver.longitude, last_updated: driver.updated_at }, order.picked_up_at)) {
-        setDriverLocation({
+        const next = {
+          driver_id: trackDriverId,
           lat: driver.latitude,
           lng: driver.longitude,
           driver_name: order.driver_name || "Your Driver",
           driver_phone: order.driver_phone,
           last_updated: driver.updated_at || "",
-        });
+        };
+        setDriverLocation((previous) => previous?.driver_id === trackDriverId ? newestDriverLocation(previous, next) : next);
       } else {
-        setDriverLocation(null);
+        setDriverLocation((previous) => previous?.driver_id === trackDriverId
+          && isCurrentTripLocation(previous, order.picked_up_at) ? previous : null);
       }
     } catch (error) {
       console.error("Error loading driver location:", error);
-      setDriverLocation(null);
+      // Keep an already displayed fix during a transient failed read.
     }
   };
 
@@ -294,14 +304,13 @@ function ClientTrackingInner() {
     await loadDriverLocation(order);
   };
 
-  const handleLocationUpdate = (location: { lat: number; lng: number }) => {
-    if (driverLocation) {
-      setDriverLocation({
-        ...driverLocation,
-        lat: location.lat,
-        lng: location.lng,
-      });
-    }
+  const handleLocationUpdate = (location: { driver_id: string; lat: number; lng: number; last_updated: string }) => {
+    const expectedDriver = selectedOrder?.collecting ? selectedOrder.collection_driver_id : selectedOrder?.driver_id;
+    if (!expectedDriver || location.driver_id !== expectedDriver) return;
+    setDriverLocation((previous) => {
+      const next = { ...location, driver_name: selectedOrder?.driver_name || "Your Driver", driver_phone: selectedOrder?.driver_phone };
+      return previous?.driver_id === location.driver_id ? newestDriverLocation(previous, next) : next;
+    });
   };
 
   // Restrained semantic tints: subtle bg + readable text + hairline

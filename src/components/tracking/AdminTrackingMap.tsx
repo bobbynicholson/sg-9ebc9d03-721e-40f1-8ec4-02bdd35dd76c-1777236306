@@ -1,4 +1,4 @@
-import { TRACKING_GPS_INTERVAL_MS, formatTrackingTime } from "@/lib/trackingSync";
+import { TRACKING_GPS_INTERVAL_MS, formatTrackingTime, resolveTrackingDriverId } from "@/lib/trackingSync";
 import { driverMapIcon } from "./driverMapIcon";
 import { useEffect, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Tooltip, useMap } from "react-leaflet";
@@ -203,7 +203,7 @@ export function AdminTrackingMap({ orders, driverLocations, onDriverLocationUpda
   // Bumped by the Recentre button to re-fit the map to all points.
   const [recentreSignal, setRecentreSignal] = useState(0);
   const selectedOrder = orders.find((order) => order.id === selectedOrderId) || null;
-  const selectedDriverId = selectedOrder?.assigned_driver_id || selectedOrder?.driver_id || null;
+  const selectedDriverId = selectedOrder ? resolveTrackingDriverId(selectedOrder) : null;
   const gpsTrail = useOrderGpsTrail(companyId, selectedOrder?.id, selectedDriverId);
   const activeDriverIdsRef = useRef<Set<string>>(new Set());
   const activeDriverNamesRef = useRef<Map<string, string>>(new Map());
