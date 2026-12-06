@@ -47,7 +47,8 @@ describe("ProtectedRoute", () => {
   it("denies a role that is not allowed", () => {
     signedIn(UserRole.CLIENT);
     renderPage();
-    expect(screen.getByText("Access Denied")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /This page isn['\u2019]t available/ })).toBeTruthy();
+    expect(screen.getAllByText(/ask your administrator/i)).toHaveLength(1);
     expect(screen.queryByText("page content")).toBeNull();
   });
 

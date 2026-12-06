@@ -103,7 +103,8 @@ test("driver collection after delivery with no driver: office alerted", async ()
     event_attendance: [],
   });
   await changeEquipmentReturn({ orderId: "o1", next: "driver_same_day", db });
-  expect(office.map((o) => [o.type, o.priority])).toEqual([["collection_no_driver", "high"]]);
+  expect(office.map((o) => o.type)).toEqual(["collection_no_driver", "collection_schedule_changed", "collection_schedule_changed_cleaning"]);
+  expect(office[0].priority).toBe("high");
   expect(office[0].targetRoles).toEqual(["company_admin", "owner", "admin", "region_admin"]);
 });
 
@@ -121,7 +122,7 @@ test("same day -> next day re-times the trip and tells the driver", async () => 
 test("waiter chosen but no waiter assigned: office alerted", async () => {
   const db = makeDb({ orders: [{ ...baseOrder }], driver_assignments: [], event_attendance: [] });
   await changeEquipmentReturn({ orderId: "o1", next: "waiter", db });
-  expect(office.map((o) => o.type)).toEqual(["equipment_return_no_waiter"]);
+  expect(office.map((o) => o.type)).toEqual(["equipment_return_no_waiter", "collection_schedule_changed", "collection_schedule_changed_cleaning"]);
 });
 
 test("reassign: new driver told, previous driver told it moved", async () => {

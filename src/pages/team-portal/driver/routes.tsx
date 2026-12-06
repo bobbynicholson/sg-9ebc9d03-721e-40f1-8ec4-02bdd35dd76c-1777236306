@@ -4,6 +4,8 @@ import { DEFAULT_TENANT_TIMEZONE, toZonedISO } from "@/lib/localDate";
 import { useState, useEffect, useRef } from "react";
 import { formatClock, getPortalTimeSettings } from "@/lib/portalTime";
 import Link from "next/link";
+import { useRouter } from "next/router";
+import { driverEquipmentReturnHref } from "@/lib/collectionLinks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -147,13 +149,25 @@ function DriverRoutesInner() {
   const { toast } = useToast();
   const { withSlug } = useTenantHref();
   const today = toZonedISO(new Date(), getPortalTimeSettings().timeZone || DEFAULT_TENANT_TIMEZONE);
-  const [selectedDate, setSelectedDate] = useState("");
-  const routeDate = selectedDate || today;
+  const router = useRouter();
+  const requestedDate = typeof router.query.date === "string" ? router.query.date : "";
+  const dateTime = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? new Date(requestedDate + "T00:00:00Z") : null;
+  const routeDate = dateTime && Number.isFinite(dateTime.getTime()) && dateTime.toISOString().slice(0, 10) === requestedDate
+    ? requestedDate : today;
+  const legacyReturnId = typeof router.query.returnId === "string" ? router.query.returnId : undefined;
+  useEffect(() => {
+    if (router.isReady && (legacyReturnId || window.location.hash === "#assigned-equipment-returns")) {
+      void router.replace(withSlug(driverEquipmentReturnHref(legacyReturnId)));
+    }
+  }, [router, withSlug, legacyReturnId]);
   const [routeDates, setRouteDates] = useState<Record<string, number>>({});
   const isTodayRoute = routeDate === today;
   const routeHeading = isTodayRoute ? "Today's Routes" : `Route for ${routeDayLabel(routeDate)}`;
   const itinerary = <DriverDayItinerary driverId={user?.id || ""} companyId={user?.company_id || ""} date={routeDate} driverName={user?.full_name} />;
-  const datePicker = <RouteDayPicker today={today} selected={routeDate} dates={routeDates} onChange={setSelectedDate} />;
+  const datePicker = <RouteDayPicker today={today} selected={routeDate} dates={routeDates} onChange={date => {
+    if (routeDate === date) return;
+    void router.push(withSlug("/team-portal/driver/routes?" + new URLSearchParams({ date })), undefined, { scroll: false });
+  }} />;
   const routeRequest = useRef(0);
   const [route, setRoute] = useState<OptimizedRoute | null>(null);
   const [loading, setLoading] = useState(true);
@@ -207,22 +221,24 @@ function DriverRoutesInner() {
   }, [user?.id]);
 
   useEffect(() => {
-    if (user?.id && user?.company_id) {
+    if (router.isReady && user?.id && user?.company_id) {
       loadOptimizedRoute();
     }
-  }, [user?.id, user?.company_id, routeDate]);
+  }, [router.isReady, user?.id, user?.company_id, routeDate]);
 
   useEffect(() => {
-    if (loading || window.location.hash !== "#current") return;
+    if (loading) return;
+    const target = window.location.hash.slice(1);
+    if (target !== "current") return;
 
     // Next.js can try the fragment before the route card has loaded.
     const frame = window.requestAnimationFrame(() => {
-      if (window.location.hash === "#current") {
-        document.getElementById("current")?.scrollIntoView({ block: "start" });
+      if (window.location.hash === "#" + target) {
+        document.getElementById(target)?.scrollIntoView({ block: "start" });
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [loading]);
+  }, [loading, routeDate]);
 
   const loadOptimizedRoute = async () => {
     if (!user?.id || !user?.company_id) return;
@@ -594,7 +610,7 @@ function DriverRoutesInner() {
       <DriverPageShell
         pageTitle="My Routes - Driver Portal"
         heading={routeHeading}
-        subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Upcoming route preview. These deliveries are scheduled for the selected day."}
+        subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Deliveries and assigned equipment returns for the selected day."}
         icon={RouteIcon}
         width="full"
       >
@@ -619,11 +635,12 @@ function DriverRoutesInner() {
       <DriverPageShell
         pageTitle="My Routes - Driver Portal"
         heading={routeHeading}
-        subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Upcoming route preview. These deliveries are scheduled for the selected day."}
+        subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Deliveries and assigned equipment returns for the selected day."}
         icon={RouteIcon}
         width="full"
         hideFooter
       >
+        {datePicker}
         <PortalCard id="current" className="scroll-mt-24 border-rose-200 dark:border-rose-900">
           <h2 className="text-base font-bold text-rose-900 dark:text-rose-200 mb-1">Couldn&apos;t load your route</h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">{loadError}</p>
@@ -646,7 +663,7 @@ function DriverRoutesInner() {
       <DriverPageShell
         pageTitle="My Routes - Driver Portal"
         heading={routeHeading}
-        subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Upcoming route preview. These deliveries are scheduled for the selected day."}
+        subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Deliveries and assigned equipment returns for the selected day."}
         icon={RouteIcon}
         width="full"
         hideFooter
@@ -670,7 +687,7 @@ function DriverRoutesInner() {
             <div className="w-12 h-12 mx-auto mb-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-center">
               <RouteIcon className="w-6 h-6 text-slate-400 dark:text-slate-500" />
             </div>
-            <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-1.5">{isTodayRoute ? "No deliveries remaining today" : "No route for this date"}</h3>
+            <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-1.5">{isTodayRoute ? "No deliveries remaining today" : "No deliveries for this date"}</h3>
             <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
               {Object.keys(routeDates).some((date) => date > today)
                 ? "Your upcoming work is listed in the route day selector above. Choose a date to preview it, or open Today to review completed deliveries."
@@ -810,7 +827,7 @@ function DriverRoutesInner() {
     <DriverPageShell
       pageTitle="My Routes - Driver Portal"
       heading={routeHeading}
-      subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Upcoming route preview. These deliveries are scheduled for the selected day."}
+      subheading={isTodayRoute ? "Today?s remaining deliveries, current stop and trip clock" : "Deliveries and assigned equipment returns for the selected day."}
       icon={RouteIcon}
       width="full"
       headerAction={isTodayRoute ? tripControls : undefined}
@@ -829,7 +846,7 @@ function DriverRoutesInner() {
             </Button>
           </div>
           {datePicker}
-        {itinerary}
+          {itinerary}
           <DriverRouteSummary dayLabel={isTodayRoute ? "Today" : routeDayLabel(routeDate)} assigned={route.stops.length} today={isTodayRoute ? route.stops.length : 0} leftToDo={remainingStops} alerts={unreadCount} />
           <div className="mb-6 lg:mb-8">
             {/* Progress Banner */}

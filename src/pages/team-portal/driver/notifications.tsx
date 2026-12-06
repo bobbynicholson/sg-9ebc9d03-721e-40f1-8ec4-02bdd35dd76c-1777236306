@@ -25,6 +25,7 @@ import { DriverDetailsDisclosure } from "@/components/driver/DriverDetailsDisclo
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { UserRole } from "@/types/app";
 import { useTenantHref } from "@/lib/tenantUrl";
+import { collectionNotificationAction } from "@/lib/collectionLinks";
 import { cn } from "@/lib/utils";
 
 const PRIORITY_TONE: Record<string, string> = {
@@ -349,7 +350,7 @@ function DriverNotificationsInner() {
                               {n.link && (
                                 <span className="text-xs text-brand-primary hover:opacity-80 inline-flex items-center gap-1 font-medium">
                                   <ExternalLink className="w-3 h-3" />
-                                  Tap to open
+                                  {collectionNotificationAction(n.link) || "Tap to open"}
                                 </span>
                               )}
                             </div>

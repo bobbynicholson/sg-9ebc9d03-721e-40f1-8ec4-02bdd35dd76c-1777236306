@@ -73,6 +73,8 @@ interface BroadcastNotificationParams {
    * caller's user_id as a company_id, which compiled but lied.)
    */
   companyId: string;
+  /** Let workflows distinguish database errors from no eligible recipients. */
+  throwOnError?: boolean;
   type: string;
   title: string;
   message: string;
@@ -801,6 +803,7 @@ export const notificationService = {
 
       if (profileError) {
         console.error("Error fetching company profiles:", profileError);
+        if (params.throwOnError) throw profileError;
         return 0;
       }
 
@@ -942,6 +945,7 @@ export const notificationService = {
 
       if (insertError) {
         console.error("Error broadcasting notifications:", insertError);
+        if (params.throwOnError) throw insertError;
         return 0;
       }
 
@@ -1033,6 +1037,7 @@ export const notificationService = {
       return notifications.length;
     } catch (error) {
       console.error("Error in broadcastNotification:", error);
+      if (params.throwOnError) throw error;
       return 0;
     }
   },

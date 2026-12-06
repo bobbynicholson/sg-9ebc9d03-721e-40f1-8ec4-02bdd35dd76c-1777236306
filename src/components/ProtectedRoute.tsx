@@ -184,7 +184,6 @@ export function ProtectedRoute({
                 Go Back
               </Button>
             </div>
-            <p className="mt-6 text-sm text-slate-500">If you think you should have access, ask your administrator to review your account.</p>
           </CardContent>
         </Card>
       </div>

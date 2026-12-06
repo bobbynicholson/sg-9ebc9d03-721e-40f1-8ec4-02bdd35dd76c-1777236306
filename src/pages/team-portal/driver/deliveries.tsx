@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useTenantHref } from "@/lib/tenantUrl";
 import { staffOrderHref } from "@/lib/orderUrls";
+import { AssignedEquipmentReturns } from "@/components/portal/AssignedEquipmentReturns";
 import { DriverPageShell } from "@/components/driver/DriverPageShell";
 import { DriverDetailsDisclosure } from "@/components/driver/DriverDetailsDisclosure";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -152,6 +153,7 @@ const heroChipClass =
 
 function DriverDeliveriesInner() {
   const router = useRouter();
+  const collectionsOnly = router.query.section === "collections";
   const requestedTab = typeof router.query.tab === "string" ? router.query.tab : "all";
   const initialTab = ["all", "upcoming", "completed"].includes(requestedTab) ? requestedTab : "all";
   const handleTabChange = (next: string) => {
@@ -177,17 +179,25 @@ function DriverDeliveriesInner() {
    *  fetching) DriverConfirmationPanel at a time, behind an explicit
    *  per-row expander. */
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const collectionOrderId = typeof router.query.orderId === "string" ? router.query.orderId : "";
+  const targetCollection = orders.find(o => o.id === collectionOrderId && o.has_open_collection)?.id;
+  useEffect(() => {
+    if (!targetCollection) return;
+    setExpandedId(targetCollection);
+    setSearch("");
+    document.getElementById("collection-order-" + targetCollection)?.scrollIntoView?.({ block: "start" });
+  }, [targetCollection]);
 
   // TIGHTEN I.119: refetch when an order edit lands in any tab /
   // another session, or when the tab regains focus.
   const refreshSignal = useOrderRefreshSignal(user?.company_id ?? null);
 
-  // Smart search across client / venue so a driver can quickly find a job
-  // by typing the customer's name or part of the address.
+  // Find a delivery by order number, customer, or venue.
   const filteredOrders = useFuzzyItems<DriverOrder>(
     orders,
     search,
     [
+      { key: "order_number", weight: 4 },
       { key: "client_name", weight: 3 },
       { key: "venue_address", weight: 2 },
     ],
@@ -204,8 +214,8 @@ function DriverDeliveriesInner() {
       // collection can actually be run from here.
       const { data: collectionRows } = await (supabase as any)
         .from("driver_assignments")
-        .select("order_id")
-        .eq("driver_id", user.id)
+        .select("order_id,scheduled_for")
+        .eq("driver_id", user.id).eq("company_id", user.company_id)
         .eq("assignment_type", "collection").is("service_sitting_id", null)
         .not("status", "in", "(completed,cancelled,rejected)");
       const collectionOrderIds = Array.from(new Set(((collectionRows || []) as any[]).map((r) => r.order_id).filter(Boolean)));
@@ -235,6 +245,7 @@ function DriverDeliveriesInner() {
         return;
       }
       const rows = (data ?? []) as unknown as RawOrderRow[];
+      const pickupByOrder = new Map<string, string>((collectionRows || []).flatMap((row: any) => row.scheduled_for && Number.isFinite(Date.parse(row.scheduled_for)) ? [[row.order_id, row.scheduled_for]] : []));
       const mapped: DriverOrder[] = rows.map((o) => {
         const quote = Array.isArray(o.quote) ? o.quote[0] ?? null : o.quote;
         return {
@@ -245,7 +256,7 @@ function DriverDeliveriesInner() {
           event_time: o.event_time ?? null,
           venue_address: o.venue_address ?? null,
           guest_count: o.guest_count ?? null,
-          equipment_return: equipmentReturnLine(o),
+          equipment_return: pickupByOrder.has(o.id) ? "Equipment return: Driver collection scheduled for " + new Date(pickupByOrder.get(o.id)!).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" }) : equipmentReturnLine(o),
           collection_only: ![o.assigned_driver_id, o.driver_id, o.secondary_driver_id].includes(user.id),
           has_open_collection: collectionOrderIds.includes(o.id),
           status: o.status ?? "pending",
@@ -269,23 +280,60 @@ function DriverDeliveriesInner() {
     // Local-midnight "today" anchor - see isUpcomingDay for the
     // UTC-parse trap the old new Date(event_date) comparison had.
     const today = parseLocalDay(new Date()) as Date;
-    const upcoming = orders.filter((o) => isUpcomingDay(o.event_date, today) && isOpenStatus(o.status));
-    const completed = orders.filter((o) => o.status === "completed" || o.status === "delivered");
+    const upcoming = orders.filter((o) => o.has_open_collection || (isUpcomingDay(o.event_date, today) && isOpenStatus(o.status)));
+    const completed = orders.filter((o) => !o.has_open_collection && ["completed", "delivered"].includes(o.status));
     const totalGuests = orders.reduce((s, o) => s + (o.guest_count || 0), 0);
     return { total: orders.length, upcoming: upcoming.length, completed: completed.length, totalGuests };
   }, [orders]);
 
   const upcomingFiltered = useMemo(() => {
     const today = parseLocalDay(new Date()) as Date;
-    return filteredOrders.filter((o) => isUpcomingDay(o.event_date, today) && isOpenStatus(o.status));
+    return filteredOrders.filter((o) => o.has_open_collection || (isUpcomingDay(o.event_date, today) && isOpenStatus(o.status)));
   }, [filteredOrders]);
 
   const completedFiltered = useMemo(
-    () => filteredOrders.filter((o) => ["completed", "delivered"].includes(o.status)),
+    () => filteredOrders.filter((o) => !o.has_open_collection && ["completed", "delivered"].includes(o.status)),
     [filteredOrders],
   );
 
   const showSkeleton = loading && !loaded;
+  const deliveryLoading = <div className="py-12 flex items-center justify-center text-slate-500 dark:text-slate-400 gap-2" aria-busy="true">
+    <Loader2 className="w-5 h-5 animate-spin" />
+    Loading deliveries...
+  </div>;
+
+  if (collectionsOnly) {
+    const regularPickups = orders.filter(order => order.has_open_collection);
+    return <DriverPageShell collectionsOnly pageTitle="Equipment collections - Driver Portal"
+      heading="Equipment collections" subheading="See assigned pickups and request a new time before you start."
+      icon={Package} width="full"
+      headerAction={<Button variant="outline" size="sm" disabled={loading}
+        onClick={() => setReloadTick(n => n + 1)}><RefreshCw className="mr-2 h-4 w-4" />Refresh bookings</Button>}>
+      <AssignedEquipmentReturns driverRouteLink collectionList focusedReturnId={typeof router.query.returnId === "string" ? router.query.returnId : undefined} />
+      <PortalCard>
+        <PortalCardHeader title="Booking pickups" />
+        {showSkeleton ? <p role="status" className="text-sm text-muted-foreground">Loading booking pickups...</p>
+          : error ? <p role="alert" className="text-sm text-destructive">{error}</p>
+          : regularPickups.length === 0 ? <p className="text-sm text-muted-foreground">No other equipment pickups assigned to you.</p>
+          : <ul className="divide-y divide-border">
+            {regularPickups.map(order => <li id={"collection-order-" + order.id} key={order.id} className="scroll-mt-24 py-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="break-words text-sm font-semibold">{order.order_number || "Equipment pickup"}{order.event_name && <> &middot; {order.event_name}</>}</h2>
+                  {order.venue_address && <p className="mt-1 break-words text-sm text-muted-foreground">{order.venue_address}</p>}
+                </div>
+                <Button variant="outline" size="sm" aria-expanded={expandedId === order.id}
+                  onClick={() => setExpandedId(expandedId === order.id ? null : order.id)}>
+                  {expandedId === order.id ? "Hide collection" : "Open collection"}
+                </Button>
+              </div>
+              {expandedId === order.id && <div className="mt-3"><DriverConfirmationPanel collectionOnly orderId={order.id}
+                orderNumber={order.order_number || order.id} eventTime={order.event_time || ""} venueAddress={order.venue_address || ""} /></div>}
+            </li>)}
+          </ul>}
+      </PortalCard>
+    </DriverPageShell>;
+  }
 
   return (
     <DriverPageShell
@@ -359,7 +407,8 @@ function DriverDeliveriesInner() {
         />
       }
     >
-      {error && (
+      {error && <>
+        {initialTab !== "completed" && <AssignedEquipmentReturns driverRouteLink upcoming={initialTab === "upcoming"} search={search} />}
         <div className="mb-6 rounded-lg border border-rose-200 bg-white p-5 shadow-sm dark:border-rose-900 dark:bg-slate-900">
           <h2 className="text-base font-bold text-rose-900 dark:text-rose-300 mb-1">Couldn&apos;t load your deliveries</h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">{error}</p>
@@ -372,41 +421,15 @@ function DriverDeliveriesInner() {
             <RefreshCw className="w-4 h-4 mr-2" /> Retry
           </Button>
         </div>
-      )}
+      </>}
 
       {!error && (
         <PortalCard id="delivery-history" data-chat-section="driver.deliveries.history" data-chat-section-label="Delivery history" className="scroll-mt-20">
           <PortalCardHeader title="Your delivery list" />
-          {showSkeleton ? (
-            <div className="py-12 flex items-center justify-center text-slate-500 dark:text-slate-400 gap-2" aria-busy="true">
-              <Loader2 className="w-5 h-5 animate-spin" />
-              Loading deliveries...
-            </div>
-          ) : (
-            orders.length === 0 ? (
-              <div className="py-12 px-4 text-center">
-                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
-                  <Truck className="h-7 w-7 text-slate-400 dark:text-slate-500" />
-                </div>
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-white">No deliveries assigned yet</h2>
-                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600 dark:text-slate-400">
-                  Dispatch will add your delivery here with the pickup time, route, venue, and delivery actions.
-                </p>
-                <div className="mt-5 flex flex-wrap justify-center gap-2">
-                  <Link
-                    href={withSlug("/team-portal/driver/calendar")}
-                    className="inline-flex min-h-10 items-center rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:opacity-90"
-                  >
-                    View calendar
-                  </Link>
-                </div>
-              </div>
-            ) : (
-            <>
               <div className="relative max-w-md mb-4">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
                 <Input
-                  placeholder="Search by client or venue..."
+                  placeholder="Search by order, client, or venue..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className="pl-9"
@@ -424,7 +447,7 @@ function DriverDeliveriesInner() {
                     value="upcoming"
                     className="flex-1 justify-center min-w-0 whitespace-nowrap data-[state=active]:bg-brand-primary data-[state=active]:text-white data-[state=active]:shadow-sm"
                   >
-                    Upcoming ({upcomingFiltered.length})
+                    Upcoming
                   </TabsTrigger>
                   <TabsTrigger id="driver-deliveries-completed" data-chat-section="driver.deliveries.completed" data-chat-section-label="Completed deliveries"
                     value="completed"
@@ -434,18 +457,17 @@ function DriverDeliveriesInner() {
                   </TabsTrigger>
                 </TabsList>
                 <TabsContent value="all">
-                  <DeliveryList orders={filteredOrders} expandedId={expandedId} onToggleExpand={setExpandedId} />
+                  {initialTab === "all" && <AssignedEquipmentReturns driverRouteLink search={search} />}
+                  {showSkeleton ? deliveryLoading : <DeliveryList orders={filteredOrders} expandedId={expandedId} onToggleExpand={setExpandedId} />}
                 </TabsContent>
                 <TabsContent value="upcoming">
-                  <DeliveryList orders={upcomingFiltered} expandedId={expandedId} onToggleExpand={setExpandedId} />
+                  {initialTab === "upcoming" && <AssignedEquipmentReturns driverRouteLink upcoming search={search} />}
+                  {showSkeleton ? deliveryLoading : <DeliveryList orders={upcomingFiltered} expandedId={expandedId} onToggleExpand={setExpandedId} />}
                 </TabsContent>
                 <TabsContent value="completed">
-                  <DeliveryList orders={completedFiltered} expandedId={expandedId} onToggleExpand={setExpandedId} />
+                  {showSkeleton ? deliveryLoading : <DeliveryList orders={completedFiltered} expandedId={expandedId} onToggleExpand={setExpandedId} />}
                 </TabsContent>
               </Tabs>
-            </>
-            )
-          )}
         </PortalCard>
       )}
     </DriverPageShell>
@@ -500,7 +522,7 @@ function DeliveryList({
         const menu = Array.isArray(o.menu_items) ? o.menu_items : [];
         const isExpanded = expandedId === o.id;
         return (
-          <div key={o.id} className="flex flex-col gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_30px_-16px_rgba(15,23,42,0.12)]">
+          <div key={o.id} id={"collection-order-" + o.id} className="flex scroll-mt-24 flex-col gap-3 p-4 rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_30px_-16px_rgba(15,23,42,0.12)]">
             {/* Wave 70.45c - canonical BookingHeader (driver variant,
                 compact). Carries the tenant brand bar + status + date +
                 time + venue + guest count, replacing the bespoke top

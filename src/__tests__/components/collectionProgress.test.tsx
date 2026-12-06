@@ -1,3 +1,4 @@
+jest.mock("next/router", () => ({ useRouter: () => ({ query: {} }) }));
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DriverConfirmationPanel } from "@/components/driver/DriverConfirmationPanel";
 import { driverConfirmationService } from "@/services/driverConfirmationService";

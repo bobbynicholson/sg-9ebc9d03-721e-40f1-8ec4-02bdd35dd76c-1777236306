@@ -16,7 +16,7 @@ import {
 type DriverPageShellProps = Omit<
   OperationalPortalPageShellProps,
   "navigation" | "switchBorderClassName" | "switchDescription"
-> & { gpsEnabled?: boolean };
+> & { gpsEnabled?: boolean; collectionsOnly?: boolean };
 
 export interface DriverGPSContextValue {
   activeTrip: ActiveDriverTrip | null;
@@ -33,7 +33,7 @@ export function useDriverGPSState() {
 }
 
 /** The driver portal's branded adapter to the shared staff-page frame. */
-export function DriverPageShell({ children, gpsEnabled = true, ...props }: DriverPageShellProps) {
+export function DriverPageShell({ children, gpsEnabled = true, collectionsOnly = false, ...props }: DriverPageShellProps) {
   const router = useRouter();
   const { user, staffPreview } = useAuth();
   const shareLocation = gpsEnabled && !staffPreview;
@@ -53,7 +53,7 @@ export function DriverPageShell({ children, gpsEnabled = true, ...props }: Drive
       <DriverGPSContext.Provider value={{ activeTrip, currentLocation, isTracking, lastError, lastPingAt }}>
         <>
           {staffPreview && <p role="status" className="mx-auto mb-3 w-full max-w-screen-2xl px-3 text-sm text-slate-600 sm:px-5">Staff preview: location comes from the staff member's own signed-in device. This browser does not send location for them.</p>}
-          {showSittingTrips && <SittingTrips />}
+          {showSittingTrips && <SittingTrips collectionsOnly={collectionsOnly} />}
           {children}
         </>
       </DriverGPSContext.Provider>

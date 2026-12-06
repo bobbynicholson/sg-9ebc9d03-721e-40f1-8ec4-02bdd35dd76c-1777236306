@@ -7,6 +7,7 @@ import { shoppingNotificationLink } from "@/lib/shoppingNotificationLink";
 type NotificationTarget = {
   link?: string | null;
   action_url?: string | null;
+  related_entity_id?: string | null;
 };
 
 export function notificationInboxPathForRole(role?: string | null): string {
@@ -83,6 +84,15 @@ export function notificationDestination(
     && canAccessRoute(effectiveRole, appPath);
 
   if (!roleCanOpenRoute) {
+    // Some Admin accounts can open bookings but do not have a Dispatch
+    // route in their role map. Link to the booking without changing access.
+    const orderId = notification.related_entity_id;
+    if (effectiveRole === UserRole.ADMIN && appPath === "/admin/order-assignments"
+      && new URLSearchParams(roleAdjusted.split("?")[1]?.split("#")[0]).get("section") === "collections"
+      && orderId && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId)
+      && canAccessRoute(effectiveRole, "/order/" + orderId)) {
+      return tenantQualify("/order/" + orderId + "?role=admin#order-equipment-return");
+    }
     return tenantQualify(fallback);
   }
   return tenantQualify(roleAdjusted);

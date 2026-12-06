@@ -25,6 +25,8 @@ export type StaffDirectoryUser = Pick<
 > & {
   departments: UserRole[];
   primary_department?: UserRole;
+  account_removal_started_at?: string | null;
+  account_removed_at?: string | null;
 };
 
 export interface DepartmentAssignment {
@@ -167,15 +169,17 @@ export const userManagementService = {
   async getStaffDirectory(companyId?: string): Promise<StaffDirectoryUser[]> {
     if (!companyId) return [];
 
-    const { data: profiles, error: profilesError } = await supabase
-      .from("profiles")
-      .select("id, full_name, email, phone_number, mobile_number, role, active_role, is_active, last_sign_in_at, created_at")
-      .eq("company_id", companyId)
-      .not("role", "in", '("client")')
+    const fields = "id, full_name, email, phone_number, mobile_number, role, active_role, is_active, last_sign_in_at, created_at";
+    const query = (columns: string) => (supabase as any).from("profiles").select(columns)
+      .eq("company_id", companyId).not("role", "in", '("client")')
       .order("created_at", { ascending: false });
-
-    if (profilesError) throw profilesError;
-    const profileIds = (profiles || []).map((profile) => profile.id);
+    let result = await query(fields + ", account_removal_started_at, account_removed_at");
+    // The roster remains usable while the migration is being rolled out.
+    if (result.error?.code === "42703" || result.error?.code === "PGRST204") result = await query(fields);
+    if (result.error) throw result.error;
+    const profiles = (result.data || [] as StaffDirectoryUser[]) as StaffDirectoryUser[];
+    const visibleProfiles = profiles.filter(profile => !profile.account_removed_at);
+    const profileIds = visibleProfiles.map((profile) => profile.id);
     if (profileIds.length === 0) return [];
 
     const { data: departments, error: departmentsError } = await supabase
@@ -192,7 +196,7 @@ export const userManagementService = {
       departmentsByUser.set(department.user_id, assignments);
     }
 
-    return profiles.map((profile) => {
+    return visibleProfiles.map((profile) => {
       const userDepartments = departmentsByUser.get(profile.id) || [];
       const departmentRoles = userDepartments.map((row) => row.department as UserRole);
       const primaryDepartment = userDepartments.find((row) => row.is_primary)?.department as UserRole | undefined;

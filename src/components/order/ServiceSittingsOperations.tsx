@@ -4,7 +4,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatClock } from "@/lib/portalTime";
+import { formatClock, getPortalTimeSettings } from "@/lib/portalTime";
+import { DEFAULT_TENANT_TIMEZONE, isValidTimezone } from "@/lib/localDate";
 import { formatDate } from "@/lib/formatters";
 import { emitOrderUpdated } from "@/lib/events/orderEvents";
 import { useToast } from "@/hooks/use-toast";
@@ -165,7 +166,7 @@ export function ServiceSittingsOperations({
       const db = supabase as any;
       const results = await Promise.all([
         db.from("service_sittings").select("*").eq("order_id", orderId).eq("company_id", companyId).order("sequence_number"),
-        db.from("driver_assignments").select("id,service_sitting_id,driver_id,assignment_type,status").eq("order_id", orderId).eq("company_id", companyId),
+        db.from("driver_assignments").select("id,service_sitting_id,driver_id,assignment_type,status,scheduled_for").eq("order_id", orderId).eq("company_id", companyId),
         db.from("orders").select("event_date,event_time,guest_count,status,equipment_return_plan,delivery_fee,collection_fee,assigned_driver_id,secondary_driver_id,driver_id,venue_name,venue_address,venue_lat,venue_lng").eq("id", orderId).eq("company_id", companyId).single(),
         db.from("profiles").select("id,full_name,email,role,active_role").eq("company_id", companyId).or("is_active.is.null,is_active.eq.true").is("deleted_at", null).order("full_name"),
         db.from("equipment_bookings").select("id,quantity,service_sitting_sequence,status,equipment:equipment_id(name)").eq("order_id", orderId).neq("status", "cancelled"),
@@ -194,6 +195,8 @@ export function ServiceSittingsOperations({
       const orderDeliveries = assignmentRows.filter((a: any) =>
         a.service_sitting_id === null && a.assignment_type === "delivery" && openTrip(a) && a.driver_id,
       );
+      const zone = getPortalTimeSettings().timeZone;
+      const pickupClock = new Intl.DateTimeFormat("en-GB", { timeZone: zone && isValidTimezone(zone) ? zone : DEFAULT_TENANT_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
       setRows(source.map((s: any, index: number) => {
         const sittingDeliveries = assignmentRows.filter((a: any) =>
           a.service_sitting_id === s.id && a.assignment_type === "delivery" && openTrip(a) && a.driver_id,
@@ -205,6 +208,9 @@ export function ServiceSittingsOperations({
               ? orderDeliveries.map((a: any) => a.driver_id)
               : [order.data.assigned_driver_id, order.data.secondary_driver_id, order.data.driver_id].filter(Boolean)
             : [];
+        const savedPickups = assignmentRows.filter((a: any) => a.service_sitting_id === s.id && a.assignment_type === "collection" && !["cancelled", "rejected"].includes(a.status));
+        const times = [...new Set<string>(savedPickups.map(a => a.scheduled_for).filter(at => at && Number.isFinite(Date.parse(at))))];
+        const actual = times.length === 1 ? Object.fromEntries(pickupClock.formatToParts(new Date(times[0])).map(p => [p.type, p.value])) : null;
         const sittingCollections = assignmentRows.filter((a: any) =>
           a.service_sitting_id === s.id && a.assignment_type === "collection" && openTrip(a) && a.driver_id,
         ).map((a: any) => a.driver_id);
@@ -216,8 +222,8 @@ export function ServiceSittingsOperations({
           service_time: s.service_time.slice(0, 5),
           kitchenReadyTime: s.kitchen_ready_time?.slice(0, 5) || "",
           dispatchTime: s.dispatch_time?.slice(0, 5) || "",
-          returnDate: s.return_date || order.data.event_date,
-          returnTime: s.return_time?.slice(0, 5) || "",
+          returnDate: actual ? [actual.year, actual.month, actual.day].join("-") : s.return_date || order.data.event_date,
+          returnTime: actual ? [actual.hour, actual.minute].join(":") : s.return_time?.slice(0, 5) || "",
           packingNotes: s.packing_notes || "",
           cleaningResetRequired: !!s.cleaning_reset_required,
           deliveryDriverIds,

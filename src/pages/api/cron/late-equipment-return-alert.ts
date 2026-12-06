@@ -4,6 +4,7 @@ import { getServiceSupabase } from "@/lib/supabase/service";
 import { requireCronAuth } from "@/lib/cronAuth";
 import { recordCronHeartbeat } from "@/lib/cronHeartbeat";
 import { withApiLogging } from "@/lib/withApiLogging";
+import { orderCanReceiveReturnReminder } from "@/lib/collectionReminder";
 
 const CRON_NAME = "late-equipment-return-alert";
 const ALERT_AFTER_HOURS = 20;
@@ -51,12 +52,13 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     }
 
     const orderIds = Array.from(new Set((handovers as any[]).map((h) => h.order_id).filter(Boolean)));
-    const { data: orders } = orderIds.length
+    const { data: orders, error: ordersError } = orderIds.length
       ? await sb
           .from("orders")
-          .select("id, company_id, region_id, order_number, event_name, client_name, venue_name, venue_address, event_date, event_time, event_end_date, status")
+          .select("id, company_id, region_id, order_number, event_name, client_name, venue_name, venue_address, event_date, event_time, event_end_date, status, deleted_at")
           .in("id", orderIds)
-      : { data: [] };
+      : { data: [], error: null };
+    if (ordersError) throw ordersError;
     const orderById = new Map<string, any>((orders || []).map((o: any) => [o.id, o]));
     const { notificationService } = await import("@/services/notificationService");
 
@@ -66,7 +68,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     for (const handover of handovers as any[]) {
       const order = orderById.get(handover.order_id);
-      if (!order || ["cancelled", "rejected"].includes(String(order.status || "").toLowerCase())) {
+      const expected = Number(handover.total_items_expected || 0);
+      const returned = Number(handover.total_items_returned || 0);
+      if (!order || order.company_id !== handover.company_id || !orderCanReceiveReturnReminder(order) || (expected > 0 && returned >= expected)) {
         skipped += 1;
         continue;
       }
@@ -80,8 +84,6 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
             minute: "2-digit",
           })
         : "the expected return time";
-      const expected = Number(handover.total_items_expected || 0);
-      const returned = Number(handover.total_items_returned || 0);
       const outstanding = expected > 0 ? Math.max(0, expected - returned) : null;
 
       try {

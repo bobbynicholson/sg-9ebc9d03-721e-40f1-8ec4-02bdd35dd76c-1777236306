@@ -15,6 +15,7 @@
  */
 import { tenantDateTime } from "@/lib/portalTime";
 import { notificationService } from "@/services/notificationService";
+import { orderCanReceiveReturnReminder } from "@/lib/collectionReminder";
 import { EQUIPMENT_RETURN_ADMIN_ROLES, computeReturnStatus, resolveEquipmentReturn } from "@/lib/equipmentReturn";
 
 /** Look back this many days for unreturned waiter jobs. */
@@ -36,7 +37,7 @@ export async function runWaiterReturnReminders(sb: any, now: Date = new Date()):
     .select("id, company_id, region_id, order_number, event_name, venue_name, venue_address, event_date, event_time, status, equipment_return_method, collection_next_day, requires_waiter, waiter_service_required, waiter_duration_hours")
     .gte("event_date", from)
     .lte("event_date", to)
-    .in("status", ["delivered", "completed"])
+    .eq("status", "delivered")
     .is("deleted_at", null);
   if (error) {
     out.errors.push(`orders: ${error.message}`);
@@ -46,7 +47,7 @@ export async function runWaiterReturnReminders(sb: any, now: Date = new Date()):
   for (const o of (orders || []) as any[]) {
     // A completed order has been closed out, even if an old attendance
     // or equipment row did not receive its corresponding return stamp.
-    if (["completed", "cancelled", "archived"].includes(String(o.status || "").toLowerCase())) continue;
+    if (!orderCanReceiveReturnReminder(o)) continue;
     if (resolveEquipmentReturn(o) !== "waiter") continue;
     out.considered += 1;
     try {

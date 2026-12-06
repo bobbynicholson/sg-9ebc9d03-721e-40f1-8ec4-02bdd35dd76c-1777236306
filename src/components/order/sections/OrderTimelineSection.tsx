@@ -1,3 +1,4 @@
+import { CloseoutReportDetails } from "@/components/order/CloseoutReportDetails";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * ODOC: full lifecycle timeline. Every recordable step from order
@@ -124,6 +125,20 @@ export function OrderTimelineSection({ order, defaultOpen, forceOpen, hideNowBan
   // we need to tell the admin "still R X to pay before this auto-closes".
   const [closeMoney, setCloseMoney] = useState<{ balance_amount: number | null; balance_paid: boolean | null; payment_status: string | null } | null>(null);
   const [forcingClose, setForcingClose] = useState(false);
+  const [closeoutReport, setCloseoutReport] = useState<import("@/lib/orderCloseoutReport").CloseoutReport | null>(null);
+  const [closeoutReportMessage, setCloseoutReportMessage] = useState("");
+  useEffect(() => { setCloseoutReport(null); setCloseoutReportMessage(""); }, [order.id]);
+  const viewCloseoutReport = async () => {
+    setCloseoutReportMessage("Loading closeout report.");
+    setCloseoutReport(null);
+    try {
+      const response = await fetch("/api/orders/" + encodeURIComponent(order.id) + "/force-close");
+      if (!response.ok) throw new Error("Could not load the closeout report.");
+      const payload = await response.json();
+      if (payload.report) { setCloseoutReport(payload.report); setCloseoutReportMessage(""); }
+      else setCloseoutReportMessage("No closeout report was saved for this order.");
+    } catch { setCloseoutReportMessage("Could not load the closeout report. Please try again."); }
+  };
 
   useEffect(() => {
     if (!order.id) return;
@@ -158,7 +173,7 @@ export function OrderTimelineSection({ order, defaultOpen, forceOpen, hideNowBan
         toast({ title: "Could not close", description: json?.error || "Try again.", variant: "destructive" });
         return;
       }
-      toast({ title: "Order closed", description: "Marked completed." });
+      toast({ title: "Order closed", description: json.report_saved ? "A closeout report was saved." : "Marked completed. A closeout report could not be saved." });
       if (onChanged) await onChanged();
       else if (typeof window !== "undefined") window.location.reload();
     } catch (e: any) {
@@ -702,7 +717,7 @@ export function OrderTimelineSection({ order, defaultOpen, forceOpen, hideNowBan
       try {
         const { data } = await (supabase as any)
           .from("driver_assignments")
-          .select("assignment_type, status, assigned_at, created_at, picked_up_at, delivered_at, completed_at")
+          .select("id, assignment_type, status, assigned_at, created_at, scheduled_for, en_route_at, picked_up_at, delivered_at, completed_at")
           .eq("order_id", order.id)
           ;
         if (cancelled) return;
@@ -992,16 +1007,6 @@ export function OrderTimelineSection({ order, defaultOpen, forceOpen, hideNowBan
             picked_up_at: order.picked_up_at,
             delivered_at: order.delivered_at,
             completed_at: order.departed_venue_at || null,
-          }]
-        : []),
-      ...(hasEquipmentSignal
-        ? [{
-            id: "order-doc-collection",
-            assignment_type: "collection",
-            status: collectionPickedUpAt || handoverReturned || handoverDone ? "picked_up" : "assigned",
-            created_at: order.departed_venue_at || effEventComplete || order.delivered_at || order.created_at,
-            picked_up_at: collectionPickedUpAt || handoverReturned || handoverDone,
-            completed_at: collectionPickedUpAt || handoverReturned || handoverDone,
           }]
         : []),
     ],
@@ -1434,6 +1439,14 @@ export function OrderTimelineSection({ order, defaultOpen, forceOpen, hideNowBan
               </div>
             );
           })()
+        )}
+
+        {canForceClose && order.status === "completed" && (
+          <section className="space-y-3 rounded-lg border p-3" aria-label="Order closeout report">
+            <Button size="sm" variant="outline" onClick={viewCloseoutReport}>View closeout report</Button>
+            {closeoutReportMessage && <p role="status" className="text-sm text-slate-600">{closeoutReportMessage}</p>}
+            {closeoutReport && <CloseoutReportDetails report={closeoutReport} orderId={order.id} />}
+          </section>
         )}
 
         {/* Lane legend - small helper so the dot colours mean

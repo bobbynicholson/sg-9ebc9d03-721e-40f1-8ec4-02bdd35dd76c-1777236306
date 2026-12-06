@@ -37,6 +37,7 @@ import { getServiceSupabase } from "@/lib/supabase/service";
 import { updateOrderStatus } from "@/services/order/orderWorkflow";
 import { withApiLogging } from "@/lib/withApiLogging";
 import { dbErrorMessage } from "@/lib/errors/dbErrorMessage";
+import { buildCloseoutReport, needsCloseoutFollowUp, type CloseoutReport } from "@/lib/orderCloseoutReport";
 
 
 const ADMIN_ROLES = new Set(["super_admin", "company_admin", "admin", "owner"]);
@@ -61,7 +62,7 @@ function forceClosePath(currentStatus: string, targetStatus: "delivered" | "comp
 }
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+  if (req.method !== "POST" && req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
 
   try {
     const orderId = String(req.query.id || "");
@@ -118,7 +119,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     // completed_at). Every prior force-close attempt was silently
     // PGRST204-erroring on the SELECT, which is why this endpoint had
     // been quietly broken alongside the other bugs the smoke surfaced.
-    const lookupSelect = "id, order_number, company_id, status, event_date, event_time, prep_started_at, ready_at, picked_up_at, delivered_at";
+    const lookupSelect = "id, order_number, company_id, status, event_date, event_time, prep_started_at, ready_at, picked_up_at, delivered_at, completed_at, equipment_return_method";
     const { data: byId, error: byIdErr } = await ssr
       .from("orders")
       .select(lookupSelect)
@@ -195,15 +196,70 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     // log) is keyed by the canonical id even if the caller passed
     // an order_number.
     const resolvedOrderId = (order as any).id as string;
-    if (role !== "super_admin" && callerCompanyId && callerCompanyId !== (order as any).company_id) {
+    if (role !== "super_admin" && (!callerCompanyId || callerCompanyId !== order.company_id)) {
       return res.status(403).json({ error: "Wrong company" });
     }
-    const currentStatus = ((order as any).status || "").toLowerCase();
+    const currentStatus = (order.status || "").toLowerCase();
+    const read = (table: string, fields: string, activeOnly = false) => Promise.resolve().then(() => {
+      const q = admin.from(table).select(fields).eq("order_id", resolvedOrderId).eq("company_id", order.company_id);
+      return activeOnly ? q.is("deleted_at", null) : q;
+    }).catch((error) => ({ error }));
+    const collectReport = async (source: "snapshot" | "reconstructed") => {
+      const [trips, equipment, prep, cleaning] = await Promise.all([
+        read("driver_assignments", "assignment_type,status,delivered_at,completed_at"),
+        read("equipment_bookings", "quantity,returned_quantity,status"),
+        read("kitchen_prep_tasks", "status,completed_at", true),
+        read("cleaning_event_handovers", "status,completed_at", true),
+      ]);
+      return buildCloseoutReport({ recordedAt: new Date().toISOString(), order, trips, equipment, prep, cleaning, source });
+    };
+
+    if (req.method === "GET") {
+      res.setHeader("Cache-Control", "private, no-store");
+      if (currentStatus !== "completed") return res.status(200).json({ report: null });
+      const { data, error } = await admin.from("audit_logs").select("details")
+        .eq("company_id", order.company_id).eq("entity_type", "order").eq("entity_id", resolvedOrderId)
+        .eq("action", "order_force_closed").order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw error;
+      // A saved at-close snapshot is authoritative. For old or auto-closed orders,
+      // reconstruct on read only; never replay closeout or write an audit entry.
+      const snapshot: CloseoutReport | undefined = data?.details?.closeout_report;
+      const report = snapshot ?? { ...await collectReport("reconstructed"), closedAt: order.completed_at ?? null };
+      const needs = (label: string) => report.checks.some(check => check.label === label && needsCloseoutFollowUp(check));
+      // Resolve live action destinations separately so a historical snapshot stays unchanged.
+      // Ambiguous, missing or unreadable matches fall back to the order's own section.
+      const uniqueTarget = async (table: string, refine: (query: any) => any) => {
+        try {
+          const { data: rows, error: targetError } = await refine(
+            admin.from(table).select("id").eq("order_id", resolvedOrderId).eq("company_id", order.company_id),
+          ).limit(2);
+          return !targetError && rows?.length === 1 ? rows[0].id as string : undefined;
+        } catch { return undefined; }
+      };
+      const [collectionTripId, cleaningHandoverId] = await Promise.all([
+        needs("Driver collection") ? uniqueTarget("driver_assignments", q => q.eq("assignment_type", "collection")
+          .in("status", ["assigned", "accepted"]).is("completed_at", null)) : undefined,
+        needs("Cleaning handover") ? uniqueTarget("cleaning_event_handovers", q => q
+          .in("status", ["expected", "in_progress"]).is("deleted_at", null)) : undefined,
+      ]);
+      const followUp = { ...(collectionTripId ? { collectionTripId } : {}), ...(cleaningHandoverId ? { cleaningHandoverId } : {}) };
+      return res.status(200).json({ report: Object.keys(followUp).length ? { ...report, followUp } : report });
+    }
     if (TERMINAL_STATUSES.has(currentStatus)) {
       return res.status(409).json({
         error: `Order is already in terminal state '${currentStatus}'. Nothing to force-close.`,
         currentStatus,
       });
+    }
+
+    // Take the snapshot before the existing administrative override changes the evidence.
+    let closeoutReport: CloseoutReport | null = null;
+    if (targetStatus === "completed") {
+      try {
+        closeoutReport = await collectReport("snapshot");
+      } catch (error) {
+        console.warn("[orders/force-close] could not collect closeout evidence:", error);
+      }
     }
 
     // 1. Mark any pending / in-progress prep tasks as done. Preserves
@@ -246,8 +302,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     // 3. Standalone audit log entry so a SAR / compliance review can
     //    grep for force_close events specifically.
+    let reportSaved = false;
     try {
-      await admin.from("audit_logs").insert({
+      const { error: auditError } = await admin.from("audit_logs").insert({
         company_id: (order as any).company_id,
         user_id: user.id,
         action: "order_force_closed",
@@ -260,9 +317,12 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
           tasks_flipped: tasksFlipped || 0,
           stamps_added: {},
           operational_times_fabricated: false,
+          closeout_report: closeoutReport,
           reason,
         },
       });
+      if (auditError) throw auditError;
+      reportSaved = closeoutReport !== null;
     } catch (auditErr) {
       console.warn("[orders/force-close] audit insert failed:", auditErr);
     }
@@ -273,6 +333,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       to: targetStatus,
       tasks_flipped: tasksFlipped || 0,
       stamps_added: [],
+      report_saved: reportSaved,
       message: `Order closed. Status flipped ${currentStatus} -> ${targetStatus}. ${tasksFlipped || 0} prep task${(tasksFlipped || 0) === 1 ? "" : "s"} marked done.`,
     });
   } catch (err: any) {

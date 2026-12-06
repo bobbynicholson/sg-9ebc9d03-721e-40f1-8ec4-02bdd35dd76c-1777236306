@@ -225,3 +225,24 @@ describe("computeOrderTimeline service-started step (waiter-only)", () => {
     expect(stageStatus(t, "service_started")).toBe("completed");
   });
 });
+
+test("scheduled equipment pickup is separate from delivery and cleaning, and every collection trip must finish", () => {
+  const base = {
+    order: { id: "order", event_date: "2026-12-05", event_time: "07:49", status: "delivered", equipment_return_method: "driver_same_day" },
+    cleaningJobsForOrder: [{ status: "complete", created_at: "2026-12-05T07:00:00Z", actual_end: "2026-12-05T07:30:00Z" }],
+  };
+  const time = "2026-12-06T15:20:00Z";
+  const assigned = { id: "pickup-1", assignment_type: "collection", status: "assigned", created_at: "2026-12-05T06:30:00Z", scheduled_for: time };
+  const delivered = { id: "delivery", assignment_type: "delivery", status: "completed", picked_up_at: "2026-12-05T06:20:00Z" };
+  const compute = (...trips: any[]) => computeOrderTimeline({ ...base, driverAssignments: [delivered, ...trips] });
+  const timeline = compute(assigned);
+  expect(timeline.stages.find(s => s.key === "collection_scheduled")).toMatchObject({ status: "completed", meta: { expectedAt: time } });
+  expect(timeline.stages.find(s => s.key === "collection_picked_up")).toMatchObject({ completedAt: null });
+  expect(stageStatus(timeline, "collection_done")).not.toBe("completed");
+  const pickup = { ...assigned, status: "picked_up", picked_up_at: "2026-12-06T15:22:00Z" };
+  expect(stageStatus(compute(pickup), "collection_picked_up")).toBe("completed");
+  expect(stageStatus(compute(pickup), "collection_done")).not.toBe("completed");
+  const complete = { ...pickup, status: "completed", completed_at: "2026-12-06T16:00:00Z" };
+  expect(stageStatus(compute(complete, { ...assigned, id: "pickup-2" }), "collection_done")).not.toBe("completed");
+  expect(stageStatus(compute(complete), "collection_done")).toBe("completed");
+});

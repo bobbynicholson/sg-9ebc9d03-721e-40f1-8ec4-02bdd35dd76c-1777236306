@@ -5,7 +5,7 @@ import { emailService } from "@/services/emailService";
 import { notificationService } from "@/services/notificationService";
 
 jest.mock("@/integrations/supabase/client", () => ({ supabase: { from: jest.fn() } }));
-jest.mock("@/services/driverPayService", () => ({ driverPayService: { autoClockIn: jest.fn() } }));
+jest.mock("@/services/driverPayService", () => ({ driverPayService: { autoClockIn: jest.fn(), autoClockOut: jest.fn() } }));
 jest.mock("@/services/emailService", () => ({ emailService: { sendEmail: jest.fn() } }));
 jest.mock("@/services/notificationService", () => ({ notificationService: { createNotification: jest.fn(), broadcastNotification: jest.fn() } }));
 jest.mock("@/lib/customerLinksServer", () => ({ mintOrderCustomerLink: jest.fn() }));
@@ -21,6 +21,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   assignment = { ...initial }; updateError = null; noUpdate = false; orderError = null; queries = [];
   (driverPayService.autoClockIn as jest.Mock).mockResolvedValue({ ok: true, shiftId: "collection-clock" });
+  (driverPayService.autoClockOut as jest.Mock).mockResolvedValue({ ok: true });
   (emailService.sendEmail as jest.Mock).mockResolvedValue({ success: true });
   (notificationService.broadcastNotification as jest.Mock).mockResolvedValue(undefined);
   (supabase.from as jest.Mock).mockImplementation((table: string) => {
@@ -60,12 +61,14 @@ it.each(["assigned", "accepted"])("persists %s to en_route before notifying and 
 it("surfaces a rejected status save without emailing or notifying anyone", async () => {
   updateError = new Error("Collection write denied");
   await expect(driverConfirmationService.startCollection("order", "driver")).rejects.toThrow("Collection write denied");
+  expect(driverPayService.autoClockOut).toHaveBeenCalledWith({ companyId: "company", driverId: "driver", orderId: "order", driverAssignmentId: "collection", assignmentType: "collection" });
   expect(emailService.sendEmail).not.toHaveBeenCalled(); expect(notificationService.broadcastNotification).not.toHaveBeenCalled();
   expect(notificationService.createNotification).not.toHaveBeenCalled();
 });
 it("rejects a zero-row update that did not advance the trip", async () => {
   noUpdate = true;
   await expect(driverConfirmationService.startCollection("order", "driver")).rejects.toThrow("did not move to the next step");
+  expect(driverPayService.autoClockOut).toHaveBeenCalledTimes(1);
   expect(emailService.sendEmail).not.toHaveBeenCalled();
 });
 it("does not update or notify when collection clock-in fails", async () => {

@@ -861,6 +861,14 @@
   .actionsCell :global(button) { width: 40px; min-width: 40px; min-height: 40px; flex: 0 0 40px; justify-content: center; padding: 0; }
   .actionsCell :global(button) svg { width: 16px; height: 16px; margin: 0; }
   .actionsCell .actionLabel { display: none; }
+  .actionsCell .accountAction {
+    width: auto;
+    min-height: 40px;
+    flex: 0 0 auto;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .actionsCell .accountAction .actionLabel { display: inline; }
   .editor { margin-left: 0; }
   .editor { padding: 10px; }
 }
@@ -985,4 +993,127 @@
   border-color: #fecdd3;
   background: #fff1f2;
   color: #9f1239;
+}
+
+/* Users & Roles workspace: account views, one filter bar, one roster. */
+.workspace { min-width: 0; }
+
+.directoryViews {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 16px;
+  border: 1px solid var(--directory-line);
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.viewButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 6px 12px;
+  color: var(--directory-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.viewButton:hover { background: #f8fafc; }
+.viewButton[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--directory-green) 35%, #e2e8f0);
+  background: var(--directory-green-soft);
+}
+.viewButton:focus-visible {
+  outline: 2px solid var(--directory-green);
+  outline-offset: 2px;
+}
+
+.viewCount {
+  margin-inline-start: auto;
+  border: 1px solid var(--directory-line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--directory-ink);
+  padding: 2px 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.inactiveNotice {
+  border-bottom: 1px solid var(--directory-line);
+  background: #f8fafc;
+  color: #334155;
+  padding: 10px 17px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.roleSelect { min-width: 0; height: 36px; }
+.tools {
+  width: min(100%, 720px);
+  grid-template-columns: minmax(170px, 1fr) minmax(110px, .66fr) auto;
+}
+
+.rowAccessLabel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--directory-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.actionHint {
+  flex: 0 1 100%;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: right;
+}
+
+.staffColumns {
+  display: none;
+  border-bottom: 1px solid var(--directory-line);
+  background: #f8fafc;
+  color: #475569;
+  padding: 9px 16px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (min-width: 1120px) {
+  .staffGrid,
+  .staffColumns {
+    display: grid;
+    grid-template-columns: minmax(180px, 1.16fr) minmax(145px, 1fr) minmax(122px, .72fr) minmax(164px, 1.12fr);
+    gap: 14px;
+  }
+  .staffColumns > :last-child { text-align: right; }
+  .actionsCell { grid-column: auto; justify-content: flex-end; padding-left: 0; }
+  .rowAccessLabel,
+  .activityLabel { display: none; }
+}
+
+@media (max-width: 1119px) {
+  .actionHint { text-align: left; }
+}
+
+@media (max-width: 767px) {
+  .headerActions .invitePrimary { width: auto; flex: 0 0 auto; padding: 0 12px; }
+  .headerActions .invitePrimary .actionLabel { display: inline; }
+  .directoryViews { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .viewButton { padding-inline: 8px; }
+  .tools { width: 100%; grid-template-columns: minmax(0, 1fr) auto; }
+  .tools > :first-child { grid-column: 1 / -1; }
+  .tools :global(input), .roleSelect { min-height: 44px; }
+  .inactiveNotice { padding-inline: 12px; }
+  .actionsCell { column-gap: 8px; row-gap: 6px; }
+  .actionsCell :global(button) { min-height: 44px; min-width: 44px; }
 }

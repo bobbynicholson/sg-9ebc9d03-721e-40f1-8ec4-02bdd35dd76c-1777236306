@@ -94,6 +94,7 @@ function AnimatedRouteLine({ points, routeKey }: { points: Array<[number, number
 
 interface RouteOptimizationMapProps {
   approximateLocation?: DriverIpEstimate;
+  equipmentPickup?: boolean;
   companyId?: string | null;
   route: {
     stops: any[];
@@ -124,7 +125,7 @@ const pickupIcon = L.divIcon({
   iconAnchor: [15, 15],
 });
 
-export default function RouteOptimizationMap({ route, liveTracking, companyId, approximateLocation }: RouteOptimizationMapProps) {
+export default function RouteOptimizationMap({ route, liveTracking, companyId, approximateLocation, equipmentPickup = false }: RouteOptimizationMapProps) {
   const [showMapDetails, setShowMapDetails] = useState(false);
   const [showAllStops, setShowAllStops] = useState(false);
   const activeOrderId = liveTracking?.orderId || null;
@@ -210,7 +211,7 @@ export default function RouteOptimizationMap({ route, liveTracking, companyId, a
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-1">
+      {!equipmentPickup && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-1">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-slate-900">{activeStop?.client_name ? `Destination: ${activeStop.client_name}` : "Delivery stops"}</p>
           <p className="text-xs text-slate-600">{livePoint && liveTracking?.tracking ? "Vehicle: current GPS" : "Waiting for current GPS"} · Numbered pins: destinations</p>
@@ -219,7 +220,7 @@ export default function RouteOptimizationMap({ route, liveTracking, companyId, a
           <button type="button" aria-pressed={showAllStops} onClick={() => setShowAllStops((value) => !value)} className="min-h-10 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2">{showAllStops ? "Current stop" : "All stops"}</button>
           <button type="button" aria-expanded={showMapDetails} onClick={() => setShowMapDetails((value) => !value)} className="min-h-10 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2">Map details</button>
         </div>
-      </div>
+      </div>}
       <div className="min-h-0 flex-1">
     <MapContainer
       center={mapFitPoints[0] || [Number(mappableStops[0].venue_lat), Number(mappableStops[0].venue_lng)]}
@@ -252,7 +253,7 @@ export default function RouteOptimizationMap({ route, liveTracking, companyId, a
         <Marker
           key={stop.id}
           position={[Number(stop.venue_lat), Number(stop.venue_lng)]}
-          icon={createNumberedIcon(mappableStops.indexOf(stop) + 1, getMarkerColor(["completed", "delivered"].includes(String(stop.status)) ? 3 : stop.priority))}
+          icon={equipmentPickup ? pickupIcon : createNumberedIcon(mappableStops.indexOf(stop) + 1, getMarkerColor(["completed", "delivered"].includes(String(stop.status)) ? 3 : stop.priority))}
         >
           <Tooltip direction="top">{mappableStops.indexOf(stop) + 1}. {stop.client_name} · {String(stop.status || "scheduled").replace(/_/g, " ")}</Tooltip>
           <Popup>
@@ -275,16 +276,16 @@ export default function RouteOptimizationMap({ route, liveTracking, companyId, a
                 </div>
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 flex-shrink-0" />
-                  <span>Delivery due: {new Date(stop.delivery_time).toLocaleString()}</span>
+                  <span>{equipmentPickup ? "Pickup scheduled" : "Delivery due"}: {new Date(stop.delivery_time).toLocaleString()}</span>
                 </div>
                 {stop.pickup_time && <p>Pickup scheduled: {formatClock(stop.pickup_time)}</p>}
                 {stop.picked_up_at && <p>Picked up: {new Date(stop.picked_up_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>}
                 {stop.delivered_at && <p>Delivered: {new Date(stop.delivered_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>}
-                <div className="mt-2 pt-2 border-t">
+                {!equipmentPickup && <div className="mt-2 pt-2 border-t">
                   <p className="text-xs text-slate-500">
                     Priority: {stop.priority === 1 ? "High" : stop.priority === 3 ? "Low" : "Normal"}
                   </p>
-                </div>
+                </div>}
               </div>
             </div>
           </Popup>

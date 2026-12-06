@@ -1,5 +1,5 @@
 import { isLocalAuthBypassEnabled } from "@/lib/localAuthBypass";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { createClient } from "@/lib/supabase/client";
 import { Session, User } from "@supabase/supabase-js";
@@ -7,6 +7,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { UserRole } from "@/types/app";
 import { profileService } from "@/services/profileService";
 import { deriveUserRoles } from "@/lib/roleDerivation";
+import { shouldExitStaffPreview } from "@/lib/staffPreviewRoute";
 import { getTenantSlugFromPathname } from "@/lib/tenantRoute";
 import { AuthContext, type AuthContextType, type AuthenticatedUser, type StaffPreviewIdentity } from "./authContextCore";
 
@@ -771,7 +772,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     setStaffPreviewState(preview);
     try {
-      window.localStorage.setItem(STAFF_PREVIEW_STORAGE_KEY, JSON.stringify({
+      window.sessionStorage.setItem(STAFF_PREVIEW_STORAGE_KEY, JSON.stringify({
         adminUserId: user.id,
         companyId: preview.companyId,
         targetUserId: String(targetProfile.id),
@@ -791,25 +792,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : current,
     );
     try {
-      const stored = JSON.parse(window.localStorage.getItem(STAFF_PREVIEW_STORAGE_KEY) || "null") as StoredStaffPreview | null;
+      const stored = JSON.parse(window.sessionStorage.getItem(STAFF_PREVIEW_STORAGE_KEY) || "null") as StoredStaffPreview | null;
       if (stored && stored.adminUserId === staffPreviewState.adminUserId && stored.targetUserId === String(staffPreviewState.profile.id)) {
-        window.localStorage.setItem(STAFF_PREVIEW_STORAGE_KEY, JSON.stringify({ ...stored, activeRole: newRole } satisfies StoredStaffPreview));
+        window.sessionStorage.setItem(STAFF_PREVIEW_STORAGE_KEY, JSON.stringify({ ...stored, activeRole: newRole } satisfies StoredStaffPreview));
       }
     } catch {
       // The selected portal remains active for this tab if storage is unavailable.
     }
   };
 
-  const clearStaffPreview = () => {
+  const clearStaffPreview = useCallback(() => {
     staffPreviewRequestRef.current += 1;
     setStaffPreviewState(null);
     setIsStaffPreviewLoading(false);
     try {
-      window.localStorage.removeItem(STAFF_PREVIEW_STORAGE_KEY);
+      window.sessionStorage.removeItem(STAFF_PREVIEW_STORAGE_KEY);
     } catch {
       // The preview ends in memory even when browser storage is unavailable.
     }
-  };
+  }, []);
 
   // Keep a staff preview active while the administrator moves between
   // portal pages or refreshes. The target is always revalidated by the
@@ -818,24 +819,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (loading || !user?.id || typeof window === "undefined") return;
     let stored: StoredStaffPreview | null = null;
     try {
-      stored = JSON.parse(window.localStorage.getItem(STAFF_PREVIEW_STORAGE_KEY) || "null");
+      stored = JSON.parse(window.sessionStorage.getItem(STAFF_PREVIEW_STORAGE_KEY) || "null");
     } catch {
-      window.localStorage.removeItem(STAFF_PREVIEW_STORAGE_KEY);
+      clearStaffPreview();
+      return;
     }
     if (!stored) return;
-    if (stored.adminUserId !== user.id) {
-      window.localStorage.removeItem(STAFF_PREVIEW_STORAGE_KEY);
-      setStaffPreviewState(null);
+    if (stored.adminUserId !== user.id || shouldExitStaffPreview(router.asPath, stored.activeRole)) {
+      clearStaffPreview();
       return;
     }
 
     let cancelled = false;
     setIsStaffPreviewLoading(true);
-    void requestStaffPreview(stored.targetUserId, stored.activeRole)
+    const restoreRequest = requestStaffPreview(stored.targetUserId, stored.activeRole);
+    const requestId = staffPreviewRequestRef.current;
+    void restoreRequest
       .catch((error) => {
         console.warn("[AuthContext] staff preview could not be restored:", error);
-        window.localStorage.removeItem(STAFF_PREVIEW_STORAGE_KEY);
-        if (!cancelled) setStaffPreviewState(null);
+        if (!cancelled && requestId === staffPreviewRequestRef.current) clearStaffPreview();
       })
       .finally(() => {
         if (!cancelled) setIsStaffPreviewLoading(false);
@@ -900,7 +902,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const authenticatedContextProfile = browsingTenant && profile && routeCompany
     ? { ...profile, company_id: routeCompany.id }
     : profile;
-  const activeStaffPreview = staffPreviewState?.adminUserId === user?.id
+  // A direct admin link or Browser Back exits an operational preview.
+  // Resolve the signed-in identity on the first render of the destination,
+  // then drop the preview after navigation. Don't clear it while the user
+  // is launching a preview from the admin page that is still on screen.
+  const previewLeavesForAdmin = Boolean(staffPreviewState && shouldExitStaffPreview(
+    router.asPath,
+    staffPreviewState.profile.active_role || staffPreviewState.profile.role,
+  ));
+  const previousPreviewPathRef = useRef(router.asPath);
+  useEffect(() => {
+    if (previousPreviewPathRef.current === router.asPath) return;
+    previousPreviewPathRef.current = router.asPath;
+    if (previewLeavesForAdmin) clearStaffPreview();
+  }, [router.asPath, previewLeavesForAdmin, clearStaffPreview]);
+
+  const activeStaffPreview = staffPreviewState?.adminUserId === user?.id && !previewLeavesForAdmin
     ? staffPreviewState
     : null;
   const previewRole = String(

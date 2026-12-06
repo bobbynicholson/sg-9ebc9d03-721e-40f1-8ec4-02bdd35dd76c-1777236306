@@ -515,6 +515,8 @@ export function OrderDocument({ orderId, mode = "interactive", forceSection = nu
   // ordinary scroll). Brief delay before the scroll lets the section
   // expand first so the offset lands on the open layout.
   const scrollToSection = useCallback((sectionId: string) => {
+    // Multi-sitting orders list deliveries in Service sittings & trips.
+    if (sectionId === "section-driver" && !document.getElementById(sectionId)) sectionId = "section-sittings";
     const el = document.getElementById(sectionId);
     if (!el) return;
     if (typeof window !== "undefined") {
@@ -541,13 +543,23 @@ export function OrderDocument({ orderId, mode = "interactive", forceSection = nu
   useEffect(() => {
     if (loading || !loadedOrderId || mode === "print") return;
     const hash = typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") : "";
-    const target = hash.startsWith("section-")
+    const target = hash.startsWith("section-") || hash === "order-equipment-return"
       ? hash
       : primary === "admin" || primary === "client" ? null : ACTIVE_ROLE_SECTION[primary];
     if (!target) return;
     const t = setTimeout(() => scrollToSection(target), 300);
     return () => clearTimeout(t);
   }, [loading, loadedOrderId, primary, mode, scrollToSection]);
+
+  // Same-order links in the closeout report should also expand their target.
+  useEffect(() => {
+    const openHash = (url: string) => {
+      const hash = url.split("#")[1];
+      if (hash?.startsWith("section-") || hash === "order-equipment-return") scrollToSection(hash);
+    };
+    router.events.on("hashChangeComplete", openHash);
+    return () => router.events.off("hashChangeComplete", openHash);
+  }, [router.events, scrollToSection]);
 
   // Order-list chat CTAs use a deep link so the driver can open the same
   // conversation from calendar/earnings without duplicating modal state.
@@ -817,8 +829,8 @@ export function OrderDocument({ orderId, mode = "interactive", forceSection = nu
                 <ServiceSittingsOperations orderId={order.id} companyId={order.company_id} canEdit={canManageServicePlan} onSaved={load} embedded />
               </CollapsibleSection>
             )}
-            {(order.service_sittings?.length || 0) < 2 && (!canManageServicePlan || !!order.delivered_at || ["delivered", "completed"].includes(order.status)) && (
-              <EquipmentReturnCard order={order} canEdit={canSeeFinance} onChanged={load} />
+            {(!canManageServicePlan || !!order.delivered_at || ["delivered", "completed"].includes(order.status)) && (
+              <EquipmentReturnCard order={order} canEdit={canSeeFinance && (order.service_sittings?.length || 0) < 2} onChanged={load} />
             )}
             {/* ODOC: client-facing delivery + driver card. The staff
                 DriverSection (dispatch run-sheet + POD + actions) stays hidden

@@ -357,10 +357,11 @@ function deriveFlags(input: OrderTimelineInput): OrderTimelineFlags {
   const returnMethod = String(o.equipment_return_method || "").toLowerCase();
   // An explicit "Equipment return" choice decides it (driver options =
   // collection trip); legacy values are mapped by resolveEquipmentReturn.
-  const isDeliverAndCollect = returnMethod
+  const hasCollectionTrip = collectionAssignments(input).length > 0;
+  const isDeliverAndCollect = hasCollectionTrip || (returnMethod
     ? isDriverCollection(resolveEquipmentReturn(o as any))
-    : activeEquipmentBookings.length > 0 || activeCleaningJobs.length > 0 || activeHandovers.length > 0;
-  const requiresEquipmentReturn = (hasOwnedEquipment || activeEquipmentCleaningRows.length > 0 || activeCleaningJobs.length > 0 || activeHandovers.length > 0)
+    : activeEquipmentBookings.length > 0 || activeCleaningJobs.length > 0 || activeHandovers.length > 0);
+  const requiresEquipmentReturn = hasCollectionTrip || (hasOwnedEquipment || activeEquipmentCleaningRows.length > 0 || activeCleaningJobs.length > 0 || activeHandovers.length > 0)
     && resolveEquipmentReturn(o as any) !== "none";
   const hasPrepTasks = (input.kitchenPrepTasks || []).length > 0;
 
@@ -818,66 +819,30 @@ function resolveStage(
 
     case "collection_scheduled": {
       if (!flags.isDeliverAndCollect) return notApplicable();
-      const collection = (input.driverAssignments || []).find(
-        (a) => String(a?.assignment_type || "").toLowerCase() === "collection" && !statusIsCancelled(a?.status),
-      );
-      // Some legacy/import/E2E orders reached post-event cleaning without
-      // a persisted collection driver_assignment. Once cleaning exists, the
-      // collection workflow has effectively been scheduled/started, so don't
-      // leave the timeline stuck on a missing dispatch row.
-      const scheduled = !!collection || !!postEvent.startedAt;
+      const trips = collectionAssignments(input);
+      const expected = earliestTs(...trips.filter(trip => !statusIsComplete(trip.status)).map(trip => trip.scheduled_for));
+      const scheduled = trips.length > 0 || !!postEvent.startedAt;
       return {
-        status: scheduled ? "completed" : "upcoming",
-        startedAt: null,
-        completedAt: scheduled ? firstTs(collection?.created_at, postEvent.startedAt) : null,
-        blockedReason: null,
-        // Wave 66.6 - repoint from /admin/driver-schedule (no
-        // orderId or type handling) to /admin/order-assignments,
-        // which already auto-expands the matching row via the Wave
-        // 66.3 deeplink effect. Operator lands directly on the
-        // assignment drawer where they can pick a collection driver.
-        sourceLink: `/admin/order-assignments?orderId=${orderId}`,
+        status: scheduled ? "completed" : "upcoming", startedAt: null,
+        completedAt: trips.length ? latestTs(...trips.map(trip => firstTs(trip.created_at, trip.assigned_at))) : postEvent.startedAt,
+        blockedReason: null, sourceLink: collectionTimelineLink(orderId, trips),
+        ...(expected ? { meta: { expectedAt: expected } } : {}),
       };
     }
 
-    case "collection_picked_up": {
-      if (!flags.isDeliverAndCollect) return notApplicable();
-      const collection = (input.driverAssignments || []).find(
-        (a) => String(a?.assignment_type || "").toLowerCase() === "collection" && !statusIsCancelled(a?.status),
-      );
-      const cstatus = collection ? String(collection.status || "").toLowerCase() : "";
-      // This marks physical collection from the venue. Return to base is a
-      // separate milestone below so the operator timeline never implies the
-      // equipment is back before the driver closes the trip.
-      const done = cstatus === "picked_up" || statusIsComplete(cstatus) || !!postEvent.returnedAt || !!postEvent.cleaningCompletedAt;
-      return {
-        status: done ? "completed" : "upcoming",
-        startedAt: collection ? firstTs(collection.started_at) : null,
-        completedAt: done
-          ? firstTs(collection?.picked_up_at || collection?.completed_at, postEvent.returnedAt)
-          : null,
-        blockedReason: null,
-        // Wave 66.6 - same destination as collection_scheduled.
-        sourceLink: `/admin/order-assignments?orderId=${orderId}`,
-      };
-    }
-
+    case "collection_picked_up":
     case "collection_done": {
       if (!flags.isDeliverAndCollect) return notApplicable();
-      const collection = (input.driverAssignments || []).find(
-        (a) => String(a?.assignment_type || "").toLowerCase() === "collection" && !statusIsCancelled(a?.status),
-      );
-      const cstatus = collection ? String(collection.status || "").toLowerCase() : "";
-      // "Equipment back" means the trip is closed at base, not merely that
-      // the driver has taken the equipment from the venue. Legacy orders can
-      // prove return through equipment-return or cleaning-handover records.
-      const done = statusIsComplete(cstatus) || !!postEvent.returnedAt || !!postEvent.cleaningCompletedAt;
+      const trips = collectionAssignments(input);
+      const pickup = key === "collection_picked_up";
+      const done = trips.length ? trips.every(trip => pickup ? wasCollected(trip) : statusIsComplete(trip.status))
+        : Boolean(postEvent.returnedAt || postEvent.cleaningCompletedAt);
       return {
         status: done ? "completed" : "upcoming",
-        startedAt: collection ? firstTs(collection.started_at) : null,
-        completedAt: done ? firstTs(collection?.completed_at, postEvent.returnedAt, postEvent.cleaningCompletedAt) : null,
-        blockedReason: null,
-        sourceLink: `/admin/order-assignments?orderId=${orderId}`,
+        startedAt: earliestTs(...trips.map(trip => firstTs(trip.en_route_at, trip.started_at))),
+        completedAt: done ? trips.length ? latestTs(...trips.map(trip => pickup ? trip.picked_up_at : trip.completed_at))
+          : firstTs(postEvent.returnedAt, postEvent.cleaningCompletedAt) : null,
+        blockedReason: null, sourceLink: collectionTimelineLink(orderId, trips),
       };
     }
 
@@ -964,13 +929,9 @@ function resolveStage(
     }
 
     case "completed": {
-      const collection = (input.driverAssignments || []).find(
-        (a) => String(a?.assignment_type || "").toLowerCase() === "collection" && !statusIsCancelled(a?.status),
-      );
-      const equipmentReturnComplete =
-        statusIsComplete(collection?.status)
-        || !!postEvent.returnedAt
-        || !!postEvent.cleaningCompletedAt;
+      const trips = collectionAssignments(input);
+      const equipmentReturnComplete = trips.length ? trips.every(trip => statusIsComplete(trip.status))
+        : Boolean(postEvent.returnedAt || postEvent.cleaningCompletedAt);
       const equipmentStillOut = flags.requiresEquipmentReturn && !equipmentReturnComplete;
       const balanceOutstanding = flags.hasBalance && !isBalancePaid(input);
       // Sending a receipt is its own closure checkpoint. A missing receipt
@@ -1124,6 +1085,20 @@ function balanceReceiptCompletedAt(input: OrderTimelineInput): string | null {
       .map((row) => row?.sent_at || row?.delivered_at || row?.updated_at || row?.created_at),
   );
   return latestTs(paymentReceiptAt, emailReceiptAt);
+}
+
+function collectionAssignments(input: OrderTimelineInput) {
+  return (input.driverAssignments || []).filter(a => String(a?.assignment_type || "").toLowerCase() === "collection" && !statusIsCancelled(a?.status));
+}
+
+function wasCollected(trip: any) {
+  return Boolean(trip?.picked_up_at) || String(trip?.status || "").toLowerCase() === "picked_up" || statusIsComplete(trip?.status);
+}
+
+function collectionTimelineLink(orderId: string, trips: any[]) {
+  return trips.length === 1 && trips[0].id
+    ? "/admin/order-assignments?section=collections&tripId=" + encodeURIComponent(trips[0].id) + "#equipment-collections"
+    : "/admin/order-assignments?section=collections&orderId=" + encodeURIComponent(orderId) + "#equipment-collections";
 }
 
 function statusIsComplete(status: unknown): boolean {

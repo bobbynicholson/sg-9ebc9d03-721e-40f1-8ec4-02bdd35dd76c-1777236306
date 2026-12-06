@@ -23,6 +23,8 @@ import { protectedCompanyFileUrl } from "@/lib/companyFiles";
  * who acknowledged + via what channel.
  */
 import { useEffect, useState } from "react";
+import { getPortalTimeSettings, tenantDateTime } from "@/lib/portalTime";
+import { DEFAULT_TENANT_TIMEZONE, isValidTimezone } from "@/lib/localDate";
 import Link from "next/link";
 import { CollapsibleSection } from "./CollapsibleSection";
 import operationStyles from "../OrderOperations.module.css";
@@ -79,6 +81,7 @@ interface Assignment {
   id: string;
   driver_id: string;
   assignment_type?: string | null;
+  scheduled_for?: string | null;
   status: string | null;
   arrived_at_venue_at: string | null;
   delivered_at: string | null;
@@ -108,7 +111,7 @@ interface ProfileRow {
 }
 
 function pickVisibleAssignment(rows: any): Assignment | null {
-  const list = Array.isArray(rows) ? rows : rows ? [rows] : [];
+  const list = (Array.isArray(rows) ? rows : rows ? [rows] : []).filter(row => row.assignment_type !== "collection" && !["cancelled", "canceled", "rejected"].includes(row.status));
   return (
     (list.find((row: any) => row?.assignment_type === "primary" && row?.driver_id) as Assignment | undefined) ||
     (list.find((row: any) => row?.driver_id) as Assignment | undefined) ||
@@ -116,11 +119,17 @@ function pickVisibleAssignment(rows: any): Assignment | null {
   );
 }
 
+function activeCollectionRows(rows: Assignment[] | null | undefined) {
+  return (rows || []).filter(row => row.assignment_type === "collection" && !["cancelled", "canceled", "rejected"].includes(row.status || ""))
+    .sort((a, b) => String(a.scheduled_for || "").localeCompare(String(b.scheduled_for || "")));
+}
+
 export function DriverSection({ order, defaultOpen, forceOpen, highlight }: Props) {
   const { user, userRoles } = useAuth();
   const { withSlug } = useTenantHref();
   const { toast } = useToast();
   const [assignment, setAssignment] = useState<Assignment | null>(null);
+  const [pickups, setPickups] = useState<Assignment[]>([]);
   const [driverProfile, setDriverProfile] = useState<ProfileRow | null>(null);
   const [vehicle, setVehicle] = useState<VehicleRow | null>(null);
   const [secondaryDriver, setSecondaryDriver] = useState<ProfileRow | null>(null);
@@ -165,10 +174,10 @@ export function DriverSection({ order, defaultOpen, forceOpen, highlight }: Prop
         const tasks: Promise<any>[] = [
           (supabase as any)
             .from("driver_assignments")
-            .select("id, assignment_type, driver_id, status, arrived_at_venue_at, delivered_at, picked_up_at, en_route_at, checklist_crockery_confirmed, checklist_cutlery_confirmed, checklist_food_verified, driver:driver_id(full_name, phone)")
+            .select("id, assignment_type, driver_id, scheduled_for, status, arrived_at_venue_at, delivered_at, picked_up_at, en_route_at, checklist_crockery_confirmed, checklist_cutlery_confirmed, checklist_food_verified, driver:driver_id(full_name, phone)")
             .eq("order_id", order.id)
             .order("created_at", { ascending: false })
-            .limit(8),
+            .limit(100),
           order.assigned_vehicle_id
             ? (supabase as any)
                 .from("vehicles")
@@ -194,7 +203,8 @@ export function DriverSection({ order, defaultOpen, forceOpen, highlight }: Prop
         const [aRes, vRes, sdRes, svRes] = await Promise.all(tasks);
         if (cancelled) return;
         const pickedAssignment = pickVisibleAssignment(aRes?.data);
-        if (pickedAssignment) setAssignment(pickedAssignment);
+        setAssignment(pickedAssignment);
+        setPickups(activeCollectionRows(aRes?.data));
         if (vRes?.data) setVehicle(vRes.data as VehicleRow);
         if (sdRes?.data) setSecondaryDriver(sdRes.data as ProfileRow);
         if (svRes?.data) setSecondaryVehicle(svRes.data as VehicleRow);
@@ -227,12 +237,13 @@ export function DriverSection({ order, defaultOpen, forceOpen, highlight }: Prop
         async () => {
           const { data } = await (supabase as any)
             .from("driver_assignments")
-            .select("id, assignment_type, driver_id, status, arrived_at_venue_at, delivered_at, picked_up_at, en_route_at, checklist_crockery_confirmed, checklist_cutlery_confirmed, checklist_food_verified, driver:driver_id(full_name, phone)")
+            .select("id, assignment_type, driver_id, scheduled_for, status, arrived_at_venue_at, delivered_at, picked_up_at, en_route_at, checklist_crockery_confirmed, checklist_cutlery_confirmed, checklist_food_verified, driver:driver_id(full_name, phone)")
             .eq("order_id", order.id)
             .order("created_at", { ascending: false })
-            .limit(8);
+            .limit(100);
           const picked = pickVisibleAssignment(data);
-          if (picked) setAssignment(picked);
+          setAssignment(picked);
+          setPickups(activeCollectionRows(data));
         },
       )
       .subscribe();
@@ -298,34 +309,20 @@ export function DriverSection({ order, defaultOpen, forceOpen, highlight }: Prop
   const pickedUpAt = order.picked_up_at || assignment?.picked_up_at || null;
   const enRouteAt = assignment?.en_route_at || null;
 
-  // "Leave by" derived chip - compute the latest moment the driver
-  // can leave the kitchen and still make collection_time. We need
-  // both a collection target and a drive-time estimate.
-  const collectionTime = order.collection_time || order.pickup_time || null;
+  const zone = getPortalTimeSettings().timeZone;
+  const timeZone = zone && isValidTimezone(zone) ? zone : DEFAULT_TENANT_TIMEZONE;
+  const pickupClock = new Intl.DateTimeFormat("en-ZA", { timeZone, dateStyle: "medium", timeStyle: "short" });
+  const kitchenPickup = order.pickup_time ? tenantDateTime(order.event_date, order.pickup_time, "00:00", timeZone) : null;
   const driveMin = order.delivery_duration_minutes || null;
-  let leaveByLabel: string | null = null;
-  let isLeaveByRed = false;
-  if (collectionTime && driveMin) {
-    const [hh, mm] = collectionTime.slice(0, 5).split(":").map((n) => parseInt(n, 10));
-    const collectionDate = new Date(order.event_date);
-    collectionDate.setHours(hh || 0, mm || 0, 0, 0);
-    const leaveBy = new Date(collectionDate.getTime() - driveMin * 60_000);
-    leaveByLabel = leaveBy.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" });
-    isLeaveByRed = leaveBy.getTime() <= Date.now();
-  }
+  const leaveBy = !delivered && kitchenPickup && driveMin ? new Date(kitchenPickup.getTime() - driveMin * 60_000) : null;
+  const leaveByLabel = leaveBy?.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", timeZone }) || null;
+  const isLeaveByRed = Boolean(leaveBy && leaveBy.getTime() <= Date.now());
 
   const summary = loading
     ? "Loading..."
     : !driver
       ? "No driver assigned"
       : `${driver.full_name || "Driver"}${vehicle?.nickname || vehicle?.plate ? ` · ${vehicle.nickname || vehicle.plate}` : ""}${podCaptured ? " · POD captured" : delivered ? " · Delivered" : assignment?.status ? ` · ${assignment.status}` : ""}`;
-
-  // pickup_time is the driver-leg collection target. collection_time is
-  // reserved for the post-event return trip.
-  const collectionDisplay = order.pickup_time || order.collection_time || order.event_time;
-  const collectionLabel = collectionDisplay
-    ? `${collectionDisplay.slice(0, 5)} on ${new Date(order.event_date).toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short" })}`
-    : null;
 
   const renderVehicleChips = (v: VehicleRow | null) => {
     if (!v) return null;
@@ -383,15 +380,21 @@ export function DriverSection({ order, defaultOpen, forceOpen, highlight }: Prop
         <div className={`${operationStyles.panel} space-y-4`}>
           {/* Collection time + distance + leave-by header strip */}
           <div className={operationStyles.metadata}>
-            {collectionLabel && (
+            {kitchenPickup && (
               <div className="flex min-w-0 items-start gap-2 rounded-lg bg-slate-50 p-3">
                 <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-slate-600" />
                 <div className="min-w-0">
-                  <p className="text-sm text-slate-700">Collection time</p>
-                  <p className="mt-0.5 text-base font-semibold leading-snug tabular-nums text-slate-950">{collectionLabel}</p>
+                  <p className="text-sm text-slate-700">Kitchen pickup for delivery</p>
+                  <p className="mt-0.5 text-base font-semibold leading-snug tabular-nums text-slate-950">{pickupClock.format(kitchenPickup)}</p>
                 </div>
               </div>
             )}
+            {pickups.map(pickup => <div key={pickup.id} className="flex min-w-0 items-start gap-2 rounded-lg bg-slate-50 p-3">
+              <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-slate-600" />
+              <div className="min-w-0"><p className="text-sm text-slate-700">Equipment pickup from venue</p>
+              <p className="font-semibold tabular-nums">{pickup.scheduled_for && Number.isFinite(Date.parse(pickup.scheduled_for)) ? pickupClock.format(new Date(pickup.scheduled_for)) : "Not scheduled"}</p>
+              {pickup.driver?.full_name && <p className="text-sm text-slate-700">{pickup.driver.full_name}</p>}</div>
+            </div>)}
             {(order.delivery_distance_km != null || order.delivery_duration_minutes != null) && (
               <div className="flex min-w-0 items-start gap-2 rounded-lg bg-slate-50 p-3">
                 <Route aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-slate-600" />

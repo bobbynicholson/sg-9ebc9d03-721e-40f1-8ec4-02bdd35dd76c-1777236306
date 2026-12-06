@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { UserRole } from "@/types/app";
 import { LazyChatBot as ChatBot } from "@/components/chatbot/LazyChatBot";
+import { isValidTimezone } from "@/lib/localDate";
 import { formatLocalTime } from "@/lib/localFormat";
 import dynamic from "next/dynamic";
 import { ClientNav } from "@/components/navigation/ClientNav";
@@ -80,6 +81,8 @@ function ClientTrackingInner() {
   const { withSlug } = useTenantHref();
   const requestedOrderId = typeof router.query.orderId === "string" ? router.query.orderId : null;
   const [orders, setOrders] = useState<OrderDetails[]>([]);
+  const [scheduledPickups, setScheduledPickups] = useState<{ scope: string; rows: { id: string; number: string | null; venue: string; at: string }[] } | null>(null);
+  const clientScope = JSON.stringify([user?.id, company?.id, requestedOrderId]);
   const [selectedOrder, setSelectedOrder] = useState<OrderDetails | null>(null);
   const selectedOrderRef = useRef<OrderDetails | null>(null);
   selectedOrderRef.current = selectedOrder;
@@ -160,7 +163,17 @@ function ClientTrackingInner() {
       } else if (normEmail) {
         q = q.eq("client_email", normEmail);
       }
-      const { data: fetchedOrders } = await q;
+      const { data: fetchedOrders, error: ordersError } = await q;
+      if (ordersError) throw ordersError;
+      const ownPickupOrders = (fetchedOrders || []).filter((order: any) =>
+        order.equipment_return_method === "waiter" && order.equipment_return_waiter_id &&
+        Date.parse(order.equipment_return_scheduled_for) >= Date.now() &&
+        (requestedOrderId == null || requestedOrderId === order.id)
+      ).sort((a: any, b: any) => Date.parse(a.equipment_return_scheduled_for) - Date.parse(b.equipment_return_scheduled_for));
+      setScheduledPickups({ scope: clientScope, rows: ownPickupOrders.map((order: any) => ({
+        id: order.id, number: order.order_number, venue: order.venue_name || order.venue_address || "",
+        at: order.equipment_return_scheduled_for,
+      })) });
       
       // We expose driver_id on the mapped order so that loadDriverLocation
       // can look up the driver's GPS row - the join produces
@@ -482,6 +495,21 @@ function ClientTrackingInner() {
     );
   }
 
+  const clientPickupRows = scheduledPickups?.scope === clientScope ? scheduledPickups.rows : [];
+  const pickupClock = new Intl.DateTimeFormat("en-ZA", { dateStyle: "medium", timeStyle: "short",
+    timeZone: isValidTimezone(company?.timezone) ? company.timezone : "Africa/Johannesburg" });
+  const pickupSchedule = clientPickupRows.length > 0 && <PortalCard className="mb-5">
+    <h2 className="flex items-center gap-2 text-base font-semibold"><Package aria-hidden="true" className="h-4 w-4" /> Scheduled equipment pickups</h2>
+    <p className="mt-1 text-sm text-muted-foreground">These are planned pickup times, not live staff locations.</p>
+    <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+      {clientPickupRows.map(row => <li key={row.id} className="rounded-lg border border-border bg-muted/25 p-3 text-sm">
+        <Link className="font-semibold underline-offset-4 hover:underline" href={withSlug("/client-portal/my-orders?orderId=" + row.id)}>{row.number || "Open booking"}</Link>
+        <p className="mt-1"><time dateTime={row.at}>{pickupClock.format(new Date(row.at))}</time></p>
+        {row.venue && <p className="mt-1 break-words text-xs text-muted-foreground">{row.venue}</p>}
+      </li>)}
+    </ul>
+  </PortalCard>;
+
   if (orders.length === 0) {
     return (
       <>
@@ -501,6 +529,7 @@ function ClientTrackingInner() {
               variant="hero"
             />
             <PageWorkbench />
+            {pickupSchedule}
             {/* One card says it once: nothing is on the road, what this page
                 will show when something is, and where to go meanwhile. */}
             <PortalCard padded={false}>
@@ -595,6 +624,7 @@ function ClientTrackingInner() {
             }
           />
 
+          {pickupSchedule}
           <div className="space-y-6">
           {requestedOrderMissing && requestedOrderId && (
             <PortalCard className="border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/20">

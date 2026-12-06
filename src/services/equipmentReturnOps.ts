@@ -22,6 +22,7 @@
  */
 import { supabase as browserClient } from "@/integrations/supabase/client";
 import { notificationService } from "@/services/notificationService";
+import { notifyLegacyCollectionPlan } from "@/services/collectionNotifications";
 import {
   EQUIPMENT_RETURN_ADMIN_ROLES, EQUIPMENT_RETURN_OPTIONS, collectionScheduledFor, isDriverCollection,
   resolveEquipmentReturn, type EquipmentReturnMethod,
@@ -159,7 +160,7 @@ export async function bookOrReassignCollection(params: {
   orderId: string;
   driverId: string;
   db?: any;
-}): Promise<{ ok: boolean; mode?: "booked" | "reassigned" | "unchanged"; scheduledFor?: string; error?: string }> {
+}): Promise<{ ok: boolean; mode?: "booked" | "reassigned" | "unchanged"; scheduledFor?: string; error?: string; notificationWarning?: boolean }> {
   const db = params.db || browserClient;
   const o = await loadOrder(db, params.orderId);
   if (!o) return { ok: false, error: "Order not found." };
@@ -174,7 +175,7 @@ export async function bookOrReassignCollection(params: {
     .neq("status", "cancelled")
     .maybeSingle();
 
-  const link = `/team-portal/driver/deliveries?orderId=${o.id}`;
+  const link = `/team-portal/driver/deliveries?section=collections&orderId=${o.id}#collection-order-${o.id}`;
   if (trip) {
     if ((trip as any).driver_id === params.driverId) return { ok: true, mode: "unchanged", scheduledFor: (trip as any).scheduled_for };
     if (!OPEN_TRIP_STATUSES.includes(String((trip as any).status))) {
@@ -194,7 +195,8 @@ export async function bookOrReassignCollection(params: {
       await pingUser(db, o, previousDriverId, "collection_unassigned", "Collection trip moved",
         `The equipment collection for ${label(o)} has been given to another driver. You don't need to do it.`, "/team-portal/driver/dashboard");
     }
-    return { ok: true, mode: "reassigned", scheduledFor: (trip as any).scheduled_for };
+    const notificationWarning = !await notifyLegacyCollectionPlan(db, { companyId: o.company_id, orderId: o.id, method, scheduledFor: (trip as any).scheduled_for, staffOnly: true }).catch(() => false);
+    return { ok: true, mode: "reassigned", scheduledFor: (trip as any).scheduled_for, notificationWarning };
   }
 
   const scheduledFor = collectionScheduledFor(o.event_date, o.event_time, method);
@@ -212,7 +214,8 @@ export async function bookOrReassignCollection(params: {
   if (error) return { ok: false, error: error.message };
   await pingUser(db, o, params.driverId, "collection_assigned", "Collection trip assigned to you",
     `Collect the equipment from ${label(o)} (${where(o)}) - ${fmtWhen(scheduledFor)}.`, link);
-  return { ok: true, mode: "booked", scheduledFor: scheduledFor.toISOString() };
+  const notificationWarning = !await notifyLegacyCollectionPlan(db, { companyId: o.company_id, orderId: o.id, method, scheduledFor: scheduledFor.toISOString() }).catch(() => false);
+  return { ok: true, mode: "booked", scheduledFor: scheduledFor.toISOString(), notificationWarning };
 }
 
 export async function changeEquipmentReturn(params: {
@@ -226,6 +229,15 @@ export async function changeEquipmentReturn(params: {
   const prev = resolveEquipmentReturn(o);
   const next = params.next;
   const notes: string[] = [];
+  let savedPickup: string | undefined;
+  let planNotified = false;
+  const { data: trip, error: lookupError } = await db.from("driver_assignments")
+    .select("id, driver_id, status, scheduled_for")
+    .eq("order_id", o.id).eq("assignment_type", "collection").neq("status", "cancelled").maybeSingle();
+  if (lookupError) return { ok: false, notes, error: lookupError.message };
+  if (prev !== next && trip && !OPEN_TRIP_STATUSES.includes(String(trip.status))) {
+    return { ok: false, notes, error: "A collection that has already started cannot be changed." };
+  }
 
   const { error } = await db
     .from("orders")
@@ -234,18 +246,12 @@ export async function changeEquipmentReturn(params: {
   if (error) return { ok: false, notes, error: error.message };
   const after: OrderCtx = { ...o, equipment_return_method: next, collection_next_day: next === "driver_next_day" };
 
-  const { data: trip } = await db
-    .from("driver_assignments")
-    .select("id, driver_id, status, scheduled_for")
-    .eq("order_id", o.id)
-    .eq("assignment_type", "collection")
-    .neq("status", "cancelled")
-    .maybeSingle();
   const delivered = !!o.delivered_at || ["delivered", "completed"].includes(String(o.status || ""));
 
   if (!isDriverCollection(next) && trip && OPEN_TRIP_STATUSES.includes(String((trip as any).status))) {
     // Nobody needs to drive out any more: cancel the trip and tell the driver.
-    await db.from("driver_assignments").update({ status: "cancelled" }).eq("id", (trip as any).id);
+    const cancelled = await db.from("driver_assignments").update({ status: "cancelled" }).eq("id", (trip as any).id);
+    if (cancelled.error) return { ok: false, notes, error: cancelled.error.message };
     await pingUser(db, after, (trip as any).driver_id, "collection_cancelled", "Collection trip cancelled",
       `You no longer need to collect the equipment from ${label(after)}: ${EQUIPMENT_RETURN_OPTIONS[next].responsible.toLowerCase()}.`,
       "/team-portal/driver/dashboard");
@@ -258,7 +264,9 @@ export async function changeEquipmentReturn(params: {
     if (trip && OPEN_TRIP_STATUSES.includes(String((trip as any).status)) && prev !== next) {
       // Same-day <-> next-day: re-time the trip and tell the driver.
       const at = collectionScheduledFor(o.event_date, o.event_time, next);
-      await db.from("driver_assignments").update({ scheduled_for: at.toISOString() }).eq("id", (trip as any).id);
+      const moved = await db.from("driver_assignments").update({ scheduled_for: at.toISOString() }).eq("id", (trip as any).id);
+      if (moved.error) return { ok: false, notes, error: moved.error.message };
+      savedPickup = at.toISOString();
       await pingUser(db, after, (trip as any).driver_id, "collection_rescheduled", "Collection time changed",
         `The equipment collection for ${label(after)} (${where(after)}) is now ${fmtWhen(at)}.`,
         `/team-portal/driver/deliveries?orderId=${o.id}`);
@@ -270,6 +278,8 @@ export async function changeEquipmentReturn(params: {
       if (delivery.driverId) {
         const r = await bookOrReassignCollection({ orderId: o.id, driverId: delivery.driverId, db });
         notes.push(r.ok ? "Collection trip booked with the order's driver." : `Couldn't book the collection: ${r.error}`);
+        planNotified = r.ok && r.mode === "booked";
+        if (r.notificationWarning) notes.push("Some collection notifications could not be confirmed.");
       } else {
         await alertNoCollectionDriver(o.id, db);
         notes.push("No driver on this order - choose one to book the collection.");
@@ -288,6 +298,11 @@ export async function changeEquipmentReturn(params: {
       await pingUser(db, after, id, "equipment_return_waiter_released", "You don't need to bring the equipment back",
         `For ${label(after)}: ${EQUIPMENT_RETURN_OPTIONS[next].responsible.toLowerCase()}.`, "/team-portal/waiter/dashboard");
     }
+  }
+  if (prev !== next && !planNotified && (!trip || OPEN_TRIP_STATUSES.includes(String(trip.status)))) {
+    const sent = await notifyLegacyCollectionPlan(db, { companyId: o.company_id, orderId: o.id, method: next,
+      scheduledFor: savedPickup, staffOnly: isDriverCollection(next) && !savedPickup }).catch(() => false);
+    if (!sent) notes.push("Some collection notifications could not be confirmed.");
   }
   return { ok: true, notes };
 }

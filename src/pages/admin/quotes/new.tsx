@@ -3549,7 +3549,7 @@ function NewQuotePage() {
                       operator can override either field manually. The
                       override flag stops auto-recalc from clobbering
                       a manual fee until they pick a fresh address. */}
-                  {(venueLat || deliveryDistance > 0) && (
+                  {(venueAddress.trim() || venueLat || deliveryDistance > 0) && (
                     <div className="rounded-lg border border-brand-primary/20 bg-brand-primary/10 p-3 space-y-2">
                       <div className="flex items-center justify-between text-xs text-brand-primary gap-2">
                         <span className="font-semibold flex-shrink-0">Delivery distance + fee</span>
@@ -3650,17 +3650,20 @@ function NewQuotePage() {
                       {servicePlan && servicePlan.length > 1 && <p className="text-[11px] text-brand-primary/80">Total distance covers a return route to every sitting. Route fees split across sittings and appear as one total on the quote and invoice.</p>}
                       <div className="grid grid-cols-3 gap-2">
                         <div>
-                          <Label className="text-[11px] text-brand-primary">{servicePlan && servicePlan.length > 1 ? "Total route distance (km)" : "Distance (km)"}</Label>
+                          <Label htmlFor="quote-delivery-distance" className="text-[11px] text-brand-primary">{servicePlan && servicePlan.length > 1 ? "Total route distance (km)" : "Distance (km)"}</Label>
                           <Input id="quote-delivery-distance"
                             type="number"
                             min={0}
                             step="0.1"
-                            value={deliveryDistance || ""}
+                            value={deliveryDistance || (distanceStatus === "manual" ? 0 : "")}
+                            disabled={distanceStatus === "loading"}
                             onChange={(e) => {
-                              setDeliveryDistance(safeNum(e.target.value));
-                              setDistanceStatus("manual");
+                              const entered = e.target.value.trim();
+                              const km = Number(entered);
+                              const manual = entered !== "" && Number.isFinite(km) && km >= 0;
+                              setDeliveryDistance(manual ? km : 0);
+                              setDistanceStatus(manual ? "manual" : "error");
                               setDeliveryFeeOverridden(false);
-                              setServicePlan(previous => previous?.map(sitting => ({ ...sitting, deliveryFeeManual: false })) || null);
                               setServicePlan(previous => previous?.map(sitting => ({ ...sitting, deliveryFeeManual: false })) || null);
                             }}
                             className="bg-white"

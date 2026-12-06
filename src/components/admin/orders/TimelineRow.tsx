@@ -52,6 +52,7 @@ interface Props {
   /** Optional: show an "Email" button that emails the client (e.g. "We're
    *  fully booked"). Omitted -> no button, row unchanged. */
   onEmail?: (o: AppOrder) => void;
+  onCloseoutReport?: (order: AppOrder, trigger: HTMLButtonElement) => void;
   onOutsideAreaEmail?: (o: AppOrder) => void;
   canEmailOutsideArea?: boolean;
 }
@@ -68,7 +69,7 @@ interface Props {
 export function TimelineRow({
   order, amountChange, selectedIds, timelinesById, readinessById, allShiftsByOrder,
   expandedTimelineIds, onTimelineExpandChange, staffProfilesById, currencySymbol, companyId, loadOrders, toggleSelected,
-  setSelectedOrder, setIsModalOpen, withSlug, onEmail, onOutsideAreaEmail, canEmailOutsideArea,
+  setSelectedOrder, setIsModalOpen, withSlug, onEmail, onOutsideAreaEmail, canEmailOutsideArea, onCloseoutReport,
 }: Props) {
   const { toast } = useToast();
   const router = useRouter();
@@ -269,7 +270,23 @@ export function TimelineRow({
                 />
               </div>
             </div>
-            <div className="col-span-2 flex min-w-0 flex-nowrap items-center justify-start gap-1.5 pt-1 lg:col-span-1 lg:max-w-sm lg:justify-end lg:gap-2 lg:pt-0.5">
+            <div className="col-span-2 flex min-w-0 flex-wrap items-center justify-start gap-1.5 pt-1 lg:col-span-1 lg:max-w-sm lg:justify-end lg:gap-2 lg:pt-0.5">
+              {order.status === "completed" && onCloseoutReport && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-11 shrink-0 gap-1.5 px-2 sm:h-9"
+                  aria-haspopup="dialog"
+                  onClick={event => {
+                    event.stopPropagation();
+                    onCloseoutReport(order, event.currentTarget);
+                  }}
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  Closeout report
+                </Button>
+              )}
               <OrderWhatsAppButton order={order} compactOnMobile />
               {onEmail && (
                 <Button

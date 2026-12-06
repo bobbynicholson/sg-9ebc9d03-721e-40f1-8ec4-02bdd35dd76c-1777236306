@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { MapPin, CheckCircle, Clock, Truck, MapPinned, Package } from "lucide-react";
 import { driverConfirmationService } from "@/services/driverConfirmationService";
 import { supabase } from "@/integrations/supabase/client";
+import { useRouter } from "next/router";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { formatLocalTime } from "@/lib/localFormat";
@@ -12,6 +13,7 @@ import { dbErrorMessage } from "@/lib/errors/dbErrorMessage";
 import { PodCaptureDialog } from "@/components/driver/PodCaptureDialog";
 import { EquipmentReturnDialog } from "@/components/equipment/EquipmentReturnDialog";
 import { formatClock } from "@/lib/portalTime";
+import { RequestCollectionMove } from "@/components/driver/RequestCollectionMove";
 import {
   hasFreshPendingPodCapture,
   readPendingPodCapture,
@@ -48,7 +50,8 @@ interface DriverConfirmationPanelProps {
 }
 
 export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venueAddress, collectionOnly = false }: DriverConfirmationPanelProps) {
-  const { user } = useAuth();
+  const { user, isStaffPreview } = useAuth();
+  const { query } = useRouter();
   const { toast } = useToast();
   const [confirmations, setConfirmations] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -578,6 +581,8 @@ export function DriverConfirmationPanel({ orderId, orderNumber, eventTime, venue
             <div className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
                 <p className="text-sm font-medium">On my way to collect</p>
+                {["assigned", "accepted"].includes(collectionAssignment.status) && <RequestCollectionMove key={collectionAssignment.id} assignmentId={collectionAssignment.id} previewOnly={isStaffPreview}
+                  openFromNotification={query.collectionTripId === collectionAssignment.id && query.collectionAction === "request"} scheduledFor={collectionAssignment.scheduled_for} />}
                 {collectionAssignment.en_route_at && (
                   <p className="text-xs text-muted-foreground">
                     Started: {new Date(collectionAssignment.en_route_at).toLocaleTimeString("en-ZA")}

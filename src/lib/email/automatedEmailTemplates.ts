@@ -49,6 +49,7 @@ export const SCHEDULED_EMAIL_TYPES = [
   ["quote_request_received", "Enquiry received — client auto-reply", "client", "Lead follow-up"],
   ["kitchen_pre_event_reminder", "Kitchen pre-event reminder — staff email", "staff", "Staff operations"],
   ["collection_en_route", "Equipment collection — driver on the way", "client", "Post-event"],
+  ["collection_schedule_changed", "Equipment collection schedule changed", "client", "Post-event"],
   ["collection_arrived", "Equipment collection — driver arrived", "client", "Post-event"],
   ["collection_complete", "Equipment collection — completed", "client", "Post-event"],
   ["payment_failed", "Payment failed — client notice", "client", "Money"],

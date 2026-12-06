@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -78,6 +78,11 @@ interface PendingInvitation {
   expires_at: string | null;
 }
 
+const ADMINISTRATIVE_ACCOUNT_ROLES = new Set([
+  "owner", "company_admin", "admin", "region_admin", "sales_admin",
+]);
+const ELEVATED_REMOVAL_ROLES = new Set(["owner", "company_admin", "super_admin"]);
+
 const WHATSAPP_STAFF_ROLES = new Set([
   "kitchen_manager", "kitchen_staff", "shopping_staff", "driver", "waiter", "cleaning_manager", "cleaning_staff",
 ]);
@@ -96,6 +101,7 @@ function AdminUsersPage() {
   const usersRequestRef = useRef<Promise<void> | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRole | null>(null);
+  const [directoryView, setDirectoryView] = useState<"all" | "active" | "inactive" | "invitations">("all");
   const [invitations, setInvitations] = useState<PendingInvitation[]>([]);
   const [invitationsLoading, setInvitationsLoading] = useState(false);
   const invitationsLoadedRef = useRef(false);
@@ -115,6 +121,11 @@ function AdminUsersPage() {
   // USR-C: Deactivate-confirm + role-mutation tracking. Held on a
   // per-user id so two clicks on different rows don't race.
   const [confirmDeactivate, setConfirmDeactivate] = useState<StaffDirectoryUser | null>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [deleteUser, setDeleteUser] = useState<StaffDirectoryUser | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deletingUser, setDeletingUser] = useState(false);
   const [statusBusy, setStatusBusy] = useState<string | null>(null);
   const [resendingUserId, setResendingUserId] = useState<string | null>(null);
   // Phase 26 #6: "/" or Cmd-F focuses the search input.
@@ -597,6 +608,34 @@ function AdminUsersPage() {
     }
   };
 
+  const handlePermanentDelete = async () => {
+    if (!deleteUser || deleteConfirmation !== "DELETE" || deletingUser) return;
+    setDeletingUser(true);
+    setDeleteError("");
+    try {
+      const response = await fetch("/api/admin/permanently-delete-user", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: deleteUser.id, confirmation: deleteConfirmation }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) {
+        if (payload.pending === true) void loadUsers(true);
+        throw new Error(payload.error || "Could not delete this user.");
+      }
+      setUsers(current => current.filter(item => item.id !== deleteUser.id));
+      setSelectedUserIds(current => current.filter(id => id !== deleteUser.id));
+      setDeleteUser(null);
+      setDeleteConfirmation("");
+      toast({ title: "Account permanently deleted", description: "Linked work history was kept." });
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Could not delete this user.");
+    } finally {
+      setDeletingUser(false);
+    }
+  };
+
   // Send a fresh set-password/login link without creating another user.
   // The server endpoint is tenant-scoped and is also used by the platform
   // user-management page, so this works for both pending invites and users
@@ -902,10 +941,12 @@ function AdminUsersPage() {
     setSelectedUserIds((current) => current.filter((id) => validIds.has(id)));
   }, [users]);
 
-  const fuzzyOrAll = searchTerm ? fuzzyUsers : users;
-  const roleFilteredUsers = roleFilter
-    ? fuzzyOrAll.filter((targetUser) => userAccessRoles(targetUser).includes(roleFilter))
-    : fuzzyOrAll;
+  const matchesStatus = (targetUser: StaffDirectoryUser) =>
+    directoryView === "active" ? targetUser.is_active === true
+      : directoryView === "inactive" ? !targetUser.is_active : true;
+  const statusUsers = users.filter(matchesStatus);
+  const roleFilteredUsers = (searchTerm ? fuzzyUsers : users).filter(targetUser =>
+    matchesStatus(targetUser) && (!roleFilter || userAccessRoles(targetUser).includes(roleFilter)));
 
   const userSortColumns: ColumnDef<StaffDirectoryUser>[] = useMemo(() => [
     { key: "name",    accessor: (u) => u.full_name || u.email,                type: "string" },
@@ -921,12 +962,16 @@ function AdminUsersPage() {
   const inactiveUserCount = Math.max(users.length - activeUserCount, 0);
   const pendingInviteCount = invitations.length;
   const roleCount = (role: UserRole) =>
-    users.filter((targetUser) => userAccessRoles(targetUser).includes(role)).length;
-  const visibleUserLabel = roleFilter
-    ? `${filteredUsers.length} ${roleMetaFor(roleFilter)?.label || "role"} staff · ${users.length} total`
-    : searchTerm
-      ? `${filteredUsers.length} of ${users.length} staff`
-      : `${users.length} staff users`;
+    statusUsers.filter((targetUser) => userAccessRoles(targetUser).includes(role)).length;
+  const visibleUserLabel = filteredUsers.length === statusUsers.length
+    ? `${filteredUsers.length} staff ${filteredUsers.length === 1 ? "account" : "accounts"}`
+    : `${filteredUsers.length} of ${statusUsers.length} staff accounts`;
+  const directoryViews = [
+    { id: "all", label: "All staff", count: users.length, Icon: Users },
+    { id: "active", label: "Active", count: activeUserCount, Icon: UserCheck },
+    { id: "inactive", label: "Inactive", count: inactiveUserCount, Icon: UserX },
+    { id: "invitations", label: "Invitations", count: pendingInviteCount, Icon: Mail },
+  ] as const;
 
   if (loading) {
     return (
@@ -941,10 +986,10 @@ function AdminUsersPage() {
 
         <div className={`admin-page-shell ${styles.shell}`}>
           <div className={styles.content}>
-            <div className={styles.eyebrow}>Staff directory · access management</div>
+
             <header className={styles.header}>
               <div>
-                <h1 className={styles.title}>People &amp; access</h1>
+                <h1 className={styles.title}>Users &amp; roles</h1>
                 <p className={styles.subtitle}>Loading the latest team roster and access assignments…</p>
               </div>
             </header>
@@ -1005,11 +1050,11 @@ function AdminUsersPage() {
       
       <div className={`admin-page-shell ${styles.shell}`}>
         <div className={styles.content}>
-          <div className={styles.eyebrow}>Staff directory · access management</div>
+
           <header className={styles.header}>
             <div>
-              <h1 className={styles.title}>People &amp; access</h1>
-              <p className={styles.subtitle}>Manage staff accounts, team assignments, and portal access. Client accounts are managed in Contacts.</p>
+              <h1 className={styles.title}>Users &amp; roles</h1>
+              <p className={styles.subtitle}>Manage who can sign in, which portals they can use, and who's waiting for an invitation.</p>
             </div>
             <div className={styles.headerActions}>
               <Button
@@ -1072,7 +1117,7 @@ function AdminUsersPage() {
                 onClick={() => setInviteOpen(true)}
                 aria-label="Invite staff"
                 title="Invite staff"
-                className={styles.primaryAction}
+                className={`${styles.primaryAction} ${styles.invitePrimary}`}
               >
                 <UserPlus className="mr-2 h-4 w-4" />
                 <span className={styles.actionLabel}>Invite staff</span>
@@ -1093,101 +1138,26 @@ function AdminUsersPage() {
             </div>
           )}
 
-          <div className={styles.summaryGrid}>
-            <div className={styles.metric}>
-              <span className={styles.metricLabel}>Staff accounts</span>
-              <strong className={styles.metricValue}>{users.length}</strong>
-              <span className={styles.metricNote}>All teams in this company</span>
-            </div>
-            <div className={styles.metric}>
-              <span className={styles.metricLabel}>Active</span>
-              <strong className={styles.metricValue}>{activeUserCount}</strong>
-              <span className={styles.metricNote}>Can sign in</span>
-            </div>
-            <div className={styles.metric}>
-              <span className={styles.metricLabel}>Inactive</span>
-              <strong className={styles.metricValue}>{inactiveUserCount}</strong>
-              <span className={styles.metricNote}>Can be reactivated here</span>
-            </div>
-            <div className={styles.metric}>
-              <span className={styles.metricLabel}>Invitations waiting</span>
-              <strong className={styles.metricValue}>{pendingInviteCount}</strong>
-              <span className={styles.metricNote}>Pending staff sign-in</span>
-            </div>
+          <div className={styles.directoryViews} role="group" aria-label="Staff account views">
+            {directoryViews.map(({ id, label, count, Icon }) => (
+              <button key={id} type="button" className={styles.viewButton} aria-pressed={directoryView === id}
+                onClick={() => {
+                  if (directoryView === id) return;
+                  setDirectoryView(id);
+                  setSelectedUserIds([]);
+                  setBulkRole(undefined);
+                }}>
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+                <span className={styles.viewCount}>{count}</span>
+              </button>
+            ))}
           </div>
 
-          <div className={styles.layout}>
-            <aside className={styles.aside}>
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}>
-                  <div>
-                    <h2 className={styles.panelTitle}>Access overview</h2>
-                    <span className={styles.panelHint}>Choose a role to filter staff</span>
-                  </div>
-                  {roleFilter && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setRoleFilter(null)} className="h-7 px-2 text-xs text-emerald-900">
-                      Clear
-                    </Button>
-                  )}
-                </div>
-                <div className={styles.roleDropdown}>
-                  <Select
-                    value={roleFilter ? String(roleFilter) : "all"}
-                    onValueChange={(value) => setRoleFilter(value === "all" ? null : value as UserRole)}
-                  >
-                    <SelectTrigger aria-label="Filter staff by role">
-                      <SelectValue placeholder="All roles" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All roles ({users.length})</SelectItem>
-                      {roleConfig.filter((role) => role.group !== "client").map((role) => (
-                        <SelectItem key={role.value} value={role.value}>
-                          {role.label} ({roleCount(role.value)})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className={styles.roleGroups}>
-                  {ROLE_GROUPS.filter((group) => group.key !== "client").map((group) => {
-                    const rolesInGroup = roleConfig.filter((role) => role.group === group.key);
-                    if (rolesInGroup.length === 0) return null;
-                    return (
-                      <div key={group.key} className={styles.roleGroup}>
-                        <div className={styles.roleGroupHeader}>
-                          <p className={styles.roleGroupTitle}>{group.label}</p>
-                          <p className={styles.roleGroupHint}>{group.key === "operational" ? "Portal assignments" : group.key === "administrative" ? "Company access" : "Full access"}</p>
-                        </div>
-                        <div className={styles.roleList}>
-                          {rolesInGroup.map((role) => {
-                            const count = roleCount(role.value);
-                            return (
-                              <button
-                                key={role.value}
-                                type="button"
-                                className={styles.roleFilter}
-                                aria-pressed={roleFilter === role.value}
-                                onClick={() => setRoleFilter((current) => current === role.value ? null : role.value)}
-                                title={`Show ${count} ${role.label} ${count === 1 ? "staff member" : "staff members"}`}
-                              >
-                                <span className={styles.roleFilterName}>
-                                  <role.icon className={`${styles.roleIcon} h-3.5 w-3.5`} aria-hidden="true" />
-                                  <span className="truncate">{role.label}</span>
-                                </span>
-                                <span className={styles.roleCount}>{count}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            </aside>
-
+          <div className={styles.workspace}>
             <main className={styles.mainColumn}>
-              <section className={styles.directoryPanel}>
+              {directoryView !== "invitations" ? (
+              <section className={styles.directoryPanel} aria-label="Staff directory">
                 <div className={styles.directoryHeader}>
                   <div>
                     <h2 className={styles.directoryHeading}>Staff directory</h2>
@@ -1198,7 +1168,7 @@ function AdminUsersPage() {
                           <Loader2 className="h-3 w-3 animate-spin" /> Updating
                         </span>
                       )}
-                      {roleFilter && <span>· {roleMetaFor(roleFilter)?.label}</span>}
+                      {roleFilter && <span>{roleMetaFor(roleFilter)?.label}</span>}
                     </div>
                   </div>
                   <div className={styles.tools}>
@@ -1208,6 +1178,26 @@ function AdminUsersPage() {
                       value={searchTerm}
                       onChange={setSearchTerm}
                     />
+                    <Select value={roleFilter || "all"} onValueChange={(value) => {
+                      setRoleFilter(value === "all" ? null : value as UserRole);
+                      setSelectedUserIds([]);
+                      setBulkRole(undefined);
+                    }}>
+                      <SelectTrigger aria-label="Filter staff by role" className={styles.roleSelect}>
+                        <SelectValue placeholder="All roles" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All roles ({statusUsers.length})</SelectItem>
+                        {ROLE_GROUPS.filter(group => group.key !== "client").map(group => (
+                          <SelectGroup key={group.key}>
+                            <SelectLabel>{group.label}</SelectLabel>
+                            {roleConfig.filter(role => role.group === group.key).map(role => (
+                              <SelectItem key={role.value} value={role.value}>{role.label} ({roleCount(role.value)})</SelectItem>
+                            ))}
+                          </SelectGroup>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <SortMenu
                       activeKey={userSort.sortKey}
                       activeDir={userSort.sortDir}
@@ -1223,7 +1213,12 @@ function AdminUsersPage() {
                     />
                   </div>
                 </div>
-                <div className={styles.selectionBar}>
+                {directoryView === "inactive" && (
+                  <p className={styles.inactiveNotice}>
+                    Reactivate to restore sign-in. Permanent deletion removes sign-in access but preserves linked work history.
+                  </p>
+                )}
+                {filteredUsers.length > 0 && <div className={styles.selectionBar}>
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                     <label className={styles.selectAll}>
                       <Checkbox
@@ -1293,18 +1288,23 @@ function AdminUsersPage() {
                       </div>
                     </div>
                   )}
-                </div>
+                </div>}
 
                 {filteredUsers.length === 0 ? (
                   <div className={styles.emptyState}>
                     <Users className="mx-auto mb-3 h-12 w-12 text-slate-300" />
                     <p className={styles.emptyTitle}>No users found</p>
                     <p className={styles.emptyCopy}>
-                      {searchTerm ? "Clear the search or try another role name." : "Add the first staff login from the button above."}
+                      {searchTerm || roleFilter ? "Try a different search or role." : directoryView === "inactive"
+                        ? "No staff accounts are deactivated." : directoryView === "active"
+                          ? "No staff accounts currently have sign-in access." : "Invite a staff member to get started."}
                     </p>
                   </div>
                 ) : (
                   <div className={styles.staffList}>
+                    <div className={styles.staffColumns} aria-hidden="true">
+                      <span>Staff member</span><span>Portal access</span><span>Sign-in activity</span><span>Account actions</span>
+                    </div>
                     {filteredUsers.map((targetUser) => {
                       const roles = userAccessRoles(targetUser);
                       const primaryFallbackRole = normalizeRoleValue(
@@ -1319,6 +1319,15 @@ function AdminUsersPage() {
                       const PrimaryIcon = primaryRole?.icon || UserCircle;
                       const activeRoleValue = normalizeRoleValue(targetUser.active_role, primaryFallbackRole);
                       const activity = loginActivityBucket(targetUser.last_sign_in_at);
+                      const viewerRole = String(user?.role || "");
+                      const deletionPending = !!targetUser.account_removal_started_at;
+                      const deleteRestriction = roles.includes(UserRole.SUPER_ADMIN)
+                        ? "Platform administrators are managed separately."
+                        : roles.includes(UserRole.OWNER) && !["owner", "super_admin"].includes(viewerRole)
+                          ? "Only another company owner can delete this account."
+                          : roles.some(role => ADMINISTRATIVE_ACCOUNT_ROLES.has(String(role))) && !ELEVATED_REMOVAL_ROLES.has(viewerRole)
+                            ? "An owner or business administrator must delete this account."
+                            : null;
                       return (
                         <div key={targetUser.id} className={styles.staffRow}>
                           <div className={styles.staffGrid}>
@@ -1339,7 +1348,7 @@ function AdminUsersPage() {
                                       {targetUser.full_name || "Unnamed User"}
                                     </h3>
                                     <Badge className={`${styles.accountStatus} ${targetUser.is_active ? "" : styles.inactiveStatus}`}>
-                                      {targetUser.is_active ? "Active" : "Inactive"}
+                                      {deletionPending ? "Deletion pending" : targetUser.is_active ? "Active" : "Inactive"}
                                     </Badge>
                                   </div>
                                   <button
@@ -1362,7 +1371,7 @@ function AdminUsersPage() {
                             </div>
 
                             <div className={styles.accessCell}>
-                              <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
+                              <div className={styles.rowAccessLabel}>
                                 <PrimaryIcon className="h-3.5 w-3.5" />
                                 <span>Access</span>
                                 <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-semibold">
@@ -1475,7 +1484,7 @@ function AdminUsersPage() {
                                         : "Resend invite"}</span>
                                   </Button>
                                 )}
-                                <Button
+                                {!deletionPending && <Button
                                   variant="outline"
                                   size="sm"
                                   onClick={() => handleEditUser(targetUser.id)}
@@ -1484,8 +1493,8 @@ function AdminUsersPage() {
                                 >
                                   <Edit className="mr-2 h-4 w-4" />
                                   <span className={styles.actionLabel}>Edit access</span>
-                                </Button>
-                                {targetUser.is_active ? (
+                                </Button>}
+                                {!deletionPending && (targetUser.is_active ? (
                                   <Button
                                     variant="outline"
                                     size="sm"
@@ -1506,11 +1515,33 @@ function AdminUsersPage() {
                                     disabled={statusBusy === targetUser.id}
                                     title="Reactivate user"
                                     aria-label={`Reactivate ${targetUser.full_name || targetUser.email || "staff user"}`}
-                                    className={styles.reactivateAction}
+                                    className={`${styles.reactivateAction} ${styles.accountAction}`}
                                   >
                                     <UserCheck className="mr-2 h-4 w-4" />
                                     <span className={styles.actionLabel}>{statusBusy === targetUser.id ? "Saving..." : "Reactivate"}</span>
                                   </Button>
+                                ))}
+                                {targetUser.id !== user?.id && (
+                                    <span className="inline-flex" title={deleteRestriction || "Delete sign-in permanently and retain work history"}>
+                                      <Button
+                                        type="button" variant="outline" size="sm" className={`${styles.dangerAction} ${styles.accountAction}`}
+                                        aria-label={`Delete ${targetUser.full_name || targetUser.email || "staff account"} permanently`}
+                                        aria-description={deleteRestriction || undefined}
+                                        disabled={!!deleteRestriction || statusBusy === targetUser.id || deletingUser}
+                                        onClick={event => {
+                                          deleteTriggerRef.current = event.currentTarget;
+                                          setDeleteConfirmation("");
+                                          setDeleteError("");
+                                          setDeleteUser(targetUser);
+                                        }}
+                                      >
+                                        <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                                        <span className={styles.actionLabel}>{deletionPending ? "Finish deletion" : "Delete permanently"}</span>
+                                      </Button>
+                                    </span>
+                                )}
+                                {deleteRestriction && directoryView === "inactive" && (
+                                  <p className={styles.actionHint}>{deleteRestriction}</p>
                                 )}
                               </div>
                             )}
@@ -1673,8 +1704,8 @@ function AdminUsersPage() {
                   </div>
                 )}
               </section>
-
-              <section className={`${styles.panel} ${styles.pendingPanel}`}>
+              ) : (
+              <section className={styles.directoryPanel} aria-label="Pending invitations">
                 <div className={styles.panelHeader}>
                   <div>
                     <h2 className={styles.panelTitle}>Pending invitations</h2>
@@ -1699,6 +1730,7 @@ function AdminUsersPage() {
                   )}
                 </div>
               </section>
+              )}
             </main>
           </div>
         </div>
@@ -1848,6 +1880,56 @@ function AdminUsersPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!deleteUser} onOpenChange={open => { if (!open && !deletingUser) setDeleteUser(null); }}>
+        <AlertDialogContent
+          overlayClassName="bg-slate-950/55"
+          className={`${styles.dialog} w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] max-w-md overflow-y-auto p-4 sm:w-[calc(100%-2rem)] sm:p-6`}
+          onCloseAutoFocus={event => {
+            const trigger = deleteTriggerRef.current;
+            const target = trigger?.isConnected ? trigger : searchRef.current;
+            if (target) { event.preventDefault(); target.focus(); }
+            deleteTriggerRef.current = null;
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-start gap-2 text-left text-base sm:text-lg">
+              <AlertCircle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+              Delete staff account permanently?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-left text-sm leading-5">
+              This permanently removes sign-in access and takes the account out of the staff directory. Linked orders, shifts and audit history are kept. This action can&apos;t be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="min-w-0 space-y-4">
+            <div className="min-w-0 rounded-md border border-slate-200 px-3 py-2.5 dark:border-slate-700">
+              <p className="break-words text-sm font-semibold [overflow-wrap:anywhere]">
+                {deleteUser?.full_name || deleteUser?.email || "Staff account"}
+              </p>
+              {deleteUser?.full_name && deleteUser.email && (
+                <p className="break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">{deleteUser.email}</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="confirm-staff-delete" className="text-sm">Type <strong>DELETE</strong> to confirm</Label>
+              <Input id="confirm-staff-delete" className="min-h-11 sm:min-h-9" autoComplete="off" spellCheck={false}
+                value={deleteConfirmation} disabled={deletingUser} aria-describedby={deleteError ? "delete-staff-error" : undefined}
+                onChange={event => { setDeleteConfirmation(event.target.value); if (deleteError) setDeleteError(""); }} />
+              {deleteError && <p id="delete-staff-error" role="alert" className="text-sm text-rose-700 dark:text-rose-300">{deleteError}</p>}
+            </div>
+          </div>
+          <AlertDialogFooter className="flex-col gap-2 sm:flex-row sm:gap-2 sm:space-x-0">
+            <AlertDialogCancel disabled={deletingUser} className="mt-0 min-h-11 w-full sm:min-h-9 sm:w-auto">Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={deletingUser || deleteConfirmation !== "DELETE"} onClick={event => {
+              event.preventDefault();
+              void handlePermanentDelete();
+            }} className="min-h-11 w-full bg-rose-700 text-white hover:bg-rose-800 sm:min-h-9 sm:w-auto">
+              {deletingUser && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
+              {deletingUser ? "Deleting..." : "Delete permanently"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* USR-C: deactivate confirm. Locking someone out is destructive
           enough to deserve a confirm. Reactivation skips it. */}

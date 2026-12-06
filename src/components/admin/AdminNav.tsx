@@ -216,6 +216,12 @@ export function AdminNav(_: AdminNavProps = {}) {
             : null,
         },
         {
+          title: "Equipment collections",
+          href: "/admin/order-assignments?section=collections",
+          icon: Package,
+          description: "Review pickup requests and plan returns",
+        },
+        {
           title: "Live operations",
           href: "/admin/tracking",
           icon: MapPin,

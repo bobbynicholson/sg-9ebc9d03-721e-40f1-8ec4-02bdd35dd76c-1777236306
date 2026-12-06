@@ -1,3 +1,4 @@
+import { AssignedEquipmentReturns } from "@/components/portal/AssignedEquipmentReturns";
 import { useState, useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -338,11 +339,13 @@ function DriverDashboardInner() {
       // Wave 46 T5 - pull client_phone + special_instructions so the
       // driver doesn't get stuck at a locked venue with no number
       // to call, and sees any "back gate, ring up first" notes.
-      const assignmentsQuery = supabase
+      const baseAssignments = () => supabase
         .from("driver_assignments")
         .select(`
           id,
           order_id,
+          assignment_type,
+          scheduled_for,
           status,
           picked_up_at,
           delivered_at,
@@ -377,10 +380,15 @@ function DriverDashboardInner() {
         // here 400'd the whole assignments load -> driver saw no jobs). Soft-
         // delete isn't modelled on this table; the status filter below already
         // scopes to live, actionable assignments.
-        .in("status", ["assigned", "accepted", "en_route", "picked_up", "at_venue"])
+        .in("status", ["assigned", "accepted", "en_route", "picked_up", "at_venue"]);
+      const assignmentsQuery = baseAssignments().neq("assignment_type", "collection")
         .gte("orders.event_date", collectionGraceISO)
         .lte("orders.event_date", horizonISO)
         .order("assigned_at", { ascending: false });
+      // A moved pickup can be weeks after the event. Select it by its own schedule.
+      const collectionsQuery = baseAssignments().eq("assignment_type", "collection")
+        .or("scheduled_for.is.null,scheduled_for.lte." + new Date(horizonDate.getTime() + 86400000).toISOString())
+        .order("scheduled_for");
       // These reads are independent. Waiting for assignments before
       // requesting direct legacy assignments added a full network round-trip
       // to every driver dashboard load (including realtime refreshes).
@@ -403,12 +411,14 @@ function DriverDashboardInner() {
         .in("status", ["delivered", "completed"])
         .eq("event_date", todayISO);
 
-      const [assignmentsResult, directOrdersResult, completedTodayResult] = await Promise.all([
+      const [assignmentsResult, collectionsResult, directOrdersResult, completedTodayResult] = await Promise.all([
         assignmentsQuery,
+        collectionsQuery,
         directOrdersQuery,
         completedTodayQuery,
       ]);
-      const { data: assignments, error: assignmentsError } = assignmentsResult;
+      const assignmentsError = assignmentsResult.error || collectionsResult.error;
+      const assignments = [...(assignmentsResult.data || []), ...(collectionsResult.data || [])];
       const { data: directOrders, error: ordersError } = directOrdersResult;
       if (assignmentsError) {
         // Pre-restructure this early-returned after a console.error,
@@ -450,7 +460,9 @@ function DriverDashboardInner() {
           guest_count: a.orders.guest_count,
           event_time: a.orders.event_time || "TBD",
           status: a.status,
-          event_date: a.orders.event_date,
+          event_date: a.assignment_type === "collection" && a.scheduled_for
+            ? toZonedISO(new Date(a.scheduled_for), getPortalTimeSettings().timeZone || DEFAULT_TENANT_TIMEZONE)
+            : a.orders.event_date,
           region_id: a.orders.region_id ?? null,
           dispatch_origin_address: a.orders.dispatch_origin_address ?? null,
           dispatch_origin_lat: a.orders.dispatch_origin_lat ?? null,
@@ -963,6 +975,8 @@ function DriverDashboardInner() {
                 alerts={unreadCount}
               />
             )}
+
+            <AssignedEquipmentReturns driverRouteLink />
 
             {!jobsError && <TodayDeliveries
               jobs={todayDeliveryRows}

@@ -13,7 +13,7 @@
  *     (equipmentReturnOps.bookOrReassignCollection: new driver told, the
  *     previous one told it moved)
  */
-import { tenantDateTime } from "@/lib/portalTime";
+import { getPortalTimeSettings, tenantDateTime } from "@/lib/portalTime";
 import { useCallback, useEffect, useState } from "react";
 import { PackageCheck, Loader2, AlertTriangle, CheckCircle2, Clock, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,11 @@ import {
   EQUIPMENT_RETURN_METHODS, EQUIPMENT_RETURN_OPTIONS, computeReturnStatus, isDriverCollection,
   resolveEquipmentReturn, type EquipmentReturnMethod, type ReturnStatus,
 } from "@/lib/equipmentReturn";
+import { useTenantHref } from "@/lib/tenantUrl";
+import Link from "next/link";
+import { adminCollectionHref } from "@/lib/collectionLinks";
+import { DEFAULT_TENANT_TIMEZONE, isValidTimezone } from "@/lib/localDate";
+import { pickupDateForSuggestion } from "@/lib/collectionSuggestions";
 
 interface Trip { id: string; driver_id: string | null; status: string | null; scheduled_for: string | null; picked_up_at: string | null; completed_at: string | null }
 
@@ -38,6 +43,7 @@ export function EquipmentReturnCard({
     event_date?: string | null;
     event_time?: string | null;
     status?: string | null;
+    client_name?: string | null;
     delivered_at?: string | null;
     equipment_return_method?: string | null;
     collection_next_day?: boolean | null;
@@ -48,6 +54,7 @@ export function EquipmentReturnCard({
   onChanged?: () => void;
 }) {
   const { toast } = useToast();
+  const { withSlug } = useTenantHref();
   const [saving, setSaving] = useState(false);
   const method = resolveEquipmentReturn(order);
   const chosen = !!order.equipment_return_method;
@@ -56,21 +63,32 @@ export function EquipmentReturnCard({
   const hasWaiter = !!(order.requires_waiter || order.waiter_service_required);
 
   const [status, setStatus] = useState<ReturnStatus | null>(null);
-  const [trip, setTrip] = useState<Trip | null>(null);
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const trip = trips[0] ?? null;
+  const zone = getPortalTimeSettings().timeZone;
+  const timeZone = zone && isValidTimezone(zone) ? zone : DEFAULT_TENANT_TIMEZONE;
+  const pickupClock = new Intl.DateTimeFormat("en-ZA", { timeZone, dateStyle: "medium", timeStyle: "short" });
+  const singlePickup = isDriverCollection(method) && trips.length === 1 && trip?.scheduled_for && Number.isFinite(Date.parse(trip.scheduled_for));
+  const afterEvent = singlePickup && !!order.event_date && pickupDateForSuggestion(trip!.scheduled_for!, timeZone) > order.event_date;
+  const savedMethod = singlePickup && order.event_date ? afterEvent ? "driver_next_day" : "driver_same_day" : method;
   const [names, setNames] = useState<Record<string, string>>({});
+  const [waiterIds, setWaiterIds] = useState<string[]>([]);
+  const [returnSchedule, setReturnSchedule] = useState<{ at: string; waiterId?: string | null } | null>(null);
   const [returnedBy, setReturnedBy] = useState<string | null>(null);
   const [drivers, setDrivers] = useState<Array<{ id: string; full_name: string | null }>>([]);
   const [pickDriver, setPickDriver] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [col, att, ord] = await Promise.all([
+      const [col, att, ord, schedule] = await Promise.all([
         (supabase as any).from("driver_assignments")
           .select("id, driver_id, status, scheduled_for, picked_up_at, completed_at")
-          .eq("order_id", order.id).eq("assignment_type", "collection").neq("status", "cancelled").maybeSingle(),
+          .eq("order_id", order.id).eq("assignment_type", "collection").not("status", "in", "(cancelled,rejected)").order("scheduled_for"),
         (supabase as any).from("event_attendance")
           .select("waiter_id, event_complete_at, equipment_returned_at").eq("order_id", order.id),
         (supabase as any).from("orders").select("waiter_duration_hours").eq("id", order.id).maybeSingle(),
+        !isDriverCollection(method) ? (supabase as any).from("orders").select("equipment_return_scheduled_for,equipment_return_waiter_id")
+          .eq("id", order.id).maybeSingle() : null,
       ]);
       // returned_by_user_id needs migration 20261007170000; fall back without it.
       let bk = await (supabase as any).from("equipment_bookings")
@@ -79,21 +97,28 @@ export function EquipmentReturnCard({
         bk = await (supabase as any).from("equipment_bookings")
           .select("quantity, returned_quantity, status").eq("order_id", order.id);
       }
-      const tripRow = (col?.data as Trip) || null;
+      const tripRows = ((col?.data || []) as Trip[]).sort((a, b) => Number(a.status === "completed") - Number(b.status === "completed"));
+      const tripRow = tripRows[0] ?? null;
       const attRows = (att?.data as any[]) || [];
       const bookings = (bk?.data as any[]) || [];
-      setTrip(tripRow);
+      const returnAt = schedule?.data?.equipment_return_scheduled_for;
+      setReturnSchedule(returnAt && Number.isFinite(Date.parse(returnAt))
+        ? { at: returnAt, waiterId: schedule?.data?.equipment_return_waiter_id } : null);
+      setTrips(tripRows);
+      setWaiterIds([...new Set<string>(attRows.flatMap(a => a.waiter_id ? [String(a.waiter_id)] : []))]);
 
       const ids = new Set<string>();
-      if (tripRow?.driver_id) ids.add(tripRow.driver_id);
+      for (const row of tripRows) if (row.driver_id) ids.add(row.driver_id);
+      if (method === "waiter") for (const row of attRows) if (row.waiter_id) ids.add(row.waiter_id);
+      if (schedule?.data?.equipment_return_waiter_id) ids.add(schedule.data.equipment_return_waiter_id);
       const returnerId = bookings.map((b) => b.returned_by_user_id).find(Boolean)
         || attRows.find((a) => a.equipment_returned_at)?.waiter_id
         || null;
       if (returnerId) ids.add(returnerId);
       if (ids.size) {
-        const { data: profs } = await (supabase as any).from("profiles").select("id, full_name, email").in("id", Array.from(ids));
+        const { data: profs } = await (supabase as any).from("profiles").select("id, full_name").in("id", Array.from(ids));
         const m: Record<string, string> = {};
-        for (const p of (profs || []) as any[]) m[p.id] = p.full_name || p.email || "Unknown";
+        for (const p of (profs || []) as any[]) if (p.full_name) m[p.id] = p.full_name;
         setNames(m);
         setReturnedBy(returnerId ? m[returnerId] || null : null);
       } else {
@@ -103,7 +128,7 @@ export function EquipmentReturnCard({
       const start = order.event_date
         ? (tenantDateTime(order.event_date, String(order.event_time || "12:00").slice(0, 5)) ?? new Date(NaN))
         : null;
-      setStatus(computeReturnStatus({
+      const returnStatus = computeReturnStatus({
         method,
         now: new Date(),
         eventStart: start && !Number.isNaN(start.getTime()) ? start : null,
@@ -111,11 +136,14 @@ export function EquipmentReturnCard({
         collection: tripRow,
         attendance: attRows,
         bookings,
-      }));
+      });
+      setStatus(order.status === "completed" && returnStatus.state === "overdue"
+        ? { ...returnStatus, state: "waiting", text: "Order closed. The equipment return was not recorded as complete." }
+        : returnStatus);
     } catch {
       setStatus(null);
     }
-  }, [order.id, order.event_date, order.event_time, method]);
+  }, [order.id, order.event_date, order.event_time, order.status, method]);
   useEffect(() => { void load(); }, [load]);
 
   // Drivers for the collection picker (admins, driver collections only).
@@ -133,7 +161,7 @@ export function EquipmentReturnCard({
   }, [canEdit, method, order.company_id]);
 
   const change = async (next: EquipmentReturnMethod) => {
-    if (next === method && chosen) return;
+    if (next === savedMethod && chosen) return;
     setSaving(true);
     try {
       const { changeEquipmentReturn } = await import("@/services/equipmentReturnOps");
@@ -158,7 +186,8 @@ export function EquipmentReturnCard({
       if (!r.ok) throw new Error(r.error || "Could not book the collection");
       toast({
         title: r.mode === "reassigned" ? "Collection handed to another driver" : r.mode === "booked" ? "Collection booked" : "No change",
-        description: r.mode === "unchanged" ? "That driver already has this collection." : "The driver has been notified.",
+        description: r.mode === "unchanged" ? "That driver already has this collection."
+          : r.notificationWarning ? "The change was saved, but some notifications could not be confirmed." : "The driver assignment is saved.",
       });
       setPickDriver("");
       await load();
@@ -170,18 +199,18 @@ export function EquipmentReturnCard({
   };
 
   const tripOpen = !trip || ["assigned", "accepted"].includes(String(trip.status));
-  const showDriverPicker = canEdit && isDriverCollection(method) && status?.state !== "returned" && tripOpen && (!!trip || delivered);
+  const showDriverPicker = canEdit && trips.length === 0 && isDriverCollection(method) && status?.state !== "returned" && tripOpen && (!!trip || delivered);
 
   return (
-    <section id="order-equipment-return" className={`${operationStyles.panel} min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4`}>
+    <section id="order-equipment-return" className={`${operationStyles.panel} scroll-mt-36 lg:scroll-mt-20 min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4`}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 grow items-start gap-3">
           <PackageCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-slate-600" />
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-slate-950">Equipment return</h2>
-            <p className="mt-0.5 text-sm font-medium text-slate-800">{opt.responsible}</p>
+            <p className="mt-0.5 text-sm font-medium text-slate-800">{returnSchedule && method === "none" ? "Client returns the equipment" : isDriverCollection(method) && trip?.scheduled_for ? "Driver collection" : opt.responsible}</p>
             <p className="mt-1 break-words text-sm leading-relaxed text-slate-600">
-              {opt.detail}
+              {returnSchedule ? "Use the scheduled return shown below." : isDriverCollection(method) && trip?.scheduled_for ? "Use the scheduled time shown below." : opt.detail}
               {!chosen && " (Not chosen on the quote, so this follows the default rule.)"}
             </p>
             {method === "waiter" && !hasWaiter && (
@@ -193,12 +222,12 @@ export function EquipmentReturnCard({
           <div className={`${operationStyles.rowActions} min-w-0 max-w-full items-center`}>
             {saving && <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin text-slate-600" />}
             <Select
-              value={chosen ? method : ""}
+              value={singlePickup ? savedMethod : chosen ? method : ""}
               onValueChange={(value) => { if (value) change(value as EquipmentReturnMethod); }}
               disabled={saving}
             >
               <SelectTrigger aria-label="Who brings the equipment back" className="h-auto min-h-11 min-w-0 max-w-full flex-1 whitespace-normal rounded-md border-slate-300 bg-white px-3 text-left text-base text-slate-800 focus-visible:ring-2 focus-visible:ring-brand-primary">
-                <SelectValue placeholder="Choose who returns it..." />
+                <SelectValue placeholder="Choose who returns it...">{singlePickup ? afterEvent ? "Our driver collects after the event day" : "Our driver collects on the event day" : undefined}</SelectValue>
               </SelectTrigger>
               <SelectContent align="start" className="w-[var(--radix-select-trigger-width)]">
                 {EQUIPMENT_RETURN_METHODS.map((m) => (
@@ -210,16 +239,26 @@ export function EquipmentReturnCard({
         )}
       </div>
 
-      {/* Collection trip: driver + time (driver collections). */}
-      {isDriverCollection(method) && (trip || delivered) && (
-        <p className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">
-          <Truck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 break-words">{trip
-            ? <>Collection driver: <span className="font-semibold">{(trip.driver_id && names[trip.driver_id]) || "Unknown"}</span>
-                {trip.scheduled_for ? ` · ${new Date(trip.scheduled_for).toLocaleString("en-ZA", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</>
-            : <span className="font-medium text-amber-800">No collection trip booked yet. Choose a driver.</span>}</span>
-        </p>
+      {isDriverCollection(method) && trips.length > 0 && (
+        <ul className="space-y-2">{trips.map(pickup => (
+          <li key={pickup.id} className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">
+            <Truck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <div className="min-w-0 break-words">
+              <p>Collection driver: <strong>{pickup.driver_id ? names[pickup.driver_id] || "Assigned driver" : "Unassigned"}</strong></p>
+              {order.event_date && pickup.scheduled_for && Number.isFinite(Date.parse(pickup.scheduled_for)) && <p>{pickupDateForSuggestion(pickup.scheduled_for, timeZone) === order.event_date ? "Same day as event" : pickupDateForSuggestion(pickup.scheduled_for, timeZone) > order.event_date ? "After the event day" : "Before the event day"}</p>}
+              <p>Scheduled pickup: {pickup.scheduled_for && Number.isFinite(Date.parse(pickup.scheduled_for)) ? pickupClock.format(new Date(pickup.scheduled_for)) : "Not scheduled"}</p>
+              {canEdit && ["assigned", "accepted"].includes(String(pickup.status)) && <Link className="inline-block py-2 font-medium underline" href={withSlug(adminCollectionHref(pickup.id))}>Reschedule in Collections</Link>}
+            </div>
+          </li>
+        ))}</ul>
       )}
+      {isDriverCollection(method) && !trip && delivered && <p className="text-sm font-medium text-amber-800">No collection trip booked yet.</p>}
+      {!isDriverCollection(method) && returnSchedule && <div className="rounded-lg bg-slate-50 p-3 text-sm">
+        <p>Scheduled return: <strong>{pickupClock.format(new Date(returnSchedule.at))}</strong></p>
+        {returnSchedule.waiterId && <p>Returning waiter: <strong>{names[returnSchedule.waiterId] || "Assigned waiter"}</strong></p>}
+      </div>}
+      {method === "none" && order.client_name && <p className="text-sm">Client: {order.client_name}</p>}
+      {method === "waiter" && waiterIds.length > 0 && <p className="text-sm">Assigned service staff: {waiterIds.map(id => names[id]).filter(Boolean).join(", ") || "Waiter assigned"}</p>}
 
       {/* Live status + who returned it. */}
       {status && status.state !== "not_applicable" && (

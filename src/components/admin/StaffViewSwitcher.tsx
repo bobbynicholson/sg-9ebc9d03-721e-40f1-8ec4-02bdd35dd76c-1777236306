@@ -193,20 +193,17 @@ export function StaffViewSwitcher({ companySlug }: ViewSwitcherProps) {
 
   const switchToDepartmentView = async (department: string) => {
     if (department === "admin") {
-      const matchingRole = userRoles.find((role) => DEPARTMENT_ROLES.admin.includes(role));
-      if (staffPreview && matchingRole) {
-        try {
-          await navigateToRole(matchingRole);
-        } catch (error) {
-          showNavigationError(error);
-        }
-        return;
-      }
       clearStaffPreview();
       setViewMenuOpen(false);
       if (typeof window !== "undefined") window.dispatchEvent(new Event("cms:portal-nav-close"));
       setLoading(true);
-      void router.push(withTeamSlug("/admin/dashboard")).finally(() => setLoading(false));
+      try {
+        await router.push(withTeamSlug("/admin/dashboard"));
+      } catch (error) {
+        showNavigationError(error);
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -337,10 +334,6 @@ export function StaffViewSwitcher({ companySlug }: ViewSwitcherProps) {
                   {role === staffPreview.role && <Check className="ml-auto h-4 w-4 text-emerald-600" />}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuItem onClick={() => { void switchToDepartmentView("admin"); }}>
-                <Eye className="mr-2 h-4 w-4" />
-                <span className="min-w-0 flex-1 truncate">Exit preview · {staffPreview.fullName}</span>
-              </DropdownMenuItem>
             </DropdownMenuGroup>
           </>
         )}

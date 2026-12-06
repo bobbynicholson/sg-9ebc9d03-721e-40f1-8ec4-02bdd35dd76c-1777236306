@@ -155,13 +155,13 @@ export const equipmentReturnService = {
     try {
       const { data: order } = await (db as any)
         .from("orders")
-        .select("company_id, order_number")
+        .select("company_id, order_number, region_id")
         .eq("id", orderId)
         .maybeSingle();
       const companyId = (order as any)?.company_id;
       if (companyId) {
         await notificationService.broadcastNotification({
-          companyId,
+          companyId, regionId: (order as any)?.region_id,
           type: "equipment_returned",
           title: "Equipment returned for cleaning",
           message: `Gear from order ${(order as any)?.order_number || orderId.slice(0, 8)} is back at the hub and ready for cleaning intake.`,
@@ -185,7 +185,7 @@ export const equipmentReturnService = {
         } catch { /* name is cosmetic */ }
         const problems = result.missing + result.damaged;
         await notificationService.broadcastNotification({
-          companyId,
+          companyId, regionId: (order as any)?.region_id,
           type: problems > 0 ? "equipment_returned_with_issues" : "equipment_returned_admin",
           title: problems > 0
             ? `Equipment back with issues: ${(order as any)?.order_number || orderId.slice(0, 8)}`

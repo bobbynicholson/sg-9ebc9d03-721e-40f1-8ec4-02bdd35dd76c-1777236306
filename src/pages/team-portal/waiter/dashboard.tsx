@@ -1,3 +1,4 @@
+import { AssignedEquipmentReturns } from "@/components/portal/AssignedEquipmentReturns";
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Clock, Sparkles, CheckCircle2, CalendarDays, Users } from "lucide-react";
@@ -73,6 +74,8 @@ function WaiterDashboardInner() {
           <Link href={withSlug("/team-portal/waiter/history")}>View completed service</Link>
         </Button>
       </div>
+
+      <AssignedEquipmentReturns />
 
       <div id="service" className="mb-4 sm:mb-6 scroll-mt-24">
         <WidgetErrorBoundary label="Service today">

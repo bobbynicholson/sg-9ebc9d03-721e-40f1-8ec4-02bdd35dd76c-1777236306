@@ -76,3 +76,88 @@ test("force-close passes its authorized service client into every order status t
   expect(res.code).toBe(200);
   expect(res.body.ok).toBe(true);
 });
+
+function setupReport({ status = "completed", snapshot = null as any, role = "company_admin", otherCompany = false } = {}) {
+  const { req, res, adminClient } = setup();
+  req.method = "GET";
+  res.setHeader = jest.fn();
+  const sessionClient = (createPagesServerClient as jest.Mock)();
+  const order = {
+    id: orderId, company_id: companyId, status, completed_at: "2026-10-31T10:00:00Z",
+    delivered_at: "2026-10-30T17:30:00Z", equipment_return_method: "driver_same_day",
+  };
+  sessionClient.from.mockImplementation((table: string) => {
+    const query: any = {
+      select: jest.fn(() => query), eq: jest.fn(() => query), is: jest.fn(() => query),
+      maybeSingle: jest.fn(async () => ({ data: table === "profiles"
+        ? { role, company_id: otherCompany ? "another-company" : companyId } : order, error: null })),
+    };
+    return query;
+  });
+  const records: Record<string, { data?: unknown[]; error?: Error }> = {
+    driver_assignments: { data: [{ assignment_type: "collection", status: "assigned" }] },
+    equipment_bookings: { data: [{ quantity: 5, returned_quantity: 2, status: "booked" }] },
+    kitchen_prep_tasks: { data: [{ status: "pending" }] },
+    cleaning_event_handovers: { error: new Error("records unavailable") },
+  };
+  const where = jest.fn();
+  adminClient.from.mockImplementation((table: string) => {
+    let fields = "";
+    const query: any = {
+      select: (value: string) => { fields = value; return query; },
+      order: jest.fn(() => query), limit: jest.fn(() => query), is: jest.fn(() => query),
+      in: (column: string, value: string[]) => { where(table, column, value); return query; },
+      eq: (column: string, value: string) => { where(table, column, value); return query; },
+      maybeSingle: jest.fn(async () => ({ data: snapshot ? { details: { closeout_report: snapshot } } : null, error: null })),
+      then: (resolve: (value: unknown) => void) => Promise.resolve(fields === "id" ? {
+        data: table === "driver_assignments" ? [{ id: "pickup-1" }] : [{ id: "handover-1" }, { id: "handover-2" }],
+      } : records[table]).then(resolve),
+    };
+    return query;
+  });
+  return { req, res, adminClient, where };
+}
+
+test("reconstructs a previously closed order from company-scoped records without replaying closeout", async () => {
+  const { req, res, where } = setupReport();
+  await handler(req, res);
+  expect(res.code).toBe(200);
+  expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "private, no-store");
+  expect(res.body.report).toMatchObject({ source: "reconstructed", closedAt: "2026-10-31T10:00:00Z" });
+  const checks = Object.fromEntries(res.body.report.checks.map((check: any) => [check.label, check]));
+  expect(checks.Delivery.state).toBe("complete");
+  expect(checks["Driver collection"].state).toBe("open");
+  expect(checks["Equipment return"].detail).toContain("3 units");
+  expect(checks["Kitchen prep"].detail).toContain("available records");
+  expect(checks["Cleaning handover"].state).toBe("unverified");
+  expect(res.body.report.followUp).toEqual({ collectionTripId: "pickup-1" });
+  expect(where).toHaveBeenCalledWith("driver_assignments", "status", ["assigned", "accepted"]);
+  expect(where).toHaveBeenCalledWith("audit_logs", "entity_id", orderId);
+  for (const table of ["driver_assignments", "equipment_bookings", "kitchen_prep_tasks", "cleaning_event_handovers"]) {
+    expect(where).toHaveBeenCalledWith(table, "order_id", orderId);
+    expect(where).toHaveBeenCalledWith(table, "company_id", companyId);
+  }
+  expect(updateOrderStatus).not.toHaveBeenCalled();
+});
+
+test("keeps the saved snapshot instead of reading today's evidence", async () => {
+  const snapshot = { recordedAt: "2026-10-31T10:00:00Z", checks: [] };
+  const { req, res, adminClient } = setupReport({ snapshot });
+  await handler(req, res);
+  expect(res.body).toEqual({ report: snapshot });
+  expect(adminClient.from.mock.calls).toEqual([["audit_logs"]]);
+});
+
+test("does not reconstruct a report for an order that is still open", async () => {
+  const { req, res, adminClient } = setupReport({ status: "delivered" });
+  await handler(req, res);
+  expect(res.body).toEqual({ report: null });
+  expect(adminClient.from).not.toHaveBeenCalled();
+});
+
+test.each([{ role: "driver" }, { otherCompany: true }])("keeps historical reports restricted to authorized admins (%j)", async (options) => {
+  const { req, res, adminClient } = setupReport(options);
+  await handler(req, res);
+  expect(res.code).toBe(403);
+  expect(adminClient.from).not.toHaveBeenCalled();
+});

@@ -17,6 +17,7 @@
 import {
   LayoutDashboard,
   Truck,
+  Package,
   Banknote,
   Calendar,
   User,
@@ -63,6 +64,7 @@ const config: PortalSidebarConfig = {
         // collapsed History section, so it now sits in Live now for one-tap
         // access alongside the other core views.
         { title: "All Deliveries", href: "/team-portal/driver/deliveries", icon: Truck,     description: "Every job, upcoming and past" },
+        { title: "Equipment collections", href: "/team-portal/driver/deliveries?section=collections", icon: Package, description: "Assigned equipment pickups and returns" },
         { title: "Calendar",     href: "/team-portal/driver/calendar",  icon: Calendar,        description: "Bookings, open jobs and your schedule" },
       ],
     },

@@ -338,7 +338,7 @@ function StageDot({
             </div>
           )}
 
-          {expectedAt && !isCompleted && (
+          {expectedAt && (!isCompleted || stage.key === "collection_scheduled") && (
             <div className="text-xs">
               <span className="text-slate-500">Expected: </span>
               <span className="font-semibold text-slate-900">{expectedAt}</span>
@@ -592,7 +592,10 @@ function StepChecklist({
                   }>
                     {s.label}
                   </span>
-                  {s.status === "completed" && s.completedAt && (
+                  {s.key === "collection_scheduled" && s.meta?.expectedAt && (
+                    <span className="block text-[10px] tabular-nums text-slate-600">Pickup: {fmtDateTime(s.meta.expectedAt)}</span>
+                  )}
+                  {s.status === "completed" && s.completedAt && !(s.key === "collection_scheduled" && s.meta?.expectedAt) && (
                     <span className="block text-[10px] tabular-nums text-emerald-700">
                       Done {new Date(s.completedAt).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })}
                     </span>

@@ -1,4 +1,4 @@
-import { shouldRemindCollection } from "@/lib/collectionReminder";
+import { orderCanReceiveReturnReminder, shouldRemindCollection } from "@/lib/collectionReminder";
 
 const order = { status: "delivered", equipment_return_method: "driver_same_day" };
 const trip = { status: "assigned", completed_at: null };
@@ -14,7 +14,7 @@ test("keeps legacy same-day driver collections without requiring a separate retu
   expect(shouldRemindCollection({ ...order, collection_next_day: false }, trip, out)).toBe(true);
 });
 
-test.each(["completed", "cancelled", "archived"])("does not chase a stale trip after order %s", (status) => {
+test.each(["completed", "closed", "cancelled", "canceled", "archived", "rejected", "refunded"])("does not chase a stale trip after order %s", (status) => {
   expect(shouldRemindCollection({ ...order, status }, trip, out)).toBe(false);
 });
 
@@ -33,4 +33,10 @@ test("ignores completed trips and orders without equipment to collect", () => {
 
 test.each(["waiter", "none"])("does not send driver reminders when return method is %s", (method) => {
   expect(shouldRemindCollection({ ...order, equipment_return_method: method }, trip, out)).toBe(false);
+});
+
+test("cleaning and driver reminders share closed and deleted order rules", () => {
+  expect(orderCanReceiveReturnReminder({ status: " Completed " })).toBe(false);
+  expect(orderCanReceiveReturnReminder({ status: "delivered", deleted_at: "2026-12-04T08:00:00Z" })).toBe(false);
+  expect(orderCanReceiveReturnReminder({ status: "delivered" })).toBe(true);
 });

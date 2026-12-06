@@ -6,6 +6,7 @@ import { recordCronHeartbeat } from "@/lib/cronHeartbeat";
 import { withApiLogging } from "@/lib/withApiLogging";
 import { runWaiterReturnReminders } from "@/services/waiterReturnReminders";
 import { EQUIPMENT_RETURN_ADMIN_ROLES } from "@/lib/equipmentReturn";
+import { adminCollectionHref, driverCollectionHref } from "@/lib/collectionLinks";
 import { shouldRemindCollection } from "@/lib/collectionReminder";
 
 
@@ -55,9 +56,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     const { data: assignments, error } = await (sb as any)
       .from("driver_assignments")
-      .select("id, company_id, order_id, driver_id, scheduled_for, status, completed_at")
+      .select("id, company_id, order_id, driver_id, scheduled_for, status, completed_at, service_sitting_id, en_route_at, picked_up_at")
       .eq("assignment_type", "collection")
-      .not("status", "in", "(completed,cancelled)")
+      .not("status", "in", "(completed,cancelled,rejected)")
       .lte("scheduled_for", tomorrowEnd);
     if (error) {
       console.error("[equipment-collection-reminder] fetch failed:", error);
@@ -143,6 +144,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
           const adminMsg = phase === "overdue"
             ? `Equipment collection${venue ? ` from ${venue}` : ""} was due ${whenLabel} and hasn't been done${a.driver_id ? "" : " - no driver assigned"}.`
             : `Equipment collection${venue ? ` from ${venue}` : ""} is scheduled ${whenLabel}${a.driver_id ? "" : " - no driver assigned yet"}.`;
+          const canRequestTime = ["assigned", "accepted"].includes(a.status) && !a.en_route_at && !a.picked_up_at;
           // Assigned driver (per-user, deduped per phase).
           if (a.driver_id) {
             try {
@@ -153,9 +155,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
                   user_id: a.driver_id,
                   notification_type: driverType,
                   title: `${icon} ${headline}`,
-                  message: driverMsg,
+                  message: driverMsg + (canRequestTime ? " Need a different time? Send dispatch a pickup change request." : ""),
                   priority: prio,
-                  link: "/team-portal/driver/dashboard",
+                  link: driverCollectionHref(a.id, a.order_id, Boolean(a.service_sitting_id), canRequestTime ? "request" : "view"),
                   related_entity_type: "order",
                   related_entity_id: a.order_id,
                   dedup: true,
@@ -179,7 +181,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
                 message: adminMsg,
                 type: adminType,
                 priority: prio,
-                link: `/admin/orders?orderId=${a.order_id}`,
+                link: adminCollectionHref(a.id),
                 relatedEntityType: "order",
                 relatedEntityId: a.order_id,
                 dedup: true,
@@ -197,7 +199,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         // overdue collection a "we'll arrive at <past time>" note reads
         // wrong, so skip it - the driver/admin overdue pings above still
         // fire to get it chased.
-        if (phase === "overdue") continue;
+        if (!phase || hoursUntil < 0) continue;
 
         // ---- Client email (unchanged) ----
         if (!(order as any).client_email) continue;

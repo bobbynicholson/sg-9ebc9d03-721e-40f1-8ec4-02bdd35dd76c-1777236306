@@ -61,6 +61,11 @@ export function uniqueRoles(values: Array<UserRole | null | undefined>): UserRol
   return roles;
 }
 
+/** A return belongs to one field portal, regardless of the most recently opened view. */
+export function equipmentReturnPortal(roles: readonly string[]): "driver" | "waiter" | null {
+  return roles.includes(UserRole.DRIVER) ? "driver" : roles.includes(UserRole.WAITER) ? "waiter" : null;
+}
+
 export function deriveUserRoles(args: {
   profileRole?: string | null;
   activeRole?: string | null;

@@ -21,6 +21,7 @@ import { updatePwaAppBadge } from "@/lib/pwa/appBadge";
 import { pwaIconUrl, pwaInstallUrl } from "@/lib/pwa/metadata";
 import { isInstalledApp, isIosDevice } from "@/lib/pwa/environment";
 import { DEVICE_PUSH_CHANGED_EVENT, announceDevicePushChange, applicationServerKey, subscriptionUsesApplicationServerKey } from "@/lib/pwa/pushSubscription";
+import { collectionNotificationAction } from "@/lib/collectionLinks";
 import { notificationDestination, notificationInboxPathForRole } from "@/lib/notificationLinks";
 
 type SoundTier = "urgent" | "high" | "default";
@@ -932,6 +933,9 @@ export function NotificationBell() {
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {visibleNotifications.map((notification) => {
+                const pickupAction = collectionNotificationAction(notification.link);
+                const pickupDestination = pickupAction ? notificationDestination(notification, activeRole || profile?.active_role || profile?.role || user?.role) : "";
+                const pickupLabel = collectionNotificationAction(pickupDestination) || (pickupDestination.startsWith("/order/") ? "Open booking" : null);
                 // Wave 24: degrade displayed priority on stale rows so a
                 // 19-day-old "URGENT" doesn't keep glowing red in the
                 // dropdown header. Same shared helper the per-portal
@@ -1006,6 +1010,13 @@ export function NotificationBell() {
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">
                       {notification.message}
                     </p>
+
+                    {pickupLabel && (
+                      <button type="button" className="mt-1 inline-flex min-h-10 items-center rounded-md px-2 text-xs font-semibold text-brand-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2"
+                        onClick={(event) => { event.stopPropagation(); handleNotificationClick(notification); }}>
+                        {pickupLabel}
+                      </button>
+                    )}
 
                     <div className="flex items-center gap-1.5 mt-2 text-[11px] text-slate-400 dark:text-slate-500">
                       <Clock className="h-3 w-3 flex-shrink-0" />

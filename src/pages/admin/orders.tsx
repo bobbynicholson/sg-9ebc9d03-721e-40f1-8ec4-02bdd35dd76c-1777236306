@@ -128,6 +128,7 @@ import { OrdersListEmptyState } from "@/components/admin/orders/OrdersListEmptyS
 import { OrderHistoryTimeline } from "@/components/admin/orders/OrderHistoryTimeline";
 import { OrderDetailsModal } from "@/components/admin/orders/OrderDetailsModal";
 import { PwaLoadingScreen } from "@/components/pwa/PwaLoadingScreen";
+import { CloseoutReportDialog, type CloseoutReportTarget } from "@/components/admin/orders/CloseoutReportDialog";
 import { TimelineRow } from "@/components/admin/orders/TimelineRow";
 import { Virtuoso } from "react-virtuoso";
 import { ComposeDrawerHost } from "@/components/messaging/ComposeDrawerHost";
@@ -229,6 +230,15 @@ function getOrderEventDateBounds(
 
 function OrderProcessDashboard() {
   const { user } = useAuth();
+  const [closeoutOrder, setCloseoutOrder] = useState<CloseoutReportTarget | null>(null);
+  const closeoutTrigger = useRef<HTMLButtonElement | null>(null);
+  const canViewCloseout = ["super_admin", "company_admin", "admin", "owner"].includes(
+    String(user?.active_role || user?.role || "").toLowerCase(),
+  );
+  const openCloseout = (order: AppOrder, trigger: HTMLButtonElement) => {
+    closeoutTrigger.current = trigger;
+    setCloseoutOrder({ id: order.id, number: order.order_number || null });
+  };
   // "Email" button on each order row (shared client email drawer).
   const [emailOrder, setEmailOrder] = useState<any | null>(null);
   const [emailOrderDefaultOptionId, setEmailOrderDefaultOptionId] = useState<string | null>(null);
@@ -2943,6 +2953,7 @@ function OrderProcessDashboard() {
                                 setSelectedOrder={setSelectedOrder}
                                 setIsModalOpen={setIsModalOpen}
                                 withSlug={withSlug}
+                                onCloseoutReport={canViewCloseout ? openCloseout : undefined}
                                 onEmail={(o) => {
                                   setEmailOrderDefaultOptionId("fully_booked");
                                   setEmailOrder(o);
@@ -3054,6 +3065,17 @@ function OrderProcessDashboard() {
               })()}
             </ComposeDrawerHost>
 
+            <CloseoutReportDialog
+              order={canViewCloseout ? closeoutOrder : null}
+              onClose={() => setCloseoutOrder(null)}
+              restoreFocus={() => {
+                const trigger = closeoutTrigger.current;
+                closeoutTrigger.current = null;
+                if (!trigger?.isConnected) return false;
+                trigger.focus();
+                return true;
+              }}
+            />
             <OrderDetailsModal
               selectedOrder={selectedOrder}
               isModalOpen={isModalOpen}

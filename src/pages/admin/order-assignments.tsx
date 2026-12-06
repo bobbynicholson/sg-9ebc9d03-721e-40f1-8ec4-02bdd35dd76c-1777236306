@@ -7,6 +7,7 @@ import { useRouter } from "next/router";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { UserRole } from "@/types/app";
 import { AdminNav } from "@/components/admin/AdminNav";
+import CollectionsPanel from "@/components/admin/dispatch/CollectionsPanel";
 import { PortalShell, PortalHeader,
   PageWorkbench, PortalCard,
 } from "@/components/portal/ui";
@@ -128,6 +129,9 @@ function DispatchQueuePage() {
   const { withSlug } = useTenantHref();
   const { toast } = useToast();
   const companyId = profile?.company_id ?? user?.company_id ?? null;
+  const [collectionsOpen, setCollectionsOpen] = useState<boolean | null>(null);
+  const showCollections = collectionsOpen ?? (router.query.section === "collections");
+  useEffect(() => { setCollectionsOpen(null); }, [router.query.section, router.query.tripId]);
   // TIGHTEN I.119 (2026-06-02): refetch when an order edit lands in any tab.
   const refreshSignal = useOrderRefreshSignal(companyId);
   const userId = user?.id ?? "";
@@ -438,24 +442,21 @@ function DispatchQueuePage() {
   }, [router.isReady, router.query]);
   useEffect(() => {
     if (!router.isReady || !hydratedRef.current) return;
-    const next: Record<string, string> = {};
-    if (daysAhead !== 30) next.days = String(daysAhead);
-    if (statusFilter !== "all") next.filter = statusFilter;
-    if (debouncedSearch.trim()) next.q = debouncedSearch.trim();
-    // Preserve any other query keys (e.g. ?orderId deeplinks).
-    const preserved = ["orderId"];
-    for (const k of preserved) {
-      const v = router.query[k];
-      if (typeof v === "string") next[k] = v;
-    }
-    const currentQs = new URLSearchParams(window.location.search).toString();
-    const nextQs = new URLSearchParams(next).toString();
+    // Only own the queue filters. Keep the tenant path, collection/order
+    // deep links and any anchor intact when updating those filters.
+    const next = new URLSearchParams(window.location.search);
+    const currentQs = next.toString();
+    const setFilter = (key: string, value: string) => {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    };
+    setFilter("days", daysAhead !== 30 ? String(daysAhead) : "");
+    setFilter("filter", statusFilter !== "all" ? statusFilter : "");
+    setFilter("q", debouncedSearch.trim());
+    const nextQs = next.toString();
     if (currentQs === nextQs) return;
-    router.replace(
-      { pathname: router.pathname, query: next },
-      undefined,
-      { shallow: true },
-    );
+    const visiblePath = window.location.pathname + (nextQs ? "?" + nextQs : "") + window.location.hash;
+    void router.replace(visiblePath, undefined, { shallow: true, scroll: false });
   // router.replace identity changes on every render but is stable enough.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [daysAhead, statusFilter, debouncedSearch, router.isReady]);
@@ -1015,6 +1016,10 @@ function DispatchQueuePage() {
             }
           />
           <PageWorkbench />
+          <div className="mb-4 flex flex-wrap gap-2 print:hidden">
+            <Button variant={showCollections ? "default" : "outline"} size="sm" aria-expanded={showCollections} aria-controls="equipment-collections" onClick={() => setCollectionsOpen(!showCollections)}>Equipment collections</Button>
+          </div>
+          {showCollections && companyId && <div className="print:hidden"><CollectionsPanel key={companyId} /></div>}
 
           {/* KPIs. Kept as custom tiles (not StatTile) because the
               first two are click-to-filter buttons; grid recipe
@@ -2142,13 +2147,33 @@ function DispatchQueuePage() {
   );
 }
 
+function CollectionsOnlyPage() {
+  const { user, profile } = useAuth();
+  const companyId = profile?.company_id ?? user?.company_id;
+  return <>
+    <NoIndexMeta />
+    <Head><title>Equipment collections - CateringMS</title></Head>
+    <AdminNav />
+    <div className="admin-page-shell">
+      <PortalShell className="min-h-0 bg-transparent dark:bg-transparent">
+        <PortalHeader variant="hero" title="Equipment collections" icon={Truck}
+          subtitle="Plan equipment pickups, review driver requests and track returns." />
+        {companyId ? <CollectionsPanel key={companyId} /> : (
+          <p role="status" className="p-4 text-sm text-muted-foreground">Choose a company to see its collections.</p>
+        )}
+      </PortalShell>
+    </div>
+  </>;
+}
+
 export default function ProtectedDispatchQueuePage() {
+  const { query } = useRouter();
   // Restructure audit (2026-07-02): OWNER added - the baseline admin
   // tier is SUPER_ADMIN / OWNER / COMPANY_ADMIN / ADMIN and dispatch
   // is not finance-gated, so owner was missing for no reason.
   return (
     <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.OWNER, UserRole.COMPANY_ADMIN, UserRole.ADMIN]}>
-      <DispatchQueuePage />
+      {query.section === "collections" ? <CollectionsOnlyPage /> : <DispatchQueuePage />}
     </ProtectedRoute>
   );
 }
