@@ -125,7 +125,7 @@ function activeCollectionRows(rows: Assignment[] | null | undefined) {
 }
 
 export function DriverSection({ order, defaultOpen, forceOpen, highlight }: Props) {
-  const { user, userRoles } = useAuth();
+  const { user, userRoles, activeRole } = useAuth();
   const { withSlug } = useTenantHref();
   const { toast } = useToast();
   const [assignment, setAssignment] = useState<Assignment | null>(null);
@@ -149,12 +149,11 @@ export function DriverSection({ order, defaultOpen, forceOpen, highlight }: Prop
   // assign a driver. Drivers/clients viewing the order doc don't get the
   // "Assign driver" shortcut.
   const isAdminViewer = (() => {
-    const roles = Array.isArray(userRoles) ? userRoles : [];
     const adminRoles = [
       UserRole.SUPER_ADMIN, UserRole.OWNER, UserRole.COMPANY_ADMIN,
       UserRole.REGION_ADMIN, UserRole.SALES_ADMIN, UserRole.ADMIN,
     ];
-    return adminRoles.some((r) => roles.includes(r)) || adminRoles.includes(user?.role as any);
+    return adminRoles.includes((activeRole || user?.active_role || user?.role) as any);
   })();
 
   // Nav URL: prefer the lat/lng if available, fall back to address

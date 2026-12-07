@@ -37,6 +37,10 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (!order || (profile.role !== "super_admin" && profile.company_id !== order.company_id)) {
       return res.status(404).json({ error: "Order not found." });
     }
+    if (["cancelled", "canceled"].includes(order.status)
+      || !(order.delivered_at || order.completed_at || ["delivered", "completed"].includes(order.status))) {
+      return res.status(409).json({ error: "Review requests are available after the order is delivered or completed." });
+    }
 
     const limit = await consumeApiKeyRateLimitDb(
       admin,

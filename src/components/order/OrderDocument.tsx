@@ -344,7 +344,7 @@ export interface OrderDocumentProps {
 export function OrderDocument({ orderId, mode = "interactive", forceSection = null }: OrderDocumentProps) {
   const router = useRouter();
   const { withSlug } = useTenantHref();
-  const { user, userRoles } = useAuth();
+  const { user, activeRole } = useAuth();
   const [order, setOrder] = useState<OrderHead | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -353,11 +353,11 @@ export function OrderDocument({ orderId, mode = "interactive", forceSection = nu
   const [shoppingOutstanding, setShoppingOutstanding] = useState(false);
   const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
 
+  const role = (activeRole || user?.active_role || user?.role) as UserRole | undefined;
   const primary = useMemo(
-    () => forceSection ?? resolvePrimarySection(user?.role as any, userRoles as any),
-    [user?.role, userRoles, forceSection],
+    () => forceSection ?? resolvePrimarySection(role, []),
+    [role, forceSection],
   );
-  const role = user?.role as UserRole | undefined;
   // ODOC: finance gate. Customer billing (total / paid / outstanding /
   // payments) is admin-tier order data, so every ADMIN_ROLES role -
   // including branch admin, region_admin, sales_admin - sees it. Client
@@ -584,8 +584,7 @@ export function OrderDocument({ orderId, mode = "interactive", forceSection = nu
 
   const showSittings = !isClient && (canManageServicePlan || (order?.service_sittings?.length ?? 0) > 1);
   const showDriver = !isClient && showFor("driver") && (order?.service_sittings?.length ?? 0) < 2;
-  const showFeedback = showFor("feedback") && !!order &&
-    (order.status === "delivered" || order.status === "completed" || !!order.delivered_at);
+  const showFeedback = !!order;
   const navItems = useMemo(() => {
     const items: OrderJump[] = [
       { id: "section-timeline", label: "Status timeline", icon: Activity, group: "Order" },
@@ -603,7 +602,7 @@ export function OrderDocument({ orderId, mode = "interactive", forceSection = nu
       { id: "section-admin", label: "Finance", icon: Wallet, group: "Records" },
       { id: "section-comms", label: "Communications", icon: MessageSquare, group: "Records" },
     );
-    if (showFeedback) items.push({ id: "section-feedback", label: "Customer feedback", icon: Star, group: "Records" });
+    if (showFeedback) items.push({ id: "section-feedback", label: "Reviews", icon: Star, group: "Records" });
     if (!isClient && showFor("attachments")) items.push({ id: "section-attachments", label: "Attachments", icon: Paperclip, group: "Records" });
     if (!isClient && showFor("history")) items.push({ id: "section-history", label: "Order history", icon: History, group: "Records" });
     return items;
@@ -932,14 +931,14 @@ export function OrderDocument({ orderId, mode = "interactive", forceSection = nu
                 <OrderStaffingPanel orderId={order.id} companyId={order.company_id} order={order} embedded />
               </CollapsibleSection>
             )}
-            {/* ODOC Wave E: customer feedback - only mounts post-delivery.
-                Section returns null when not delivered so the doc stays
-                tight for pre-event orders. */}
+            {/* Reviews remain visible for every role and order lifecycle. */}
             {showFeedback && (
               <FeedbackSection
                 orderId={order.id}
                 companyId={order.company_id}
-                delivered
+                delivered={!["cancelled", "canceled"].includes(order.status) &&
+                  (order.status === "delivered" || order.status === "completed" || !!order.delivered_at)}
+                orderStatus={order.status}
                 canSendReviewRequest={canSeeFinance && !isClient}
                 forceOpen={forceAll}
                 defaultOpen={false}

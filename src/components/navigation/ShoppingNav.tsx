@@ -51,6 +51,7 @@ import {
   ChefHat,
   Wallet,
   Bell,
+  Star,
   Settings,
 } from "lucide-react";
 import { PortalSidebar, type PortalSidebarConfig } from "./PortalSidebar";
@@ -222,6 +223,7 @@ export function ShoppingNav(_: ShoppingNavProps = {}) {
         defaultOpen: true,
         footerTreatment: true,
         items: [
+          { title: "Reviews", href: "/team-portal/shopping/reviews", icon: Star, description: "Client ratings and feedback" },
           {
             title: "Notifications",
             href: "/team-portal/shopping/notifications",

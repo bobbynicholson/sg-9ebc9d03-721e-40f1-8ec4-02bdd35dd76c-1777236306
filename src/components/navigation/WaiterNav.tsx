@@ -3,6 +3,7 @@ import {
   Sparkles,
   Clock,
   Bell,
+  Star,
   User,
   History,
 } from "lucide-react";
@@ -50,6 +51,7 @@ const config: PortalSidebarConfig = {
       defaultOpen: true,
       footerTreatment: true,
       items: [
+        { title: "Reviews", href: "/team-portal/waiter/reviews", icon: Star, description: "Client ratings and feedback" },
         { title: "Notifications", href: "/team-portal/waiter/notifications", icon: Bell },
         { title: "Profile", href: "/account/settings", icon: User },
       ],

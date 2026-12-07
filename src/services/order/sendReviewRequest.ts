@@ -13,6 +13,9 @@ export async function sendOrderReviewRequest(db: any, orderId: string) {
     .maybeSingle();
   if (orderError) throw orderError;
   if (!order) throw new Error("Order not found.");
+  if (["cancelled", "canceled"].includes(String(order.status || "").toLowerCase())) {
+    return { sent: false, reason: "not_delivered" as const };
+  }
   if (!(order.delivered_at || order.completed_at || ["delivered", "completed"].includes(String(order.status || "").toLowerCase()))) {
     return { sent: false, reason: "not_delivered" as const };
   }

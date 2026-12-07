@@ -26,7 +26,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { kitchenPrepService } from "@/services/kitchenPrepService";
-import { canAccessDriverWidgets } from "@/lib/authGuards";
+import { canAccessDriverWidgets, canAccessRoute } from "@/lib/authGuards";
 import { UserRole } from "@/types/app";
 import { useTenantHref } from "@/lib/tenantUrl";
 import { OrderContributors } from "../OrderContributors";
@@ -159,7 +159,11 @@ export function KitchenSection({
   orderId, companyId, orderNumber, pickupTime, eventDate, eventTime,
   defaultOpen, forceOpen, highlight,
 }: Props) {
-  const { user, userRoles } = useAuth();
+  const { user, userRoles, activeRole: workspaceRole } = useAuth();
+  const viewerRole = (workspaceRole || user?.active_role || user?.role) as UserRole;
+  const equipmentHref = canAccessRoute(viewerRole, "/admin/equipment")
+    ? `/admin/equipment?order=${orderId}`
+    : canAccessRoute(viewerRole, "/team-portal/cleaning/equipment") ? "/team-portal/cleaning/equipment" : null;
   const { toast } = useToast();
   const { withSlug } = useTenantHref();
   const [tasks, setTasks] = useState<PrepTask[]>([]);
@@ -575,12 +579,12 @@ export function KitchenSection({
                   </h3>
                   {equipNeedsClean > 0 && <p className="mt-1 text-sm font-medium text-amber-800">{equipNeedsClean} needs cleaning</p>}
                 </div>
-                <Link
-                  href={withSlug(`/admin/equipment?order=${orderId}`)}
+                {equipmentHref && <Link
+                  href={withSlug(equipmentHref)}
                   className="inline-flex min-h-11 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
                 >
                   Equipment page <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
-                </Link>
+                </Link>}
               </div>
 
               {equipNeedsCleanList.length > 0 && (

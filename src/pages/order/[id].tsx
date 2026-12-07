@@ -69,8 +69,8 @@ function OrderDocumentInner({ id, print, forceSection }: {
   // role-aware DynamicNav alongside the doc and pad the content
   // by the same lg:pl-72 xl:pl-80 every /admin/* page uses. Print
   // mode skips the nav so paper output stays clean.
-  const { user } = useAuth();
-  const role = (user?.role as string | undefined) || "";
+  const { user, activeRole } = useAuth();
+  const role = activeRole || user?.active_role || user?.role || "";
 
   return (
     <>

@@ -22,7 +22,7 @@ import {
   type Opportunity, type PlanningAssumptions, type PlanningMode,
 } from "@/lib/quotes/quoteOptimization";
 import type { QuoteModelReview } from "@/lib/quotes/quoteOptimizationReview";
-import { buildQuotePipeline, pipelineDaySignature, summarizePipelineDay } from "@/lib/quotes/quotePipeline";
+import { buildQuotePipeline, isActivePlanningOrder, pipelineDaySignature, summarizePipelineDay } from "@/lib/quotes/quotePipeline";
 import QuotePipelineBoard from "@/components/quotes/QuotePipelineBoard";
 
 interface Props {
@@ -200,7 +200,7 @@ export default function QuoteOptimizationWorkbench({ companyId, currency, region
   const baseline = useMemo(() => input ? optimizeQuotes({ ...input, pinned: new Set(), excluded: new Set() }) : null, [input]);
   const firstActivityDate = useMemo(() => {
     const dates = [
-      ...(data?.orders || []).map((order) => order.event_date),
+      ...(data?.orders || []).filter(isActivePlanningOrder).map((order) => order.event_date),
       ...prepared.opportunities.map((opportunity) => opportunity.date),
       ...pipeline.map((entry) => entry.date),
     ].filter((date): date is string => !!date && date >= today && date <= end);

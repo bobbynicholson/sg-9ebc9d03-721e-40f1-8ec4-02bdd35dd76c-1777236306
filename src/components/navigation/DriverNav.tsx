@@ -22,6 +22,7 @@ import {
   Calendar,
   User,
   Bell,
+  Star,
   Route,
   Clock,
 } from "lucide-react";
@@ -85,6 +86,7 @@ const config: PortalSidebarConfig = {
       defaultOpen: true,
       footerTreatment: true,
       items: [
+        { title: "Reviews", href: "/team-portal/driver/reviews", icon: Star, description: "Client ratings and feedback" },
         { title: "Notifications", href: "/team-portal/driver/notifications", icon: Bell },
         { title: "Profile",       href: "/account/settings",                  icon: User },
       ],

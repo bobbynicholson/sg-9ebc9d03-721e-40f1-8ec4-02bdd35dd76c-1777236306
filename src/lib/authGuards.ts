@@ -58,6 +58,7 @@ export const ROLE_ROUTES: Record<UserRole, string[]> = {
     "/order/*",
   ],
   [UserRole.SALES_ADMIN]: [
+    "/admin/reviews",
     // Cross-branch sales pool. Reads everything sales-related across
     // branches; locked out of kitchen / dispatch operations because
     // those are branch-managed.

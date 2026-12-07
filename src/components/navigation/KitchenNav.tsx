@@ -31,6 +31,7 @@ import {
   Package,
   Users,
   Bell,
+  Star,
   BookOpen,
   Clock,
   CalendarClock,
@@ -162,6 +163,7 @@ export function KitchenNav(_: KitchenNavProps = {}) {
         defaultOpen: true,
         footerTreatment: true,
         items: [
+          { title: "Reviews", href: "/team-portal/kitchen/reviews", icon: Star, description: "Client ratings and feedback" },
           {
             title: "Notifications",
             href: "/team-portal/kitchen/notifications",

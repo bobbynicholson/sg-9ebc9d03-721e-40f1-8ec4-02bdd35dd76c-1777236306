@@ -11,7 +11,7 @@ import { useTenantHref } from "@/lib/tenantUrl";
 import { cn } from "@/lib/utils";
 import type { DiaryEntry } from "@/lib/quoteDiarySignal";
 import type { EventCapacitySettings } from "@/lib/eventCapacity";
-import { isBookedPlanningOrder, pipelineCapacity, summarizePipelineDay, type PipelineEntry, type PipelineDay, type PlanningOrder } from "@/lib/quotes/quotePipeline";
+import { isActivePlanningOrder, isBookedPlanningOrder, pipelineCapacity, summarizePipelineDay, type PipelineEntry, type PipelineDay, type PlanningOrder } from "@/lib/quotes/quotePipeline";
 import { PLANNING_MODES, planningWeek, shiftPlanningDate, type Opportunity, type OptimizationPlan, type PlanningAssumptions, type PlanningMode } from "@/lib/quotes/quoteOptimization";
 import type { QuoteModelReview } from "@/lib/quotes/quoteOptimizationReview";
 
@@ -361,7 +361,7 @@ function OpportunityRows({ opportunities, selected, plan, pinnedIds, excludedIds
   </section>;
 }
 
-export default function QuotePipelineBoard({ entries, orders, undatedEntries, commitments, capacity, opportunities, selected, plan, assumptions, mode, selectedDate, start, end,
+export default function QuotePipelineBoard({ entries, orders: sourceOrders, undatedEntries, commitments, capacity, opportunities, selected, plan, assumptions, mode, selectedDate, start, end,
   onSelectDate, onTogglePin, onToggleExclude, pinnedIds, excludedIds, costOverrides, onCostOverrideChange, currencyCode, compactMoney, money, reasonFor,
   review, reviewTotal, reviewLoading, reviewError, canExplain, onExplainDate, onRefresh, refreshing, onReleaseAll,
 }: {
@@ -374,6 +374,7 @@ export default function QuotePipelineBoard({ entries, orders, undatedEntries, co
   canExplain: boolean; onExplainDate: () => void;
   onRefresh: () => void; refreshing: boolean; onReleaseAll: () => void;
 }) {
+  const orders = sourceOrders.filter(isActivePlanningOrder);
   const { withSlug } = useTenantHref();
   const [calendarMonth, setCalendarMonth] = useState(`${selectedDate.slice(0, 7)}-01`);
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);

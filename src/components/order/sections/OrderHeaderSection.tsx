@@ -22,6 +22,10 @@ import { CollapsibleSection } from "./CollapsibleSection";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { visibleDocumentNote } from "@/lib/visibleDocumentNote";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTenantHref } from "@/lib/tenantUrl";
+import { canAccessRoute } from "@/lib/authGuards";
+import { UserRole } from "@/types/app";
 import {
   Calendar as CalendarIcon, Clock, MapPin, Users, User, Mail, Phone, FileText,
   Building2, History as HistoryIcon, FileSignature, Package as PackageIcon, Sparkles, AlertTriangle, Repeat,
@@ -97,6 +101,9 @@ interface RegionLink {
 }
 
 export function OrderHeaderSection({ order, defaultOpen, forceOpen, underDocumentHeader = false, inSidePanel = false }: Props) {
+  const { user, activeRole } = useAuth();
+  const { withSlug } = useTenantHref();
+  const role = (activeRole || user?.active_role || user?.role) as UserRole;
   const specialInstructions = visibleDocumentNote(order.special_instructions);
   const kitchenInstructions = visibleDocumentNote(order.kitchen_instructions);
 
@@ -241,9 +248,9 @@ export function OrderHeaderSection({ order, defaultOpen, forceOpen, underDocumen
               Repeat ({history.order_count} orders)
             </span>
           )}
-          {quote && (
+          {quote && canAccessRoute(role, `/admin/quotes/${quote.id}`) && (
             <a
-              href={`/admin/quotes/${quote.id}`}
+              href={withSlug(`/admin/quotes/${quote.id}`)}
               className="inline-flex items-center gap-1 text-[11px] bg-blue-50 text-blue-800 border border-blue-200 rounded-full px-2 py-0.5 hover:bg-blue-100"
               title="Open source quote"
             >

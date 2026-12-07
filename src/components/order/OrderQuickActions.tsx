@@ -53,10 +53,10 @@ interface Props {
 }
 
 export function OrderQuickActions({ order, onJumpToService }: Props) {
-  const { user } = useAuth();
+  const { user, activeRole } = useAuth();
   const { toast } = useToast();
   const { withSlug } = useTenantHref();
-  const canSee = canSeeOtherStaffPay(user?.role as UserRole | undefined);
+  const canSee = canSeeOtherStaffPay((activeRole || user?.active_role || user?.role) as UserRole | undefined);
 
   if (!canSee) return null;
 

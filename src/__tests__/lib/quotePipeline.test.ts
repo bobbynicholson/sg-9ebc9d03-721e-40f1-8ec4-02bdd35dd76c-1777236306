@@ -1,5 +1,5 @@
 import type { Quote } from "@/types";
-import { buildQuotePipeline, pipelineCapacity, summarizePipelineDay, type PlanningLead, type PlanningOrder } from "@/lib/quotes/quotePipeline";
+import { buildQuotePipeline, isActivePlanningOrder, pipelineCapacity, summarizePipelineDay, type PlanningLead, type PlanningOrder } from "@/lib/quotes/quotePipeline";
 import type { Opportunity } from "@/lib/quotes/quoteOptimization";
 const date = "2026-11-14";
 const lead = (id: string, changes = {}): PlanningLead => ({ id, client_name: `Client ${id}`, contact_name: `Client ${id}`,
@@ -47,9 +47,36 @@ test("accepted quote bookings remain visible across regions", () => {
     commitments: [{ kind: "accepted_quote", date, sourceId: "accepted", label: "Client", guests: 50 }], regionId: "selected-region" });
   expect(rows).toHaveLength(1); expect(rows[0].state).toBe("accepted");
 });
-test("cancelled converted bookings remain closed and do not resurrect their old lead", () => {
+test("cancelled converted bookings leave the scanner without resurrecting their old lead", () => {
   const rows = build({ leads: [lead("a")], quotes: [quote("q", { lead_id: "a", status: "accepted", converted_to_order_id: "o" })], orders: [order("o", { quote_id: "q", status: "cancelled" })] });
-  expect(rows).toHaveLength(1); expect(rows[0].state).toBe("closed");
+  expect(rows).toHaveLength(0);
+});
+
+test.each(["cancelled", "canceled", "rejected"])("%s orders are excluded from scanner orders and counts", (status) => {
+  const cancelled = order("closed", { status });
+  expect(isActivePlanningOrder(cancelled)).toBe(false);
+  const rows = build({ orders: [cancelled, order("active")] });
+  expect(rows.map((row) => row.key)).toEqual(["order:active"]);
+  expect(summarizePipelineDay(rows, date)).toMatchObject({ accepted: 1, closed: 0, review: 0 });
+});
+
+test("reverse quote links and direct source leads stay hidden after cancellation", () => {
+  const rows = build({ leads: [lead("quoted"), lead("direct", { source_order_id: "o" })],
+    quotes: [quote("q", { lead_id: "quoted", status: "accepted" })],
+    orders: [order("o", { quote_id: "q", status: "cancelled" })] });
+  expect(rows).toEqual([]);
+});
+
+test("deleted orders and their linked enquiries stay out of the scanner", () => {
+  const deleted = order("o", { quote_id: "q", deleted_at: "2026-11-10T12:00:00Z" });
+  expect(isActivePlanningOrder(deleted)).toBe(false);
+  expect(build({ leads: [lead("a")], quotes: [quote("q", { lead_id: "a", converted_to_order_id: "o" })],
+    orders: [deleted] })).toEqual([]);
+});
+
+test.each(["pending", "confirmed", "completed"])("%s orders remain visible in the scanner", (status) => {
+  expect(isActivePlanningOrder(order("o", { status }))).toBe(true);
+  expect(build({ orders: [order("o", { status })] })).toHaveLength(1);
 });
 test("a moved order owns the date; its stale lead and quote do not create old-date demand", () => {
   const rows = build({ leads: [lead("a")], quotes: [quote("q", { lead_id: "a", status: "accepted", converted_to_order_id: "o" })], orders: [order("o", { quote_id: "q", event_date: "2027-01-01" })] });

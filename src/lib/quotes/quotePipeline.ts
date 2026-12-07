@@ -39,6 +39,9 @@ const bookedStatuses = new Set<string>(BOOKED_ORDER_STATUSES);
 const closedOrders = new Set(["cancelled", "canceled", "rejected"]);
 const closedQuotes = new Set(["rejected", "expired", "lost", "cancelled", "canceled"]);
 const amount = (value: unknown) => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
+export function isActivePlanningOrder(order: PlanningOrder): boolean {
+  return !order.deleted_at && !closedOrders.has(order.status);
+}
 export function isBookedPlanningOrder(order: PlanningOrder): boolean {
   return !order.deleted_at && bookedStatuses.has(order.status);
 }
@@ -152,7 +155,10 @@ export function buildQuotePipeline({ leads, quotes, orders, commitments, opportu
         ...(["won", "converted"].includes(String(lead.status)) ? ["Marked won, but no accepted booking has been verified."] : [])] };
     rows.set(row.key, row);
   }
-  const result = [...rows.values()].filter((row) => (!row.date || (row.date >= start && row.date <= end))
+  // Resolve and attach linked enquiries first so removing a cancelled order
+  // cannot resurrect its original lead or quote as a new opportunity.
+  const result = [...rows.values()].filter((row) => (!row.order || isActivePlanningOrder(row.order))
+    && (!row.date || (row.date >= start && row.date <= end))
     && (!regionId || row.regionId === regionId || (row.state === "accepted" && !row.order)))
     .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.label.localeCompare(b.label));
   // A matching contact/date is a review cue, not proof that two separately

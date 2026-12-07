@@ -1,4 +1,5 @@
 import type { ChatNavigationRef } from "./navigation";
+import { REVIEW_PORTALS } from "@/lib/reviewAccess";
 import { AUTOMATED_EMAIL_SECTIONS, automatedEmailControlId, automatedEmailCategoryId, automatedEmailNavigationRef, automatedEmailKeywords } from "@/lib/email/automatedEmailSections";
 
 // The page catalog is deliberately hand-written. A route tells the assistant
@@ -101,6 +102,8 @@ export const PAGE_NAVIGATION_REFS: ChatNavigationRef[] = [
   page("admin.white-label", "White label", "/admin/white-label", "Configure customer-facing brand and white-label settings", ["white label", "branding", "brand settings"], ADMIN),
   page("admin.hr-solutions", "Staff overview", "/admin/hr-solutions", "Review team membership, invitations, and payroll hours", ["staff overview", "team overview", "invitations", "hr", "human resources"], ADMIN),
   page("admin.reviews", "Reviews", "/admin/reviews", "Review customer feedback and published reviews", ["reviews", "customer reviews", "ratings"], ADMIN),
+  ...REVIEW_PORTALS.map(({ portal, roles }) => page(`${portal}.reviews`, "Reviews", `/team-portal/${portal}/reviews`,
+    "Read customer ratings and feedback on orders", ["reviews", "customer reviews", "ratings", "feedback"], roles)),
   page("admin.tax-purchases", "Tax and purchases", "/admin/tax-purchases", "Review purchase tax information and tax-ready records", ["tax purchases", "purchase tax", "vat purchases"], FINANCE),
   page("admin.outsource-providers", "Outsource providers", "/admin/outsource-providers", "Manage external service providers used for event fulfilment", ["outsource providers", "external providers", "hire in providers"], ADMIN),
   page("admin.onboarding", "Onboarding", "/admin/onboarding", "Set up company data, clients, and initial operating configuration", ["onboarding", "setup", "company setup"], ADMIN),

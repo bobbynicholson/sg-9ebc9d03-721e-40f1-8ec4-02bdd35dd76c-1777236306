@@ -51,6 +51,7 @@ import {
   CalendarClock,
   Clock,
   Bell,
+  Star,
   Settings,
   Users,
 } from "lucide-react";
@@ -235,6 +236,7 @@ export function CleaningNav(_: CleaningNavProps = {}) {
         defaultOpen: true,
         footerTreatment: true,
         items: [
+          { title: "Reviews", href: "/team-portal/cleaning/reviews", icon: Star, description: "Client ratings and feedback" },
           {
             title: "Notifications",
             href: "/team-portal/cleaning/notifications",
