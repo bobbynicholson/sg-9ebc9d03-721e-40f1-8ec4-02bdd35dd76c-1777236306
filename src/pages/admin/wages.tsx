@@ -29,6 +29,9 @@ import {
 } from "recharts";
 import { Banknote, Calendar as CalendarIcon, Download, Users, ChefHat, Truck, TrendingUp, AlertTriangle, Trophy, Clock as ClockIcon, ArrowUp, ArrowDown, Pencil, ChevronDown, ChevronUp } from "lucide-react";
 import { AdminNav } from "@/components/admin/AdminNav";
+import { StaffLoginStatusBadge } from "@/components/admin/StaffLoginStatusBadge";
+import { WageMetricCard } from "@/components/admin/WageMetricCard";
+import { EmptyState as SharedEmptyState } from "@/components/ui/empty-state";
 import { PortalShell, PortalHeader,
   PageWorkbench,
 } from "@/components/portal/ui";
@@ -1242,35 +1245,12 @@ function WageDashboardContent({
           {/* Headline tiles */}
           {isDriversTab ? (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-              <Card>
-                <CardContent className="p-3 sm:p-4">
-                  <div className="text-xs uppercase tracking-wider text-slate-500 mb-1">Hourly</div>
-                  <div className="text-lg font-bold text-slate-900 tabular-nums sm:text-xl">{fmtZAR(driverTotals.hourly)}</div>
-                  <div className="text-xs text-slate-500 mt-1">On-shift hours x rate</div>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-3 sm:p-4">
-                  <div className="text-xs uppercase tracking-wider text-slate-500 mb-1">Distance</div>
-                  <div className="text-lg font-bold text-slate-900 tabular-nums sm:text-xl">{fmtZAR(driverTotals.distance)}</div>
-                  <div className="text-xs text-slate-500 mt-1">Per-km on completed runs</div>
-                  {driverTotals.distancePayHeld > 0 && <div className="text-xs font-medium text-amber-800 mt-1">{fmtZAR(driverTotals.distancePayHeld)} held for route review</div>}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-3 sm:p-4">
-                  <div className="text-xs uppercase tracking-wider text-slate-500 mb-1">Callouts</div>
-                  <div className="text-lg font-bold text-slate-900 tabular-nums sm:text-xl">{fmtZAR(driverTotals.callout)}</div>
-                  <div className="text-xs text-slate-500 mt-1">Flat fee per dispatch</div>
-                </CardContent>
-              </Card>
-              <Card className="bg-brand-primary/10">
-                <CardContent className="p-3 sm:p-4">
-                  <div className="text-xs uppercase tracking-wider text-brand-primary mb-1">Gross earned</div>
-                  <div className="text-lg font-bold text-brand-primary tabular-nums sm:text-xl">{fmtZAR(driverTotals.combined)}</div>
-                  <div className="text-xs text-brand-primary mt-1">{driverRows.length} driver{driverRows.length === 1 ? "" : "s"}</div>
-                </CardContent>
-              </Card>
+              <WageMetricCard label="Hourly" value={fmtZAR(driverTotals.hourly)} detail="On-shift hours x rate" />
+              <WageMetricCard label="Distance" value={fmtZAR(driverTotals.distance)} detail="Per-km on completed runs">
+                {driverTotals.distancePayHeld > 0 && <div className="mt-1 text-xs font-medium text-amber-800">{fmtZAR(driverTotals.distancePayHeld)} held for route review</div>}
+              </WageMetricCard>
+              <WageMetricCard label="Callouts" value={fmtZAR(driverTotals.callout)} detail="Flat fee per dispatch" />
+              <WageMetricCard label="Gross earned" value={fmtZAR(driverTotals.combined)} detail={`${driverRows.length} driver${driverRows.length === 1 ? "" : "s"}`} tone="brand" />
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 mb-5 md:grid-cols-3">
@@ -1355,20 +1335,8 @@ function WageDashboardContent({
           )}
 
           <div className="grid grid-cols-2 gap-3 mb-5 md:grid-cols-3">
-            <Card>
-              <CardContent className="p-3 sm:p-4">
-                <div className="text-xs uppercase tracking-wider text-emerald-700 mb-1">Paid for this period</div>
-                <div className="text-lg font-bold text-emerald-800 tabular-nums sm:text-xl">{fmtZAR(periodPaymentSummary.paid)}</div>
-                <div className="text-xs text-slate-500 mt-1">Matched to recorded earning dates</div>
-              </CardContent>
-            </Card>
-            <Card className={periodPaymentSummary.balance < 0 ? "border-amber-300 bg-amber-50" : ""}>
-              <CardContent className="p-3 sm:p-4">
-                <div className="text-xs uppercase tracking-wider text-slate-600 mb-1">Balance after payments</div>
-                <div className={`text-lg font-bold tabular-nums sm:text-xl ${periodPaymentSummary.balance < 0 ? "text-amber-800" : "text-slate-900"}`}>{fmtZAR(periodPaymentSummary.balance)}</div>
-                <div className="text-xs text-slate-500 mt-1">Gross earned minus period-matched payments</div>
-              </CardContent>
-            </Card>
+            <WageMetricCard label="Paid for this period" value={fmtZAR(periodPaymentSummary.paid)} detail="Matched to recorded earning dates" tone="paid" />
+            <WageMetricCard label="Balance after payments" value={fmtZAR(periodPaymentSummary.balance)} detail="Gross earned minus period-matched payments" tone={periodPaymentSummary.balance < 0 ? "amber" : "default"} />
             {(periodPaymentSummary.overlapping || periodPaymentSummary.partial) && <Card className="border-amber-300 bg-amber-50"><CardContent className="p-3 text-xs leading-5 text-amber-900">{periodPaymentSummary.overlapping && "Some paid settlement periods overlap. "}{periodPaymentSummary.partial && "A payment covers only part of this selected range and is not netted into the balance. "}Review those periods before relying on the remaining balance.</CardContent></Card>}
           </div>
 
@@ -1514,7 +1482,7 @@ function WageDashboardContent({
           ) : activeLoadError ? (
             <WageLoadError message={activeLoadError} onRetry={() => setReloadTick((n) => n + 1)} />
           ) : hasNoData ? (
-            <EmptyState department="all" />
+            <WageEmptyState department="all" />
           ) : (
             <div className="space-y-8">
               <section aria-labelledby="wages-paid-heading" className="space-y-3">
@@ -1670,19 +1638,17 @@ function WageLoadError({ message, onRetry }: { message: string; onRetry: () => v
   );
 }
 
-function EmptyState({ department }: { department: DepartmentKey }) {
+function WageEmptyState({ department }: { department: DepartmentKey }) {
   const Icon = department === "drivers" ? Truck : ChefHat;
   return (
     <Card className="border-2 border-dashed">
-      <CardContent className="py-16 text-center">
-        <Icon className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-        <p className="text-slate-700 font-medium">No wages recorded in this period</p>
-        <p className="text-sm text-slate-500 mt-1">
-          {department === "drivers"
-            ? "Pay will appear here when driver shifts and completed deliveries are recorded."
-            : "Add team members or widen the date range to see earnings here."}
-        </p>
-      </CardContent>
+      <SharedEmptyState
+        icon={Icon}
+        title="No wages recorded in this period"
+        description={department === "drivers"
+          ? "Pay will appear here when driver shifts and completed deliveries are recorded."
+          : "Add team members or widen the date range to see earnings here."}
+      />
     </Card>
   );
 }
@@ -1782,7 +1748,7 @@ function KitchenSummaryView({
                             {deptChipText(r.departments)}
                           </Badge>
                         )}
-                        {r.role_title && <span>{r.role_title}</span>}{r.login_status === "none" && <Badge variant="outline" className="border-sky-200 bg-sky-50 text-xs text-sky-800">No login · roster tracked</Badge>}{r.login_status === "unlinked" && <Badge variant="outline" className="border-amber-200 bg-amber-50 text-xs text-amber-800">Profile unlinked</Badge>}{r.login_status === "ambiguous" && <Badge variant="outline" className="border-rose-200 bg-rose-50 text-xs text-rose-800">Email shared · review identity</Badge>}
+                        {r.role_title && <span>{r.role_title}</span>}<StaffLoginStatusBadge status={r.login_status} />
                       </div>
                     </div>
                   </div>
@@ -1978,7 +1944,7 @@ function KitchenByPersonTable({
     return next;
   });
   if (rows.length === 0) {
-    return <EmptyState department={"all"} />;
+    return <WageEmptyState department={"all"} />;
   }
   const totalPaid = rows.reduce((sum, row) => sum + paidForEarningPeriod(paidRecords, {
     from: rangeFrom, to: rangeTo, staffName: row.full_name, primarySource: "Kitchen payslip",
@@ -2003,7 +1969,7 @@ function KitchenByPersonTable({
                       <p className="break-words text-sm font-semibold text-slate-900">{r.full_name}</p>
                       <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-xs text-slate-600">
                         {r.departments?.length ? <Badge variant="outline" className="text-xs">{deptChipText(r.departments)}</Badge> : null}
-                        {r.role_title && <span className="break-words">{r.role_title}</span>}{r.login_status === "none" && <Badge variant="outline" className="border-sky-200 bg-sky-50 text-xs text-sky-800">No login · roster tracked</Badge>}{r.login_status === "unlinked" && <Badge variant="outline" className="border-amber-200 bg-amber-50 text-xs text-amber-800">Profile unlinked</Badge>}{r.login_status === "ambiguous" && <Badge variant="outline" className="border-rose-200 bg-rose-50 text-xs text-rose-800">Email shared · review identity</Badge>}
+                        {r.role_title && <span className="break-words">{r.role_title}</span>}<StaffLoginStatusBadge status={r.login_status} />
                         {r.open_shift && <Badge variant="outline" className="border-amber-200 bg-amber-50 text-xs text-amber-800">On shift</Badge>}
                       </div>
                     </div>
@@ -2079,7 +2045,7 @@ function KitchenByPersonTable({
                                 {deptChipText(r.departments)}
                               </Badge>
                             )}
-                            {r.role_title && <span>{r.role_title}</span>}{r.login_status === "none" && <Badge variant="outline" className="border-sky-200 bg-sky-50 text-xs text-sky-800">No login · roster tracked</Badge>}{r.login_status === "unlinked" && <Badge variant="outline" className="border-amber-200 bg-amber-50 text-xs text-amber-800">Profile unlinked</Badge>}{r.login_status === "ambiguous" && <Badge variant="outline" className="border-rose-200 bg-rose-50 text-xs text-rose-800">Email shared · review identity</Badge>}
+                            {r.role_title && <span>{r.role_title}</span>}<StaffLoginStatusBadge status={r.login_status} />
                             {r.open_shift && (
                               <Badge variant="outline" className="bg-brand-primary/10 text-brand-primary border-brand-primary/20 text-xs px-1 py-0">On shift now</Badge>
                             )}
