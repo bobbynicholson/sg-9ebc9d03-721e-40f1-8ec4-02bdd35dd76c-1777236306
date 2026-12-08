@@ -215,7 +215,7 @@ export async function getDriverTripDistance(
       if (page === 19) truncated = true;
     }
   }
-  const key = process.env.GOOGLE_ROADS_API_KEY || process.env.GOOGLE_MAPS_API_KEY;
+  const key = process.env.GOOGLE_ROADS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY;
   if (!key) {
     const raw = calculateDriverTripDistance(data, trip.startedAt, trip.endedAt);
     // A straight line between fixes is evidence of movement, not a measured road route.

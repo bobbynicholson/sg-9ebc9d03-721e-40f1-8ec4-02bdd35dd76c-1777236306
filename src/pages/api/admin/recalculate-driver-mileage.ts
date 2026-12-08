@@ -17,7 +17,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     || from > to || !Number.isInteger(page) || page < 0 || page > 10000) {
     return res.status(400).json({ error: "Choose a valid date range and page." });
   }
-  if (!process.env.GOOGLE_ROADS_API_KEY && !process.env.GOOGLE_MAPS_API_KEY) {
+  if (!process.env.GOOGLE_ROADS_API_KEY && !process.env.GOOGLE_MAPS_API_KEY && !process.env.GOOGLE_PLACES_API_KEY) {
     return res.status(503).json({ error: "Configure a server-side Google Maps key with Roads API access before recalculating mileage." });
   }
   try {
