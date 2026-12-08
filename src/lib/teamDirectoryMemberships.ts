@@ -44,6 +44,9 @@ export function mergeTeamDirectoryMemberships<T extends EmailProfile>(
 
     const linkedProfile = (member.linked_profile_id && profileById.get(member.linked_profile_id)) ||
       (member.email ? profileByEmail.get(member.email.trim().toLowerCase()) : undefined);
+    // A roster row tied to a removed or inactive login is not a new person.
+    // Historical shifts can still refer to it, but it must leave live teams.
+    if (member.linked_profile_id && !profileById.has(member.linked_profile_id)) continue;
     if (linkedProfile) {
       for (const department of departments) {
         const alreadyAssigned = mergedDepartmentRows.some((row) =>

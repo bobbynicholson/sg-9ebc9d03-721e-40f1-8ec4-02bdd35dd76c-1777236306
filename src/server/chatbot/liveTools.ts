@@ -1719,7 +1719,7 @@ export async function runLiveTool(db: any, identity: ChatIdentity, tool: LiveToo
     case "admin_invoices":
       return rows(db, "invoices", (q) => q.select("invoice_number, due_date, total_amount, amount_paid, balance_due, status, order_id").eq("company_id", companyId).is("deleted_at", null).order("due_date", { ascending: true }).limit(60));
     case "team_members": {
-      const members = await rows(db, "profiles", (q) => q.select("id, full_name, email, role, active_role, region_id, is_active").eq("company_id", companyId).order("full_name", { ascending: true }).limit(100));
+      const members = await rows(db, "profiles", (q) => q.select("id, full_name, email, role, active_role, region_id, is_active").eq("company_id", companyId).is("deleted_at", null).order("full_name", { ascending: true }).limit(100));
       // Company administrators can manage operational users, but owner
       // identity/private details are not part of their assistant context.
       return identity.role === "company_admin"

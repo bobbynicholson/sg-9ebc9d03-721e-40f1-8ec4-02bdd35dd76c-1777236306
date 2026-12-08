@@ -95,14 +95,16 @@ export const getAllFieldStaff = async (companyId: string) => {
   const { data, error } = await supabase
     .from('profiles')
     .select('*')
-    .eq('company_id', companyId);
+    .eq('company_id', companyId)
+    .eq('is_active', true)
+    .is('deleted_at', null);
   if (error) throw error;
   if (!data?.length) return [];
   const { data: departments, error: departmentsError } = await supabase.from("user_departments")
     .select("user_id, department, is_primary").in("user_id", data.map((profile) => profile.id));
   if (departmentsError) throw departmentsError;
   return data.map((profile) => ({ ...profile, field_roles: fieldStaffRoles(profile, (departments || []).filter((department) => department.user_id === profile.id)) }))
-    .filter((profile) => profile.is_active !== false && (profile.field_roles.driver || profile.field_roles.waiter));
+    .filter((profile) => !profile.deleted_at && profile.is_active === true && (profile.field_roles.driver || profile.field_roles.waiter));
 };
 
 const getAllDrivers = async (companyId: string) => (await getAllFieldStaff(companyId)).filter((profile) => profile.field_roles.driver);

@@ -118,15 +118,17 @@ export interface DeliveryPayLine {
   order_id: string;
   /** Distinguishes multiple driver-assigned sitting trips on one order. */
   line_id?: string;
+  assignment_id?: string | null;
   sitting_sequence?: number | null;
   /** Identifies whether distance came from route estimate, sitting allocation, or GPS. */
-  distance_source?: "order" | "booking_route_split" | "gps_actual";
+  distance_source?: "order" | "booking_route_split" | "gps_actual" | "admin_reviewed";
   gps_distance_km?: number | null;
   gps_trip_duration_minutes?: number | null;
   gps_distance_status?: "complete" | "partial" | "not_available" | string | null;
   gps_expected_distance_km?: number | null;
   gps_distance_review_required?: boolean;
   gps_distance_review_reason?: string | null;
+  gps_approved_distance_km?: number | null;
   /** Driver-portal restructure: human order number (ORD-xxxxxx) so
    *  the earnings page can render something a driver recognises
    *  instead of a UUID fragment. Optional - the bulk-totals path
@@ -420,7 +422,7 @@ export function calculateBceaShiftPay(
  * delivery_distance_km is stored as the ONE-WAY kitchen-to-venue
  * distance (matches what the operator sees on Google Maps). The
  * Phase 29 client-billing change moved the customer-side fee to
- * round-trip (distance * 2 * rate). Driver pay needs the same ×2
+ * round-trip (distance * 2 * rate). Driver pay needs the same Ã—2
  * because the driver actually drives both legs - otherwise the
  * tenant silently underpays half the kilometres while billing
  * the customer for the lot. distance_km on the receipt also
@@ -476,11 +478,12 @@ type DeliveryPaySource = {
   delivery_completed_at?: string | null;
   id: string;
   line_id?: string;
+  assignment_id?: string | null;
   order_number?: string | null;
   event_date?: string | null;
   event_name?: string | null;
   sitting_sequence?: number | null;
-  distance_source?: "order" | "booking_route_split" | "gps_actual";
+  distance_source?: "order" | "booking_route_split" | "gps_actual" | "admin_reviewed";
   delivery_distance_km: number;
   gps_distance_km?: number | null;
   gps_trip_duration_minutes?: number | null;
@@ -488,6 +491,7 @@ type DeliveryPaySource = {
   gps_expected_distance_km?: number | null;
   gps_distance_review_required?: boolean;
   gps_distance_review_reason?: string | null;
+  gps_approved_distance_km?: number | null;
   locked_distance_fee?: number | null;
   locked_base_fee?: number | null;
   locked_total?: number | null;
@@ -515,7 +519,9 @@ function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRat
   const expectedRoundTripKm = Number(source.gps_expected_distance_km);
   const gpsOverExpected = source.gps_distance_status === "complete"
     && isMaterialGpsRouteOverage(recordedGpsKm, expectedRoundTripKm);
-  const routeNeedsReview = !!source.gps_distance_review_required || gpsOverExpected;
+  const approvedKm = source.gps_approved_distance_km == null ? null : Number(source.gps_approved_distance_km);
+  const hasApproval = approvedKm != null && Number.isFinite(approvedKm) && approvedKm >= 0;
+  const routeNeedsReview = !hasApproval && (!!source.gps_distance_review_required || gpsOverExpected);
   // gps_expected_distance_km is stored as the round-trip route estimate.
   // A complete GPS trace can still be wrong (for example, repeated GPS
   // jumps that each look plausible on their own), so a flagged route must
@@ -529,8 +535,9 @@ function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRat
     event_date: source.event_date ?? null,
     event_name: source.event_name ?? null,
     line_id: source.line_id || source.id,
+    assignment_id: source.assignment_id || null,
     sitting_sequence: source.sitting_sequence ?? null,
-    distance_source: routeNeedsReview
+    distance_source: hasApproval ? "admin_reviewed" as const : routeNeedsReview
       ? source.sitting_sequence != null ? "booking_route_split" as const : "order" as const
       : source.gps_distance_status === "complete" && Number(source.gps_distance_km) > 0
         ? "gps_actual" as const
@@ -544,8 +551,10 @@ function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRat
       ?? (gpsOverExpected
         ? `GPS recorded ${recordedGpsKm.toFixed(1)} km against an estimated ${expectedRoundTripKm.toFixed(1)} km round trip. Review the route before approving settlement.`
         : null),
+    gps_approved_distance_km: hasApproval ? approvedKm : null,
   };
   const reviewRouteDistance = (line: DeliveryPayLine): DeliveryPayLine => {
+    if (hasApproval) return line;
     if (!needsDeliveryDistanceReview(line.distance_km, source.direct_distance_km)) return line;
     const heldPay = line.distance_pay;
     return {
@@ -569,7 +578,7 @@ function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRat
       && Number(source.locked_calculated_distance) > 0
       ? Number(source.locked_distance_fee) / Number(source.locked_calculated_distance)
       : rates.distance_rate_per_km;
-    const distanceKm = routeNeedsReview
+    const distanceKm = hasApproval ? approvedKm : routeNeedsReview
       ? reviewDistanceKm
       : hasCompleteGpsDistance
       ? Number(source.gps_distance_km)
@@ -652,6 +661,7 @@ function deliverySourceFromAssignment(row: any, order: any): DeliveryPaySource &
     delivery_completed_at: row.delivered_at || row.completed_at || null,
     id: order.id,
     line_id: row.id || order.id,
+    assignment_id: row.id || null,
     driver_id: row.driver_id,
     order_number: order.order_number ?? null,
     event_date: order.event_date ?? null,
@@ -667,6 +677,7 @@ function deliverySourceFromAssignment(row: any, order: any): DeliveryPaySource &
     gps_distance_status: row.gps_distance_status || "not_available",
     gps_distance_review_required: !!row.gps_distance_review_required,
     gps_distance_review_reason: row.gps_distance_review_reason ?? null,
+    gps_approved_distance_km: row.gps_approved_distance_km == null ? null : Number(row.gps_approved_distance_km),
   };
 }
 
@@ -781,7 +792,7 @@ async function listCompletedSittingDeliveries(
   if (opts.driverIds.length === 0) return [];
   const { data, error } = await (client as any)
     .from("driver_assignments")
-    .select("id,order_id,driver_id,service_sitting_id,delivered_at,completed_at,base_fee,distance_fee,total_earnings,calculated_distance,gps_distance_km,gps_trip_duration_minutes,gps_expected_distance_km,gps_distance_status,gps_distance_review_required,gps_distance_review_reason,sitting:service_sittings!driver_assignments_service_sitting_id_fkey(id,sequence_number,venue_lat,venue_lng),order:orders!driver_assignments_order_id_fkey(id,event_date,status,order_number,event_name,delivery_distance_km,region_id,dispatch_origin_lat,dispatch_origin_lng,venue_lat,venue_lng,quote:quotes!orders_quote_id_fkey(delivery_distance_km),service_sittings(id,sequence_number,status,venue_lat,venue_lng))")
+    .select("id,order_id,driver_id,service_sitting_id,delivered_at,completed_at,base_fee,distance_fee,total_earnings,calculated_distance,gps_distance_km,gps_trip_duration_minutes,gps_expected_distance_km,gps_distance_status,gps_distance_review_required,gps_distance_review_reason,gps_approved_distance_km,sitting:service_sittings!driver_assignments_service_sitting_id_fkey(id,sequence_number,venue_lat,venue_lng),order:orders!driver_assignments_order_id_fkey(id,event_date,status,order_number,event_name,delivery_distance_km,region_id,dispatch_origin_lat,dispatch_origin_lng,venue_lat,venue_lng,quote:quotes!orders_quote_id_fkey(delivery_distance_km),service_sittings(id,sequence_number,status,venue_lat,venue_lng))")
     .eq("company_id", opts.companyId)
     .in("driver_id", opts.driverIds)
     .eq("assignment_type", "delivery")
@@ -833,6 +844,7 @@ async function listCompletedSittingDeliveries(
     delivery_completed_at: row.delivered_at || row.completed_at || null,
     id: order.id,
     line_id: row.id,
+    assignment_id: row.id,
     driver_id: row.driver_id,
     order_number: order.order_number ?? null,
     event_date: order.event_date ?? null,
@@ -854,6 +866,7 @@ async function listCompletedSittingDeliveries(
     gps_distance_status: row.gps_distance_status || "not_available",
     gps_distance_review_required: !!row.gps_distance_review_required,
     gps_distance_review_reason: row.gps_distance_review_reason || null,
+    gps_approved_distance_km: row.gps_approved_distance_km == null ? null : Number(row.gps_approved_distance_km),
     locked_distance_fee: row.distance_fee ?? null,
     locked_base_fee: row.base_fee ?? null,
     locked_total: row.total_earnings ?? null,
@@ -1344,7 +1357,7 @@ export const driverPayService = {
         }>),
       (client as any)
         .from("driver_assignments")
-        .select("id, order_id, driver_id, status, delivered_at, completed_at, base_fee, distance_fee, total_earnings, calculated_distance, gps_distance_km, gps_trip_duration_minutes, gps_expected_distance_km, gps_distance_status, gps_distance_review_required, gps_distance_review_reason, order:orders!driver_assignments_order_id_fkey(id, event_date, order_number, event_name, status, delivered_at, completed_at, deleted_at, delivery_distance_km, region_id, dispatch_origin_lat, dispatch_origin_lng, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km))")
+        .select("id, order_id, driver_id, status, delivered_at, completed_at, base_fee, distance_fee, total_earnings, calculated_distance, gps_distance_km, gps_trip_duration_minutes, gps_expected_distance_km, gps_distance_status, gps_distance_review_required, gps_distance_review_reason,gps_approved_distance_km, order:orders!driver_assignments_order_id_fkey(id, event_date, order_number, event_name, status, delivered_at, completed_at, deleted_at, delivery_distance_km, region_id, dispatch_origin_lat, dispatch_origin_lng, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km))")
         .eq("company_id", opts.companyId)
         .in("driver_id", opts.driverIds)
         .eq("assignment_type", "delivery")
@@ -1713,6 +1726,7 @@ export const driverPayService = {
       const gpsDistance = await getDriverTripDistance(client, {
         shiftId: (openShift as any).id,
         driverId: opts.driverId,
+        orderId: opts.orderId,
         startedAt: startIso,
         endedAt: nowIso,
       });
@@ -1883,7 +1897,7 @@ export const driverPayService = {
         .lte("event_date", opts.range.to),
       (client as any)
         .from("driver_assignments")
-        .select("id, order_id, driver_id, status, delivered_at, completed_at, base_fee, distance_fee, total_earnings, calculated_distance, gps_distance_km, gps_trip_duration_minutes, gps_expected_distance_km, gps_distance_status, gps_distance_review_required, gps_distance_review_reason, order:orders!driver_assignments_order_id_fkey(id, event_date, order_number, event_name, status, delivered_at, completed_at, deleted_at, delivery_distance_km, region_id, dispatch_origin_lat, dispatch_origin_lng, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km))")
+        .select("id, order_id, driver_id, status, delivered_at, completed_at, base_fee, distance_fee, total_earnings, calculated_distance, gps_distance_km, gps_trip_duration_minutes, gps_expected_distance_km, gps_distance_status, gps_distance_review_required, gps_distance_review_reason,gps_approved_distance_km, order:orders!driver_assignments_order_id_fkey(id, event_date, order_number, event_name, status, delivered_at, completed_at, deleted_at, delivery_distance_km, region_id, dispatch_origin_lat, dispatch_origin_lng, venue_lat, venue_lng, quote:quotes!orders_quote_id_fkey(delivery_distance_km))")
         .eq("company_id", opts.companyId)
         .eq("driver_id", opts.driverId)
         .eq("assignment_type", "delivery")

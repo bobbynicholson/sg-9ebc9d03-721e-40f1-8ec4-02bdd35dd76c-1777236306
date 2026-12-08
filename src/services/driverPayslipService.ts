@@ -482,7 +482,9 @@ export const driverPayslipService = {
         const timer = delivery.gps_trip_duration_minutes == null
           ? ""
           : `\nTimer ${Math.floor(delivery.gps_trip_duration_minutes / 60)}h ${delivery.gps_trip_duration_minutes % 60}m`;
-        const gpsLabel = delivery.distance_source === "gps_actual"
+        const gpsLabel = delivery.distance_source === "admin_reviewed"
+          ? "\nAdmin approved mileage"
+          : delivery.distance_source === "gps_actual"
           ? "\nGPS actual"
           : delivery.gps_distance_status === "partial"
             ? `\nGPS partial${delivery.gps_distance_km == null ? "" : ` ${delivery.gps_distance_km.toFixed(2)} km captured`}; estimate used`

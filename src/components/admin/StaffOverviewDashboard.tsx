@@ -143,10 +143,10 @@ function StaffOverviewDashboard() {
       setError(null);
       try {
         const driverProfilesQuery = canSeePayroll
-          ? supabase.from("profiles").select("id, full_name, email, hourly_rate, distance_rate_per_km, base_callout_fee").eq("company_id", companyId).eq("role", "driver")
+          ? supabase.from("profiles").select("id, full_name, email, hourly_rate, distance_rate_per_km, base_callout_fee").eq("company_id", companyId).eq("role", "driver").is("deleted_at", null)
           : Promise.resolve({ data: [], error: null });
         const [profileResult, directoryResult, departmentResult, inviteCountResult, inviteRowsResult, driverProfilesResult, kitchenWages] = await Promise.all([
-          supabase.from("profiles").select("id, email, role, active_role, is_active").eq("company_id", companyId),
+          supabase.from("profiles").select("id, email, role, active_role, is_active").eq("company_id", companyId).is("deleted_at", null),
           supabase.from("kitchen_staff_members").select("id, linked_profile_id, email, departments").eq("company_id", companyId).eq("is_active", true).is("deleted_at", null),
           supabase.from("user_departments").select("user_id, department, is_primary"),
           supabase.from("staff_invitations").select("id", { count: "exact", head: true }).eq("company_id", companyId).eq("status", "pending"),

@@ -955,11 +955,11 @@ export const kitchenStaffService = {
     const endDate = new Date(new Date(toISO).getTime() - 1);
     const monthFraction = monthlySalaryFraction(toLocalISO(new Date(fromISO)), toLocalISO(endDate));
 
-    // Include every roster member, even if they have no shifts in this
-    // range. This keeps no-login tablet staff visible on the Wages page
-    // without adding anything to the period totals.
+    // Active roster members appear even without shifts. Archived members
+    // appear only when their recorded work falls in the selected period.
+    // Otherwise a removed monthly employee would keep accruing salary.
     for (const s of staff) {
-      if (!buckets.has(s.id)) {
+      if (s.is_active && !buckets.has(s.id)) {
         buckets.set(s.id, seedFor(s.id));
       }
     }

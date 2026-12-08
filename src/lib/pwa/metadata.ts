@@ -11,7 +11,7 @@ export type PwaBranding = {
 // phone's status/address bar.
 export const PWA_THEME_COLOR = "#ffffff";
 export const PWA_BACKGROUND_COLOR = "#ffffff";
-export const CATERINGMS_ICON_REVISION = "20261118-3";
+export const CATERINGMS_ICON_REVISION = "20261208-1";
 
 export const isCompanySlug = (value: unknown): value is string =>
   typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,99}$/.test(value);

@@ -260,7 +260,8 @@ function TeamsIndexPage() {
         supabase
           .from("profiles")
           .select("id, email, role, active_role, is_active")
-          .eq("company_id", companyId),
+          .eq("company_id", companyId)
+          .is("deleted_at", null),
         supabase
           .from("kitchen_duty_shifts")
           .select("id, staff_id, shift_start, is_active")
@@ -1378,6 +1379,7 @@ function BroadcastDialog({
         .from("profiles")
         .select("id, full_name, phone_number, whatsapp_opt_in, role, active_role, is_active")
         .eq("company_id", companyId)
+        .is("deleted_at", null)
         .not("phone_number", "is", null);
       if (rosterErr) {
         if (!cancelled) {

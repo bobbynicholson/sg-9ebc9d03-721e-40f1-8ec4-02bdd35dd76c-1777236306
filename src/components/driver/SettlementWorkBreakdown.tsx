@@ -7,7 +7,7 @@ export function SettlementWorkBreakdown({ summary }: { summary: DriverPaySummary
   const waiterHours = shifts.filter(shift => shift.role === "waiter").reduce((sum, shift) => sum + shift.hours, 0);
   const deliveries = summary.deliveries.filter(delivery => !delivery.route_distance_review_required);
   const km = deliveries.reduce((sum, delivery) => sum + delivery.distance_km, 0);
-  const hasEstimates = deliveries.some(delivery => delivery.distance_km > 0 && delivery.distance_source !== "gps_actual");
+  const hasEstimates = deliveries.some(delivery => delivery.distance_km > 0 && !["gps_actual", "admin_reviewed"].includes(delivery.distance_source || ""));
   return <div className="mb-4 border-b border-slate-200 pb-4 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-300">
     <dl className="flex flex-wrap gap-x-8 gap-y-3 tabular-nums">
       <div><dt>Total worked time</dt><dd className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{formatWorkDuration(driverHours + waiterHours)}</dd></div>

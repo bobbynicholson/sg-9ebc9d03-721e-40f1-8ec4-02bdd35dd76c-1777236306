@@ -211,6 +211,8 @@ export interface AvailabilityRequirements {
   /** Exclude a specific booking when re-checking availability for an
    *  order being reassigned (don't count its own current claim). */
   ignoreBookingForOrderId?: string | null;
+  /** Manual dispatch can show booked vehicles for an explicit override. */
+  allowBookedVehicles?: boolean;
 }
 
 export interface AvailabilityResult {
@@ -223,6 +225,7 @@ export interface AvailabilityResult {
   warnings: string[];
   /** True when the vehicle is owned by a specific driver. */
   driverOwned: boolean;
+  overlappingBookings: number;
 }
 
 export const vehicleService = {
@@ -705,16 +708,20 @@ export const vehicleService = {
     bookedFrom: Date;
     bookedUntil: Date;
     notes?: string | null;
+    preserveVehicleId?: string | null;
   }): Promise<VehicleBooking | null> {
     // Soft-cancel any existing planned booking for this order so a
     // reassign doesn't leave the old vehicle locked. We don't touch
     // 'completed' or 'on_route' bookings - they're history.
-    await supabase
+    let cancelQuery = supabase
       .from("vehicle_bookings")
       .update({ status: "cancelled", updated_at: new Date().toISOString() })
       .eq("company_id", args.companyId)
       .eq("order_id", args.orderId)
       .eq("status", "planned");
+    if (args.preserveVehicleId) cancelQuery = cancelQuery.neq("vehicle_id", args.preserveVehicleId);
+    const { error: cancelError } = await cancelQuery;
+    if (cancelError) throw cancelError;
 
     const { data, error } = await supabase
       .from("vehicle_bookings")
@@ -735,11 +742,12 @@ export const vehicleService = {
   },
 
   async cancelBookingsForOrder(orderId: string): Promise<void> {
-    await supabase
+    const { error } = await supabase
       .from("vehicle_bookings")
       .update({ status: "cancelled", updated_at: new Date().toISOString() })
       .eq("order_id", orderId)
       .in("status", ["planned", "on_route"]);
+    if (error) throw error;
   },
 
   // ── Utilisation ──────────────────────────────────────────────────
@@ -852,23 +860,28 @@ export const vehicleService = {
       .in("status", ["planned", "on_route"])
       .lte("booked_from", req.bookedUntil)
       .gte("booked_until", req.bookedFrom);
-    if (clashesErr) console.error("[vehicleService/findAvailableVehicles] vehicle_bookings clash lookup failed:", clashesErr);
+    if (clashesErr) throw clashesErr;
 
-    const blocked = new Set<string>();
+    const overlappingBookings = new Map<string, number>();
     for (const c of (clashes || [])) {
       // If we're re-checking the order's own booking, ignore its claim.
       if (req.ignoreBookingForOrderId && c.order_id === req.ignoreBookingForOrderId) continue;
-      blocked.add(c.vehicle_id);
+      overlappingBookings.set(c.vehicle_id, (overlappingBookings.get(c.vehicle_id) || 0) + 1);
     }
 
     const out: AvailabilityResult[] = [];
     for (const v of fleet) {
       if (!v.is_active) continue;
-      if (blocked.has(v.id)) continue;
+      const overlapCount = overlappingBookings.get(v.id) || 0;
+      if (overlapCount && !req.allowBookedVehicles) continue;
 
       const reasons: string[] = [];
       const warnings: string[] = [];
       let score = 0;
+      if (overlapCount) {
+        warnings.push(`Booked on ${overlapCount} other order${overlapCount === 1 ? "" : "s"} during this window. Check the run times before assigning it again.`);
+        score -= 10;
+      }
 
       // Hard filters first.
       if (req.requiresRefrigeration && !v.refrigerated) {
@@ -926,6 +939,7 @@ export const vehicleService = {
         reasons,
         warnings,
         driverOwned: v.owner_kind === "driver",
+        overlappingBookings: overlapCount,
       });
     }
 

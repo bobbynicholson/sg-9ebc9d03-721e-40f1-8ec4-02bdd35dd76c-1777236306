@@ -178,6 +178,7 @@ export default function UserManagementPage() {
           supabase
             .from("profiles")
             .select("id, email, full_name, role, company_id, company_slug, email_verified, created_at")
+            .is("deleted_at", null)
             .order("created_at", { ascending: false }),
           supabase.from("companies").select("id, company_name, slug"),
         ]);

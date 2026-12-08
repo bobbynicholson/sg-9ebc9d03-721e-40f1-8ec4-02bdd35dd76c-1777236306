@@ -108,6 +108,7 @@ export const userManagementService = {
         .from("profiles")
         .select("*")
         .eq("company_id", companyId)
+        .is("deleted_at", null)
         .order("created_at", { ascending: false });
 
       if (opts?.excludeRoles && opts.excludeRoles.length > 0) {

@@ -14,7 +14,7 @@ async function readScheduleSnapshot(db: any, orderId: string, companyId: string)
     const [assignments, sittings] = await Promise.all([
       db.from("driver_assignments").select("service_sitting_id,driver_id,assignment_type,status,scheduled_for")
         .eq("order_id", orderId).eq("company_id", companyId),
-      db.from("service_sittings").select("id,sequence_number,guest_count,service_time,venue_name,venue_address,venue_lat,venue_lng,dispatch_time,return_date,return_time")
+      db.from("service_sittings").select("id,sequence_number,guest_count,service_time,venue_name,venue_address,venue_lat,venue_lng,dispatch_time,return_date,return_time,return_required")
         .eq("order_id", orderId).eq("company_id", companyId),
     ]);
     if (assignments.error || sittings.error) return null;
@@ -99,8 +99,41 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!access.isAdmin) return res.status(403).json({ error: "Only an administrator can schedule these trips." });
   const id = String(req.query.id || "");
   if (!isUuid(id)) return res.status(400).json({ error: "Invalid booking." });
-  const sittings = req.body?.sittings;
-  const returnPlan = req.body?.returnPlan;
+  let sittings = req.body?.sittings;
+  let returnPlan = req.body?.returnPlan;
+  const preserveCollections = req.body?.preserveCollections === true;
+  let preservedSnapshot: ScheduleSnapshot | null = null;
+  if (preserveCollections) {
+    preservedSnapshot = await readScheduleSnapshot(access.db, id, access.companyId);
+    const savedOrder = await access.db.from("orders").select("equipment_return_plan,equipment_return_method")
+      .eq("id", id).eq("company_id", access.companyId).is("deleted_at", null).maybeSingle();
+    if (!preservedSnapshot || savedOrder.error || !savedOrder.data) {
+      return res.status(503).json({ error: "The saved collection assignment could not be verified. Reload before saving delivery changes." });
+    }
+    if (!Array.isArray(sittings) || sittings.some((row: any) => !preservedSnapshot!.sittings.some((saved: any) => saved.id === row.id))) {
+      return res.status(409).json({ error: "Configure new sittings and their equipment return plan in Collection assignment before assigning deliveries." });
+    }
+    const method = savedOrder.data.equipment_return_method;
+    returnPlan = method === "waiter" ? "on_site_return" : method === "none" ? "client_return"
+      : ["final_collection", "per_sitting_collection"].includes(savedOrder.data.equipment_return_plan)
+        ? savedOrder.data.equipment_return_plan
+        : preservedSnapshot.sittings.some((saved: any) => saved.return_required) ? "final_collection" : "client_return";
+    const collectionTrips = preservedSnapshot.assignments.filter((entry: any) => entry.assignment_type === "collection"
+      && !["cancelled", "rejected"].includes(entry.status));
+    if (collectionTrips.some((entry: any) => !entry.service_sitting_id)
+      || preservedSnapshot.sittings.some((saved: any) => new Set(collectionTrips
+        .filter((entry: any) => entry.service_sitting_id === saved.id && entry.scheduled_for)
+        .map((entry: any) => new Date(entry.scheduled_for).getTime())).size > 1)) {
+      return res.status(409).json({ error: "This booking has separate collection trip schedules. Update its sitting assignments in Collection assignment to keep every pickup time intact." });
+    }
+    sittings = sittings.map((row: any) => {
+      const saved = preservedSnapshot!.sittings.find((entry: any) => entry.id === row.id);
+      const drivers = preservedSnapshot!.assignments.filter((entry: any) => entry.service_sitting_id === row.id
+        && entry.assignment_type === "collection" && !["cancelled", "rejected"].includes(entry.status)).map((entry: any) => entry.driver_id).filter(Boolean);
+      return { ...row, returnDate: saved.return_date, returnTime: saved.return_time,
+        collectionDriverIds: [...new Set(drivers)], collectionDriverAutoDefault: false };
+    });
+  }
   const confirmDriverOverlap = req.body?.confirmDriverOverlap === true;
   const confirmActiveWork = req.body?.confirmActiveWork === true;
   const lastSequence = Array.isArray(sittings)
@@ -123,14 +156,14 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         return {
           ...safeRow,
           ...(confirmDriverOverlap ? { allowDriverOverlap: true } : {}),
-          collectionDriverIds: collectionRequired && collectionDriverIds.length === 0
+          collectionDriverIds: !preserveCollections && collectionRequired && collectionDriverIds.length === 0
             ? deliveryDriverIds
             : collectionDriverIds,
         };
       })
     : sittings;
   const editsPlan = Array.isArray(operations) && operations.some((row: any) => row.guest_count !== undefined || row.service_time !== undefined);
-  const scheduleBefore = await readScheduleSnapshot(access.db, id, access.companyId);
+  const scheduleBefore = preservedSnapshot || await readScheduleSnapshot(access.db, id, access.companyId);
   let tasks: unknown[] = [];
   if (editsPlan) {
     const plan = normaliseServiceSittings(operations.map((row: any) => ({ guestCount: row.guest_count, serviceTime: String(row.service_time || "").slice(0, 5), venueName: row.venue_name ?? row.venueName, venueAddress: row.venue_address ?? row.venueAddress, venueLat: row.venue_lat ?? row.venueLat, venueLng: row.venue_lng ?? row.venueLng, kitchenReadyTime: row.kitchenReadyTime, dispatchTime: row.dispatchTime })), operations.reduce((sum: number, row: any) => sum + Number(row.guest_count || 0), 0));

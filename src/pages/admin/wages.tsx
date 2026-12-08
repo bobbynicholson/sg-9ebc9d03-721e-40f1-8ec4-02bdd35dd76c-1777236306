@@ -524,6 +524,8 @@ function WageDashboardContent({
           hourly_rate: number | null;
           distance_rate_per_km: number | null;
           base_callout_fee: number | null;
+          is_active: boolean | null;
+          deleted_at: string | null;
         }>;
         const fromDate = toLocalISO(new Date(range.fromISO));
         const toDate = toLocalISO(new Date(new Date(range.toISO).getTime() - 1));
@@ -534,7 +536,11 @@ function WageDashboardContent({
           driverIds: driverList.map((d) => d.id),
           range: { from: fromDate, to: toDate },
         });
-        const rows: DriverPayRow[] = driverList.map((d) => {
+        const rows: DriverPayRow[] = driverList.filter((d) => {
+          const totals = bulk.get(d.id);
+          return (d.is_active !== false && !d.deleted_at)
+            || !!totals && (totals.hours_total > 0 || totals.distance_total_km > 0 || totals.grand_total > 0);
+        }).map((d) => {
           const t = bulk.get(d.id);
           return {
             driver_id: d.id,

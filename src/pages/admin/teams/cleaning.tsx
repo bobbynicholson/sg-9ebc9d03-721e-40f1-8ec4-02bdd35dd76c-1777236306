@@ -205,7 +205,8 @@ function CleaningTeamPage() {
         // remain distinct users while both count toward cleaning capacity.
         let staffQ = supabase.from("profiles")
           .select("id, email, full_name, role, active_role, is_active")
-          .eq("company_id", companyId);
+          .eq("company_id", companyId)
+          .is("deleted_at", null);
         if (regionFilterId) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           staffQ = (staffQ as any).eq("region_id", regionFilterId);

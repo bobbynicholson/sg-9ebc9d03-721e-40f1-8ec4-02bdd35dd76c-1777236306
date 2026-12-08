@@ -183,7 +183,8 @@ function DriversTeamPage() {
         // the department table.
         let staffQ = supabase.from("profiles")
           .select("id, full_name, region_id, role, active_role, is_active")
-          .eq("company_id", companyId);
+          .eq("company_id", companyId)
+          .is("deleted_at", null);
         if (regionFilterId) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           staffQ = (staffQ as any).eq("region_id", regionFilterId);

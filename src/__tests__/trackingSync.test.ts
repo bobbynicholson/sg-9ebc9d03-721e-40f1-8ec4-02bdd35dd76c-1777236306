@@ -6,12 +6,13 @@ test("client and admin follow the current dispatch driver when a legacy driver i
   expect(resolveTrackingDriverId({ driver_id: "legacy" })).toBe("legacy");
   expect(resolveTrackingDriverId({})).toBeNull();
 });
-test("yesterday's unfinished delivery remains in admin's live scope until it finishes", () => {
+test("stale in-transit orders do not appear in the live scope", () => {
   const trip = { event_date: "2026-12-04", status: "in_transit" };
-  expect(isOrderInTrackingScope(trip, "2026-12-05")).toBe(true);
-  expect(isOrderInTrackingScope(trip, "2026-12-05", "all")).toBe(true);
+  expect(isOrderInTrackingScope(trip, "2026-12-05")).toBe(false);
+  expect(isOrderInTrackingScope(trip, "2026-12-05", "all")).toBe(false);
   expect(isOrderInTrackingScope({ ...trip, status: "delivered" }, "2026-12-05")).toBe(false);
-  expect(isOrderInTrackingScope({ ...trip, event_date: null }, "2026-12-05")).toBe(true);
+  expect(isOrderInTrackingScope({ ...trip, event_date: null }, "2026-12-05")).toBe(false);
+  expect(isOrderInTrackingScope({ ...trip, event_date: "2026-12-05" }, "2026-12-05")).toBe(true);
 });
 test("today's scope excludes future bookings while the upcoming scope includes them", () => {
   const booking = { event_date: "2026-12-06", status: "confirmed" };

@@ -28,14 +28,14 @@ import {
 } from "@/lib/equipmentReturn";
 import { useTenantHref } from "@/lib/tenantUrl";
 import Link from "next/link";
-import { adminCollectionHref } from "@/lib/collectionLinks";
+import { adminCollectionHref, adminOrderCollectionsHref } from "@/lib/collectionLinks";
 import { DEFAULT_TENANT_TIMEZONE, isValidTimezone } from "@/lib/localDate";
 import { pickupDateForSuggestion } from "@/lib/collectionSuggestions";
 
 interface Trip { id: string; driver_id: string | null; status: string | null; scheduled_for: string | null; picked_up_at: string | null; completed_at: string | null }
 
 export function EquipmentReturnCard({
-  order, canEdit, onChanged,
+  order, canEdit, onChanged, collectionEditor = false,
 }: {
   order: {
     id: string;
@@ -51,8 +51,11 @@ export function EquipmentReturnCard({
     waiter_service_required?: boolean | null;
   };
   canEdit: boolean;
+  /** Only the Collection Assignment page enables mutation controls. */
+  collectionEditor?: boolean;
   onChanged?: () => void;
 }) {
+  const canManage = canEdit && collectionEditor;
   const { toast } = useToast();
   const { withSlug } = useTenantHref();
   const [saving, setSaving] = useState(false);
@@ -148,7 +151,7 @@ export function EquipmentReturnCard({
 
   // Drivers for the collection picker (admins, driver collections only).
   useEffect(() => {
-    if (!canEdit || !isDriverCollection(method) || !order.company_id) return;
+    if (!canManage || !isDriverCollection(method) || !order.company_id) return;
     let cancelled = false;
     (async () => {
       const { data } = await (supabase as any)
@@ -158,9 +161,10 @@ export function EquipmentReturnCard({
       if (!cancelled) setDrivers((data as any[]) || []);
     })();
     return () => { cancelled = true; };
-  }, [canEdit, method, order.company_id]);
+  }, [canManage, method, order.company_id]);
 
   const change = async (next: EquipmentReturnMethod) => {
+    if (!canManage) return;
     if (next === savedMethod && chosen) return;
     setSaving(true);
     try {
@@ -178,7 +182,7 @@ export function EquipmentReturnCard({
   };
 
   const bookCollection = async () => {
-    if (!pickDriver) return;
+    if (!canManage || !pickDriver) return;
     setSaving(true);
     try {
       const { bookOrReassignCollection } = await import("@/services/equipmentReturnOps");
@@ -199,7 +203,7 @@ export function EquipmentReturnCard({
   };
 
   const tripOpen = !trip || ["assigned", "accepted"].includes(String(trip.status));
-  const showDriverPicker = canEdit && trips.length === 0 && isDriverCollection(method) && status?.state !== "returned" && tripOpen && (!!trip || delivered);
+  const showDriverPicker = canManage && trips.length === 0 && isDriverCollection(method) && status?.state !== "returned" && tripOpen && (!!trip || delivered);
 
   return (
     <section id="order-equipment-return" className={`${operationStyles.panel} scroll-mt-36 lg:scroll-mt-20 min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4`}>
@@ -218,7 +222,7 @@ export function EquipmentReturnCard({
             )}
           </div>
         </div>
-        {canEdit && (
+        {canManage && (
           <div className={`${operationStyles.rowActions} min-w-0 max-w-full items-center`}>
             {saving && <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin text-slate-600" />}
             <Select
@@ -237,6 +241,7 @@ export function EquipmentReturnCard({
             </Select>
           </div>
         )}
+        {canEdit && !collectionEditor && <Link className="inline-flex min-h-11 items-center py-2 text-sm font-medium text-brand-primary underline" href={withSlug(adminOrderCollectionsHref(order.id))}>Manage collection assignment</Link>}
       </div>
 
       {isDriverCollection(method) && trips.length > 0 && (

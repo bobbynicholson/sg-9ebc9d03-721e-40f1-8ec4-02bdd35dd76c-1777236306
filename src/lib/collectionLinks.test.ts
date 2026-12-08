@@ -1,4 +1,4 @@
-import { adminCollectionHref, driverCollectionHref, driverEquipmentReturnHref, collectionNotificationAction } from "./collectionLinks";
+import { adminCollectionHref, adminOrderCollectionsHref, driverCollectionHref, driverEquipmentReturnHref, collectionNotificationAction } from "./collectionLinks";
 import { notificationDestination } from "./notificationLinks";
 
 test("collection alerts keep the exact assignment and tenant on navigation", () => {
@@ -22,8 +22,12 @@ test("driver return notifications open the exact return order in its tenant", ()
     .toBe("/spit-braai-delivery/team-portal/driver/deliveries?section=collections&returnId=test-order#assigned-equipment-returns");
 });
 
-test("Admin without Dispatch in the route map can open the linked booking instead", () => {
+test("Admin collection notifications open the single collection editor", () => {
   const order = "68f0d09d-b081-4505-b075-dee667aac0ab";
   expect(notificationDestination({ link: adminCollectionHref("test-trip", "review"), related_entity_id: order }, "admin", "spit-braai-delivery"))
-    .toBe("/spit-braai-delivery/order/" + order + "?role=admin#order-equipment-return");
+    .toBe("/spit-braai-delivery/admin/order-assignments?section=collections&tripId=test-trip&collectionAction=review#equipment-collections");
+});
+
+test("order links open collection assignment for the exact booking", () => {
+  expect(adminOrderCollectionsHref("test-order")).toBe("/admin/order-assignments?section=collections&orderId=test-order#collection-assignment");
 });

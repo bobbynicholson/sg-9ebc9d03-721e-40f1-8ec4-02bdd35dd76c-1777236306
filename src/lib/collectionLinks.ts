@@ -1,4 +1,8 @@
 /** Links open the correct assignment without changing it. */
+export function adminOrderCollectionsHref(orderId: string): string {
+  return "/admin/order-assignments?" + new URLSearchParams({ section: "collections", orderId }) + "#collection-assignment";
+}
+
 export function adminCollectionHref(tripId: string, action: "review" | "manage" = "manage"): string {
   return "/admin/order-assignments?" + new URLSearchParams({ section: "collections", tripId, collectionAction: action }) + "#equipment-collections";
 }

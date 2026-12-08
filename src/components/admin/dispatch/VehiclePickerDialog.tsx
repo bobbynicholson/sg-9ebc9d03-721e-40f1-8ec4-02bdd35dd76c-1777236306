@@ -69,6 +69,8 @@ export function VehiclePickerDialog({
   const { toast } = useToast();
   const [tab, setTab] = useState<"primary" | "secondary">("primary");
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [candidates, setCandidates] = useState<AvailabilityResult[]>([]);
   const [primaryId, setPrimaryId] = useState<string | null>(order.assigned_vehicle_id ?? null);
@@ -84,7 +86,7 @@ export function VehiclePickerDialog({
     if (!open || !companyId) return;
     setPrimaryId(order.assigned_vehicle_id ?? null);
     setSecondaryId(order.secondary_vehicle_id ?? null);
-    setLoading(true);
+    setLoading(true); setLoadError(""); setCandidates([]);
     vehicleService.findAvailableVehicles({
       companyId,
       bookedFrom: runWindow.booked_from.toISOString(),
@@ -93,11 +95,14 @@ export function VehiclePickerDialog({
       guestCount: order.guest_count ?? null,
       driverId: order.assigned_driver_id ?? null,
       ignoreBookingForOrderId: order.id,
-    }).then(setCandidates).finally(() => setLoading(false));
+      allowBookedVehicles: true,
+    }).then(setCandidates).catch((error) => {
+      setLoadError(error instanceof Error ? error.message : "Could not load vehicles.");
+    }).finally(() => setLoading(false));
   // We intentionally re-fetch when the order id changes. The other
   // dependencies are stable for a given dialog open.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, companyId, order.id]);
+  }, [open, companyId, order.id, reloadKey]);
 
   const fmtTime = (d: Date) =>
     d.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" });
@@ -114,6 +119,7 @@ export function VehiclePickerDialog({
         bookedFrom: runWindow.booked_from,
         bookedUntil: runWindow.booked_until,
         notes: "Primary vehicle picked from the override dialog.",
+        preserveVehicleId: secondaryId,
       });
 
       // Run the two-driver heuristic again now that the operator may
@@ -125,13 +131,14 @@ export function VehiclePickerDialog({
         requiresWaiter: !!order.requires_waiter,
       });
 
-      await supabase
+      const { error: orderError } = await supabase
         .from("orders")
         .update({
           assigned_vehicle_id: vehicleId,
           requires_two_drivers: needs.required,
         })
         .eq("id", order.id);
+      if (orderError) throw orderError;
 
       setPrimaryId(vehicleId);
       toast({
@@ -154,7 +161,16 @@ export function VehiclePickerDialog({
     try {
       // We mirror the primary booking: a row in vehicle_bookings with
       // the same window. Both rows can co-exist for the same order.
-      await supabase
+      if (secondaryId) {
+        const { error: cancelError } = await supabase
+          .from("vehicle_bookings")
+          .update({ status: "cancelled", updated_at: new Date().toISOString() })
+          .eq("order_id", order.id)
+          .eq("vehicle_id", secondaryId)
+          .eq("status", "planned");
+        if (cancelError) throw cancelError;
+      }
+      const { error: bookingError } = await supabase
         .from("vehicle_bookings")
         .insert([{
           company_id: companyId,
@@ -166,7 +182,8 @@ export function VehiclePickerDialog({
           status: "planned",
           notes: "Secondary vehicle for a multi-vehicle run.",
         }]);
-      await supabase
+      if (bookingError) throw bookingError;
+      const { error: orderError } = await supabase
         .from("orders")
         .update({
           secondary_vehicle_id: vehicleId,
@@ -174,6 +191,7 @@ export function VehiclePickerDialog({
           requires_two_drivers: true,
         })
         .eq("id", order.id);
+      if (orderError) throw orderError;
 
       const v = candidates.find((c) => c.vehicle.id === vehicleId)?.vehicle;
       setSecondaryId(vehicleId);
@@ -194,13 +212,14 @@ export function VehiclePickerDialog({
     setBusy(true);
     try {
       await vehicleService.cancelBookingsForOrder(order.id);
-      await supabase
+      const { error: orderError } = await supabase
         .from("orders")
         .update({
           assigned_vehicle_id: null,
           secondary_vehicle_id: null,
         })
         .eq("id", order.id);
+      if (orderError) throw orderError;
       setPrimaryId(null);
       setSecondaryId(null);
       toast({ title: "Vehicle removed", description: "All bookings cleared. Reassigning a driver will auto-book again." });
@@ -217,16 +236,18 @@ export function VehiclePickerDialog({
     setBusy(true);
     try {
       // Cancel the booking row for the secondary, leave the primary alone.
-      await supabase
+      const { error: bookingError } = await supabase
         .from("vehicle_bookings")
         .update({ status: "cancelled", updated_at: new Date().toISOString() })
         .eq("order_id", order.id)
         .eq("vehicle_id", secondaryId)
         .in("status", ["planned", "on_route"]);
-      await supabase
+      if (bookingError) throw bookingError;
+      const { error: orderError } = await supabase
         .from("orders")
         .update({ secondary_vehicle_id: null })
         .eq("id", order.id);
+      if (orderError) throw orderError;
       setSecondaryId(null);
       toast({ title: "Secondary vehicle removed" });
       onChanged?.();
@@ -256,12 +277,12 @@ export function VehiclePickerDialog({
             Round-trip window: <span className="font-mono">{fmtTime(runWindow.booked_from)}</span>
             {" "}to <span className="font-mono">{fmtTime(runWindow.booked_until)}</span> on{" "}
             {new Date(order.event_date).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })}.
-            Vehicles already booked for this window are filtered out.
+            Vehicles booked on another order are still selectable and marked for review.
           </DialogDescription>
         </DialogHeader>
 
         {/* Tabs */}
-        <div className="flex gap-1 rounded-lg border border-slate-200 bg-white p-1 text-xs mb-3">
+        <div className="mb-3 flex gap-1 rounded-lg border border-border bg-muted p-1 text-xs" role="group" aria-label="Vehicle position">
           {([
             { id: "primary",   label: "Primary vehicle" },
             { id: "secondary", label: "Add secondary vehicle" },
@@ -270,10 +291,11 @@ export function VehiclePickerDialog({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`flex-1 px-3 py-1.5 rounded-md ${
+              aria-pressed={tab === t.id}
+              className={`min-h-11 flex-1 rounded-md px-3 py-2 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${
                 tab === t.id
-                  ? "bg-blue-100 text-blue-700 font-medium"
-                  : "text-slate-600 hover:bg-slate-50"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
               }`}
             >
               {t.label}
@@ -283,7 +305,7 @@ export function VehiclePickerDialog({
 
         {tab === "primary" ? (
           <div className="space-y-2">
-            {primaryId && (
+            {primaryId && !loading && !loadError && (
               <CurrentBookingRow
                 vehicle={candidates.find((c) => c.vehicle.id === primaryId)?.vehicle ?? null}
                 onClear={clearPrimary}
@@ -292,12 +314,17 @@ export function VehiclePickerDialog({
               />
             )}
             <p className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold mt-3 mb-1">
-              {primaryId ? "Switch to a different vehicle" : "Available for this window"}
+              {primaryId ? "Choose a vehicle for this order" : "Choose a vehicle"}
             </p>
             {loading ? (
               <LoadingRows />
+            ) : loadError ? (
+              <div role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm">
+                <p>{loadError}</p>
+                <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={() => setReloadKey(key => key + 1)}>Try again</Button>
+              </div>
             ) : visible.length === 0 ? (
-              <EmptyRow message="No vehicles free for this run. Free one by adjusting another order, or add a new vehicle on /admin/vehicles." />
+              <EmptyRow message="No active vehicles match this order. Check refrigeration and driver ownership, or add a vehicle in Fleet." />
             ) : (
               visible.map((c, i) => (
                 <CandidateRow
@@ -313,7 +340,7 @@ export function VehiclePickerDialog({
           </div>
         ) : (
           <div className="space-y-2">
-            {secondaryId && (
+            {secondaryId && !loading && !loadError && (
               <CurrentBookingRow
                 vehicle={candidates.find((c) => c.vehicle.id === secondaryId)?.vehicle ?? null}
                 onClear={clearSecondary}
@@ -330,8 +357,13 @@ export function VehiclePickerDialog({
             </p>
             {loading ? (
               <LoadingRows />
+            ) : loadError ? (
+              <div role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm">
+                <p>{loadError}</p>
+                <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={() => setReloadKey(key => key + 1)}>Try again</Button>
+              </div>
             ) : visible.length === 0 ? (
-              <EmptyRow message="No second vehicle available for this window." />
+              <EmptyRow message="No other active vehicle matches this order." />
             ) : (
               visible.map((c, i) => (
                 <CandidateRow
@@ -450,9 +482,11 @@ function CandidateRow({
       type="button"
       onClick={onPick}
       disabled={busy || selected}
-      className={`w-full text-left rounded-lg border p-3 transition-all ${
+      className={`min-h-11 w-full rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${
         selected
           ? "border-brand-primary/30 bg-brand-primary/10 cursor-default"
+          : candidate.overlappingBookings > 0
+            ? "border-amber-300 bg-amber-50/50 hover:bg-amber-50"
           : topMatch
             ? "border-brand-primary bg-brand-primary/10 hover:bg-brand-primary/15"
             : "border-slate-200 bg-white hover:bg-slate-50"
@@ -461,7 +495,7 @@ function CandidateRow({
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
-            {topMatch && !selected && (
+            {topMatch && !selected && candidate.overlappingBookings === 0 && (
               <span className="text-[9px] font-semibold uppercase tracking-wide bg-brand-primary text-white px-1.5 py-0.5 rounded">
                 Top match
               </span>
@@ -470,6 +504,11 @@ function CandidateRow({
               <span className="text-[9px] font-semibold uppercase tracking-wide bg-brand-primary/90 text-white px-1.5 py-0.5 rounded inline-flex items-center gap-1">
                 <CheckCircle2 className="w-2.5 h-2.5" />
                 Currently booked
+              </span>
+            )}
+            {candidate.overlappingBookings > 0 && (
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                Booked on another order
               </span>
             )}
             <p className="text-sm font-medium text-slate-900">

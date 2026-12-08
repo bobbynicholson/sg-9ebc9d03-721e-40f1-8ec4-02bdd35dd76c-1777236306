@@ -35,9 +35,9 @@
 // v5: never retain authenticated HTML between accounts on a shared device.
 // v6: clear old shell caches and do not cache localhost's stable Next dev
 // chunk URLs. Dev chunks can change in place, unlike production hashes.
-const CACHE_VERSION = "v7";
+const CACHE_VERSION = "v8";
 const SHELL_CACHE = `cms-app-shell-${CACHE_VERSION}`;
-const BRAND_REVISION = "20261118-3";
+const BRAND_REVISION = "20261208-1";
 const DEFAULT_ICON = `/icons/cateringms-192.png?v=${BRAND_REVISION}`;
 const IS_LOCAL_DEV = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(self.location.hostname);
 const SHELL_URLS = [

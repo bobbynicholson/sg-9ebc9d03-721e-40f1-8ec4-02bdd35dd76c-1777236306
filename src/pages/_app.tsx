@@ -275,7 +275,7 @@ export default function App({ Component, pageProps }: AppProps) {
           <link rel="shortcut icon" href={`/favicon.ico?v=${CATERINGMS_ICON_REVISION}`} />
           <link rel="icon" type="image/png" sizes="16x16" href={`/icons/cateringms-favicon-16.png?v=${CATERINGMS_ICON_REVISION}`} />
           <link rel="icon" type="image/png" sizes="32x32" href={`/icons/cateringms-favicon-32.png?v=${CATERINGMS_ICON_REVISION}`} />
-        </> : <link key="platform-icon" rel="icon" type="image/svg+xml" sizes="any" href="/icons/cateringms-ring-favicon.svg?v=2" />}
+        </> : <link key="platform-icon" rel="icon" type="image/svg+xml" sizes="any" href={`/icons/cateringms-ring-favicon.svg?v=${CATERINGMS_ICON_REVISION}`} />}
       </Head>
       <NoIndexMeta />
       <ThemeProvider>

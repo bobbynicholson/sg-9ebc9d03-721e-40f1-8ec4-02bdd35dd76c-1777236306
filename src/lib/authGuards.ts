@@ -77,6 +77,7 @@ export const ROLE_ROUTES: Record<UserRole, string[]> = {
     "/order/*",
   ],
   [UserRole.ADMIN]: [
+    "/admin/order-assignments",
     "/admin/dashboard",
     "/admin/leads",
     "/admin/leads/*",

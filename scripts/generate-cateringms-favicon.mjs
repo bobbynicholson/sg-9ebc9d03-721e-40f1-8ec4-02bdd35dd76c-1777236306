@@ -1,9 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 
-const source = await readFile(new URL("../public/icons/cateringms-favicon-source.png", import.meta.url));
+// Render every platform icon from the approved three-colour vector mark.
+const vector = await readFile(new URL("../public/icons/cateringms-ring-favicon.svg", import.meta.url));
+const source = await sharp(vector).png().toBuffer();
 const trimmed = await sharp(source).trim().png().toBuffer();
-const brandRevision = "20261118-3";
+const brandRevision = "20261208-1";
 const sizes = [16, 32, 48, 256];
 const background = { r: 0, g: 0, b: 0, alpha: 0 };
 async function render(size, insetRatio = 0.04) {
@@ -38,6 +40,7 @@ for (const [index, image] of images.entries()) {
 }
 
 await Promise.all([
+  writeFile(new URL("../public/icons/cateringms-favicon-source.png", import.meta.url), source),
   writeFile(new URL("../public/icons/cateringms-favicon-16.png", import.meta.url), images[0]),
   writeFile(new URL("../public/icons/cateringms-favicon-32.png", import.meta.url), images[1]),
   writeFile(new URL(`../public/icons/cateringms-mark-128-${brandRevision}.png`, import.meta.url), mark),

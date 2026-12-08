@@ -8,6 +8,7 @@ jest.mock("@/lib/withApiLogging", () => ({ withApiLogging: (fn: unknown) => fn }
 jest.mock("@/lib/supabase/server", () => ({ createPagesServerClient: jest.fn() }));
 jest.mock("@/lib/supabase/service", () => ({ getServiceSupabase: jest.fn() }));
 jest.mock("@/services/notificationService", () => ({ notificationService: { createNotification: jest.fn(), broadcastNotification: jest.fn() } }));
+jest.mock("@/services/collectionNotifications", () => ({ notifyCollectionScheduleClient: jest.fn(async () => undefined) }));
 
 const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const company = id(1), admin = id(2), driver = id(3), pickup = id(4), order = id(5), replacement = id(6);
@@ -38,6 +39,44 @@ function setup(role: "driver" | "admin", actor: string, body: object) {
   return { req, res, db, insert, eq };
 }
 beforeEach(() => jest.clearAllMocks());
+
+test("an admin can switch a waiter return to a driver through the order-level operation", async () => {
+  const { req, res, db } = setup("admin", admin, { action: "changeOrder", orderId: order,
+    returnMethod: "driver", driverId: replacement, scheduledFor: scheduled, reason: "Waiter unavailable" });
+  db.rpc.mockResolvedValueOnce({ data: { orderId: order, orderNumber: "ORD-5", previousWaiterId: id(8),
+    driverId: replacement, waiterId: null, scheduledFor: scheduled, timezone: "Africa/Johannesburg" }, error: null } as any);
+  await handler(req, res);
+  expect(res.code).toBe(200);
+  expect(db.rpc).toHaveBeenCalledWith("change_order_equipment_return", expect.objectContaining({
+    p_order: order, p_method: "driver", p_assignee: replacement, p_reason: "Waiter unavailable",
+  }));
+  expect(notificationService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+    recipient_id: id(8), link: "/team-portal/waiter/dashboard#assigned-equipment-returns",
+  }), db);
+  expect(notificationService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+    recipient_id: replacement, link: expect.stringContaining("/driver/")
+  }), db);
+});
+
+test("an admin can change an unassigned return to a client return", async () => {
+  const { req, res, db } = setup("admin", admin, { action: "changeOrder", orderId: order,
+    returnMethod: "client", scheduledFor: scheduled, reason: "Client agreed" });
+  await handler(req, res);
+  expect(res.code).toBe(200);
+  expect(db.rpc).toHaveBeenCalledWith("change_order_equipment_return", expect.objectContaining({
+    p_order: order, p_method: "client", p_assignee: null,
+  }));
+});
+
+test("a missing order-level database operation is reported without claiming the change was saved", async () => {
+  const { req, res, db } = setup("admin", admin, { action: "changeOrder", orderId: order,
+    returnMethod: "client", scheduledFor: scheduled, reason: "Client agreed" });
+  db.rpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST202" } });
+  await handler(req, res);
+  expect(res.code).toBe(409);
+  expect(res.body.error).toMatch(/database update is required/i);
+  expect(notificationService.createNotification).not.toHaveBeenCalled();
+});
 
 test("a proposed client return is saved as a request without moving the driver trip", async () => {
   const { req, res, db, insert } = setup("driver", driver, { action: "request", scheduledFor: scheduled, returnMethod: "client", reason: "Client offered" });

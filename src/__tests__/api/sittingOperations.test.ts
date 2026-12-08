@@ -22,6 +22,7 @@ const from = jest.fn(() => {
   return query;
 });
 const access = { db: { rpc, from }, userId: "current-driver", companyId: "verified-company", isAdmin: true };
+const originalFrom = from.getMockImplementation()!;
 function setup(handler: any, body: any = {}) {
   const req: any = { method: "POST", query: { id }, body };
   const res: any = { status: jest.fn(function(this: any, code: number) { this.code = code; return this; }), json: jest.fn(function(this: any, data: unknown) { this.body = data; return this; }) };
@@ -145,4 +146,63 @@ test.each([true,false])("a pending schema update preserves existing trip saves, 
   expect(s.res.code).toBe(unchanged?200:503);
   expect(rpc).toHaveBeenCalledTimes(unchanged?2:1);
   if(unchanged)expect(s.res.body.notice).toContain("Trip schedule saved");
+});
+
+describe("delivery saves preserve collection assignments", () => {
+  const saved = { id, sequence_number: 1, return_date: "2099-01-02", return_time: "19:30:00", return_required: true };
+  let collectionDrivers: string[];
+  let readError: boolean;
+  let returnMethod: string | undefined;
+  let collectionTimes: string[];
+  beforeEach(() => {
+    collectionDrivers = ["saved-collection-driver"]; readError = false; returnMethod = undefined; collectionTimes = [];
+    (from as jest.Mock).mockImplementation((table: string) => {
+      const data = table === "orders" ? { equipment_return_plan: "final_collection", equipment_return_method: returnMethod }
+        : table === "service_sittings" ? [saved]
+          : collectionDrivers.map((driver_id, index) => ({ service_sitting_id: id, assignment_type: "collection", driver_id, status: "assigned", scheduled_for: collectionTimes[index] }));
+      const query: any = {};
+      for (const method of ["select", "eq", "is"]) query[method] = () => query;
+      const result = () => ({ data, error: readError ? new Error("Read failed") : null });
+      query.then = (resolve: any) => Promise.resolve(result()).then(resolve);
+      query.maybeSingle = async () => result();
+      return query;
+    });
+  });
+  afterEach(() => { from.mockImplementation(originalFrom); });
+  const request = () => setup(orderHandler, { preserveCollections: true, returnPlan: "client_return", sittings: [{ id, sequence_number: 1,
+    deliveryDriverIds: ["new-delivery-driver"], collectionDriverIds: ["stale-driver"], returnDate: "2099-01-01", returnTime: "09:00" }] });
+
+  test("stale delivery fields cannot overwrite the saved collection driver, time or method", async () => {
+    const s = request(); await s.run();
+    expect(s.res.code).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("save_order_sitting_operations_with_venues", expect.objectContaining({ p_return_plan: "final_collection",
+      p_operations: [expect.objectContaining({ deliveryDriverIds: ["new-delivery-driver"], collectionDriverIds: ["saved-collection-driver"], returnDate: saved.return_date, returnTime: saved.return_time })] }));
+  });
+  test("changing a delivery driver does not silently assign them to collection", async () => {
+    collectionDrivers = [];
+    const s = request(); await s.run();
+    expect(rpc).toHaveBeenCalledWith("save_order_sitting_operations_with_venues", expect.objectContaining({
+      p_operations: [expect.objectContaining({ deliveryDriverIds: ["new-delivery-driver"], collectionDriverIds: [] })] }));
+  });
+  test.each([["waiter", "on_site_return"], ["none", "client_return"]])("preserves %s responsibility even when an older return plan remains saved", async (method, plan) => {
+    returnMethod = method;
+    const s = request(); await s.run();
+    expect(rpc).toHaveBeenCalledWith("save_order_sitting_operations_with_venues", expect.objectContaining({ p_return_plan: plan }));
+  });
+  test("separate collection trip times cannot be flattened by a delivery save", async () => {
+    collectionDrivers = ["driver-a", "driver-b"];
+    collectionTimes = ["2099-01-02T10:00:00Z", "2099-01-02T13:00:00Z"];
+    const s = request(); await s.run();
+    expect(s.res.code).toBe(409); expect(rpc).not.toHaveBeenCalled();
+  });
+  test("an unverifiable collection assignment blocks the delivery save", async () => {
+    readError = true;
+    const s = request(); await s.run();
+    expect(s.res.code).toBe(503); expect(rpc).not.toHaveBeenCalled();
+  });
+  test("new sittings must first be configured at the collection source", async () => {
+    const s = request(); s.req.body.sittings[0].id = "00000000-0000-0000-0000-000000000099";
+    await s.run();
+    expect(s.res.code).toBe(409); expect(rpc).not.toHaveBeenCalled();
+  });
 });

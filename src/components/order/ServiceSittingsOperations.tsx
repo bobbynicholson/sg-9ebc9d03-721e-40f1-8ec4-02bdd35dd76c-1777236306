@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
+import Link from "next/link";
+import { useTenantHref } from "@/lib/tenantUrl";
+import { adminOrderCollectionsHref } from "@/lib/collectionLinks";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -7,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { formatClock, getPortalTimeSettings } from "@/lib/portalTime";
 import { DEFAULT_TENANT_TIMEZONE, isValidTimezone } from "@/lib/localDate";
 import { formatDate } from "@/lib/formatters";
-import { emitOrderUpdated } from "@/lib/events/orderEvents";
+import { emitOrderUpdated, onOrderUpdated } from "@/lib/events/orderEvents";
 import { useToast } from "@/hooks/use-toast";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { AddressAutocomplete } from "@/components/admin/AddressAutocomplete";
@@ -133,13 +136,17 @@ export function ServiceSittingsOperations({
   canEdit = false,
   onSaved,
   embedded = false,
+  collectionMode = "summary",
 }: {
   orderId: string;
   companyId: string;
   canEdit?: boolean;
   onSaved?: () => void;
   embedded?: boolean;
+  collectionMode?: "edit" | "summary";
 }) {
+  const { withSlug } = useTenantHref();
+  const editCollections = collectionMode === "edit";
   const uid = useId();
   const [rows, setRows] = useState<SittingOperations[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
@@ -167,7 +174,7 @@ export function ServiceSittingsOperations({
       const results = await Promise.all([
         db.from("service_sittings").select("*").eq("order_id", orderId).eq("company_id", companyId).order("sequence_number"),
         db.from("driver_assignments").select("id,service_sitting_id,driver_id,assignment_type,status,scheduled_for").eq("order_id", orderId).eq("company_id", companyId),
-        db.from("orders").select("event_date,event_time,guest_count,status,equipment_return_plan,delivery_fee,collection_fee,assigned_driver_id,secondary_driver_id,driver_id,venue_name,venue_address,venue_lat,venue_lng").eq("id", orderId).eq("company_id", companyId).single(),
+        db.from("orders").select("event_date,event_time,guest_count,status,equipment_return_plan,equipment_return_method,delivery_fee,collection_fee,assigned_driver_id,secondary_driver_id,driver_id,venue_name,venue_address,venue_lat,venue_lng").eq("id", orderId).eq("company_id", companyId).single(),
         db.from("profiles").select("id,full_name,email,role,active_role").eq("company_id", companyId).or("is_active.is.null,is_active.eq.true").is("deleted_at", null).order("full_name"),
         db.from("equipment_bookings").select("id,quantity,service_sitting_sequence,status,equipment:equipment_id(name)").eq("order_id", orderId).neq("status", "cancelled"),
         db.from("order_items").select("id,item_name,quantity,description").eq("order_id", orderId).order("item_name"),
@@ -181,7 +188,10 @@ export function ServiceSittingsOperations({
         if (departmentResult.error) console.warn("Could not load driver department assignments:", departmentResult.error);
         else driverDepartments = departmentResult.data || [];
       }
-      setReturnPlan(order.data.equipment_return_plan || "final_collection");
+      setReturnPlan(order.data.equipment_return_method === "waiter" ? "on_site_return"
+        : order.data.equipment_return_method === "none" ? "client_return"
+          : ["final_collection", "per_sitting_collection"].includes(order.data.equipment_return_plan)
+            ? order.data.equipment_return_plan : "final_collection");
       setTotalGuests(Number(order.data.guest_count || 0));
       setEventDate(order.data.event_date);
       setParentVenue({ name: order.data.venue_name || "", address: order.data.venue_address || "", lat: order.data.venue_lat ?? null, lng: order.data.venue_lng ?? null });
@@ -214,7 +224,7 @@ export function ServiceSittingsOperations({
         const sittingCollections = assignmentRows.filter((a: any) =>
           a.service_sitting_id === s.id && a.assignment_type === "collection" && openTrip(a) && a.driver_id,
         ).map((a: any) => a.driver_id);
-        const collectionDriverAutoDefault = !sittingCollections.length || sameDriverIds(sittingCollections, deliveryDriverIds);
+        const collectionDriverAutoDefault = editCollections && (!sittingCollections.length || sameDriverIds(sittingCollections, deliveryDriverIds));
 
         return {
           ...s,
@@ -243,11 +253,15 @@ export function ServiceSittingsOperations({
       }));
     } catch (e: any) { setError(e.message || "The sitting schedule could not be loaded. Please retry."); }
     finally { setLoading(false); }
-  }, [orderId, companyId, canEdit]);
+  }, [orderId, companyId, canEdit, editCollections]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => onOrderUpdated(detail => {
+    if (detail.source === "collection-assignment") void load();
+  }, { orderId }), [load, orderId]);
   const edit = (id: string, patch: Partial<SittingOperations>) => { setRows(previous => previous.map(s => s.id === id ? { ...s, ...patch } : s)); setSaved(false); };
   const allocated = rows.reduce((sum, sitting) => sum + Number(sitting.guest_count || 0), 0);
-  const mayEdit = canEdit && editableBooking;
+  const requiresCollectionSetup = !editCollections && rows.some(row => !row.persisted);
+  const mayEdit = canEdit && editableBooking && !requiresCollectionSetup;
   const namesForDrivers = (ids: string[]) => ids
     .map(id => drivers.find(driver => driver.id === id)?.full_name || "Assigned driver")
     .join(", ");
@@ -267,12 +281,12 @@ export function ServiceSittingsOperations({
       if (row.deliveryDriverIds.length && !(row.venue_address?.trim() || parentVenue.address.trim())) { saveFailed(`Sitting ${row.sequence_number}: enter a delivery address before assigning a driver.`); return; }
       const collection = returnPlan === "per_sitting_collection" || (returnPlan === "final_collection" && index === rows.length - 1);
       if (row.deliveryDriverIds.length && !row.dispatchTime) { saveFailed(`Sitting ${row.sequence_number}: set "Depart kitchen at" so the delivery driver has a trip time.`); return; }
-      if (collection && (!row.returnDate || !row.returnTime)) { saveFailed(`Sitting ${row.sequence_number}: set the equipment collection date and time, or change "Equipment returns".`); return; }
+      if (editCollections && collection && (!row.returnDate || !row.returnTime)) { saveFailed(`Sitting ${row.sequence_number}: set the equipment collection date and time, or change "Equipment returns".`); return; }
     }
     setSaving(true); setError(""); setSaved(false); setSaveNotice("");
     try {
       const submit = async (confirmDriverOverlap: boolean, confirmActiveWork: boolean): Promise<boolean> => {
-        const response = await fetch(`/api/orders/${orderId}/service-plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sittings: rows, returnPlan, confirmDriverOverlap, confirmActiveWork }) });
+        const response = await fetch(`/api/orders/${orderId}/service-plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sittings: rows, returnPlan, confirmDriverOverlap, confirmActiveWork, ...(!editCollections ? { preserveCollections: true } : {}) }) });
         const result = await response.json();
         if (response.status === 409 && result.confirmationRequired && result.confirmationType === "activeWork" && !confirmActiveWork) {
           const description = `${result.message || "Kitchen or service work has already started."}\n\nContinue with this schedule change? Started or completed kitchen batches keep their original quantities. Pending batches will be recalculated for the new guest split. A driver trip already underway must keep its current driver, time, and delivery address.`;
@@ -308,11 +322,11 @@ export function ServiceSittingsOperations({
     {!embedded && <h2 id={`${uid}-title`} className="text-base font-semibold text-slate-950 sm:text-lg">Service sittings &amp; trips</h2>}
     <p className={`${embedded ? "" : "mt-1 "}text-xs leading-relaxed text-slate-600 sm:text-sm`}>{mayEdit ? "Manage guest splits, service times, drivers and equipment returns under one booking." : "Review sitting details, drivers and equipment returns for this booking."}</p>
     {mayEdit && <div className="mt-4 flex flex-wrap items-center gap-3">
-      {rows.length < 12 && totalGuests > 1 && <Button type="button" variant="outline" disabled={saving || loading} onClick={addSitting}>{rows.length === 1 ? "Split into two sittings" : "Add sitting"}</Button>}
+      {editCollections && rows.length < 12 && totalGuests > 1 && <Button type="button" variant="outline" disabled={saving || loading} onClick={addSitting}>{rows.length === 1 ? "Split into two sittings" : "Add sitting"}</Button>}
       <p role="status" className={`text-sm ${allocated === totalGuests ? "text-slate-600" : "font-medium text-red-800"}`}>{allocated} of {totalGuests} guests allocated</p>
     </div>}
     {!mayEdit && rows.length > 0 && <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 sm:text-sm" role="status">
-      {!canEdit
+      {requiresCollectionSetup && canEdit ? <>Configure new sittings and their return plan in <Link className="font-medium underline" href={withSlug(adminOrderCollectionsHref(orderId))}>Collection assignment</Link> before changing delivery assignments.</> : !canEdit
         ? "This schedule is read-only. Switch to an administrator role to change sittings or addresses."
         : "This booking is closed or not active, so its sitting schedule is read-only."}
     </p>}
@@ -395,7 +409,7 @@ export function ServiceSittingsOperations({
       {rows.some(row => row.equipmentItems?.length) && <p className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">Equipment listed on each sitting is the load for that stop. Shared equipment without a sitting assignment remains at the main venue; assign it to a sitting in the quote when it needs another address.</p>}
       <div className="mt-4 min-w-0 text-sm font-medium text-slate-900">
         <label htmlFor={`${uid}-equipment-return-plan`} className="block">Equipment returns</label>
-        <Select value={returnPlan} disabled={!mayEdit || saving} onValueChange={value => { setReturnPlan(value); setSaved(false); }}>
+        {editCollections ? <Select value={returnPlan} disabled={!mayEdit || saving} onValueChange={value => { setReturnPlan(value); setSaved(false); }}>
           <SelectTrigger id={`${uid}-equipment-return-plan`} className="mt-1 h-auto min-h-11 w-full min-w-0 whitespace-normal rounded-md border-slate-300 bg-white px-3 text-left text-base">
             <SelectValue />
           </SelectTrigger>
@@ -405,7 +419,7 @@ export function ServiceSittingsOperations({
             <SelectItem value="on_site_return">On-site team brings equipment back</SelectItem>
             <SelectItem value="client_return">Client returns equipment / nothing to collect</SelectItem>
           </SelectContent>
-        </Select>
+        </Select> : <div className="mt-1 text-sm text-slate-700"><p>{returnPlan === "final_collection" ? "One collection after the final sitting" : returnPlan === "per_sitting_collection" ? "Separate collection after each sitting" : returnPlan === "on_site_return" ? "On-site team brings equipment back" : "Client returns equipment / nothing to collect"}</p><Link href={withSlug(adminOrderCollectionsHref(orderId))} className="inline-block min-h-11 py-2 font-medium text-brand-primary underline">Manage collection assignment</Link></div>}
       </div>
       <p className="mt-3 text-xs text-slate-600">If a driver is assigned to several stops at nearby times, saving will ask whether those stops are one planned shared route.</p>
       <div className="mt-5 divide-y divide-slate-200">{rows.map((s, index) => {
@@ -422,8 +436,8 @@ export function ServiceSittingsOperations({
               label={label}
               onChange={ids => {
                 if (leg === "delivery") {
-                  const followsDelivery = s.collectionDriverAutoDefault
-                    || sameDriverIds(s.collectionDriverIds, s.deliveryDriverIds);
+                  const followsDelivery = editCollections && (s.collectionDriverAutoDefault
+                    || sameDriverIds(s.collectionDriverIds, s.deliveryDriverIds));
                   edit(s.id, {
                     deliveryDriverIds: ids,
                     ...(followsDelivery ? { collectionDriverIds: ids, collectionDriverAutoDefault: true } : {}),
@@ -458,19 +472,20 @@ export function ServiceSittingsOperations({
             <label className="min-w-0 text-sm text-slate-700">Depart kitchen at<Input type="time" value={s.dispatchTime} onChange={e => edit(s.id, { dispatchTime: e.target.value })} className="mt-1 min-w-0 text-base" /></label>
           </fieldset>
           {driverPicker("delivery")}
-          {collection && <>
+          {collection && editCollections && <>
             <fieldset disabled={!mayEdit || saving} className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="min-w-0 text-sm text-slate-700">Equipment collection date<Input type="date" value={s.returnDate} onChange={e => edit(s.id, { returnDate: e.target.value })} className="mt-1 min-w-0 text-base" /></label>
               <label className="min-w-0 text-sm text-slate-700">Equipment collection time<Input type="time" value={s.returnTime} onChange={e => edit(s.id, { returnTime: e.target.value })} className="mt-1 min-w-0 text-base" /></label>
             </fieldset>
             {driverPicker("collection")}
           </>}
+          {collection && !editCollections && <div className="mt-4 rounded-md bg-slate-50 p-3 text-sm text-slate-700"><p className="font-medium">Saved collection assignment</p><p>{s.returnDate ? formatDate(s.returnDate, { year: true }) : "Date not set"}{s.returnTime ? ` · ${formatClock(s.returnTime)}` : " · Time not set"}</p><p>{s.collectionDriverIds.length ? namesForDrivers(s.collectionDriverIds) : "Collection driver not assigned"}</p><p className="mt-1 text-xs">Change the return person, date and time in Collection assignment.</p></div>}
           {!collection && <p className="mt-3 text-sm text-slate-600">{returnPlan === "final_collection" ? "Equipment stays on site until the final sitting collection." : "No driver collection for this sitting."}</p>}
           <fieldset disabled={!mayEdit || saving} className="mt-3 space-y-3">
             <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-brand-primary" checked={s.cleaningResetRequired} onChange={e => edit(s.id, { cleaningResetRequired: e.target.checked })} />Venue / equipment reset needed between sittings</label>
             <label className="block text-sm text-slate-700">Packing &amp; reset instructions<textarea maxLength={2000} value={s.packingNotes} onChange={e => edit(s.id, { packingNotes: e.target.value })} className="mt-1 block min-h-20 w-full rounded-md border border-slate-300 p-3 text-base" /></label>
           </fieldset>
-          {mayEdit && !s.persisted && index > 0 && index === rows.length - 1 && <Button type="button" variant="outline" className="mt-3" disabled={saving} onClick={() => { setRows(previous => previous.length === 2 ? [{ ...previous[0], guest_count: totalGuests }] : previous.slice(0, -1)); setSaved(false); }}>Remove unsaved sitting</Button>}
+          {editCollections && mayEdit && !s.persisted && index > 0 && index === rows.length - 1 && <Button type="button" variant="outline" className="mt-3" disabled={saving} onClick={() => { setRows(previous => previous.length === 2 ? [{ ...previous[0], guest_count: totalGuests }] : previous.slice(0, -1)); setSaved(false); }}>Remove unsaved sitting</Button>}
         </article>;
       })}</div>
       {mayEdit && <div className="flex flex-wrap items-center gap-3"><Button type="button" disabled={saving || loading || allocated !== totalGuests} onClick={() => void save()}>{saving ? "Saving schedule…" : "Save sitting schedule"}</Button>{saved && <p className="text-sm text-green-800" role="status">{saveNotice}</p>}{error && <p className="text-sm font-medium text-red-800">Not saved: {error}</p>}</div>}

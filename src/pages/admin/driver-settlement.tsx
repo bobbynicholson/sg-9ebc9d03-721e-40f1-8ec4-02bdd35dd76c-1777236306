@@ -189,6 +189,7 @@ function DriverSettlementPage() {
   // or delete lands. We hold this at the page level so the recompute
   // effect can re-run without losing the rows list.
   const [refreshTick, setRefreshTick] = useState(0);
+  const [mileageBusy, setMileageBusy] = useState(false);
 
   // Phase 19 #2: sort selector for the per-driver breakdown table.
   // Default is total-desc so the operator sees who they owe the most
@@ -857,6 +858,39 @@ function DriverSettlementPage() {
   };
   const nextEligibleDriver = payoutDialog ? getNextEligibleDriver(payoutDialog.driverId) : null;
 
+  const recalculateRecordedMileage = async () => {
+    if (mileageBusy) return;
+    setMileageBusy(true);
+    let page = 0;
+    let updated = 0;
+    let reviews = 0;
+    let missing = 0;
+    try {
+      while (true) {
+        const response = await fetch("/api/admin/recalculate-driver-mileage", {
+          method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ from, to, page, apply: true }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || "Could not recalculate mileage.");
+        for (const result of body.results || []) {
+          if (result.status === "updated") updated += 1;
+          else if (result.status === "needs_review") reviews += 1;
+          else if (["partial", "not_available"].includes(result.status)) missing += 1;
+        }
+        if (body.nextPage == null) break;
+        page = body.nextPage;
+      }
+      setRefreshTick((tick) => tick + 1);
+      toast({ title: "Recorded routes checked", description: `${updated} trips updated, ${reviews} need mileage review, ${missing} have incomplete GPS. Reviewed and paid settlements were left unchanged.` });
+    } catch (error) {
+      toast({ title: "Mileage check stopped", description: error instanceof Error ? error.message : "Please retry.", variant: "destructive" });
+      setRefreshTick((tick) => tick + 1);
+    } finally {
+      setMileageBusy(false);
+    }
+  };
+
   return (
     <>
       <NoIndexMeta />
@@ -906,6 +940,12 @@ function DriverSettlementPage() {
             }
             actions={
               <div className="flex w-full min-w-0 items-center justify-end gap-2 xl:w-auto">
+                <Button variant="outline" size="sm" disabled={mileageBusy}
+                  onClick={() => void recalculateRecordedMileage()}
+                  title="Match recorded GPS paths to roads for unpaid trips in the selected period">
+                  {mileageBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Check GPS routes
+                </Button>
                 {/* DRV-C: bulk Mark all paid. Walks every unsettled row
                     with a positive total, drafts + flips each to paid
                     via EFT in sequence. window.confirm is the hurdle. */}
@@ -1920,6 +1960,7 @@ function FragmentRows({
               formatMoney={formatR}
               onEditShift={openEditShift}
               onDeleteShift={(shift) => setDeletingShiftId(shift.shift_id)}
+              onMileageChanged={payout?.status === "paid" || payout?.status === "reviewed" ? undefined : () => { setDetail(null); onShiftChanged?.(); }}
             />
             )}
           </td>
@@ -2324,6 +2365,7 @@ function DriverSettlementCard({
               summary={detail}
               formatMoney={formatR}
               onEditShift={(shift) => setEditingShift({ shift_id: shift.shift_id, actual_start: asLocalInput(shift.actual_start), actual_end: asLocalInput(shift.actual_end), notes: shift.notes || "", rate_multiplier: shift.multiplier || 1 })}
+              onMileageChanged={payout?.status === "paid" || payout?.status === "reviewed" ? undefined : () => { setDetail(null); onShiftChanged(); }}
             />
           )}
         </div>

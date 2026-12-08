@@ -6,16 +6,21 @@ import { formatWorkDuration } from "@/lib/workDuration";
 import { groupSettlementDays, settlementTimestampDay } from "@/lib/settlementDays";
 import { SettlementWorkBreakdown } from "./SettlementWorkBreakdown";
 import type { DriverPaySummary, ShiftPayLine } from "@/services/driverPayService";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+
+const MileageTrailMap = dynamic(() => import("@/components/driver/MileageTrailMap"), { ssr: false });
 
 export function settlementDayLabel(value: string): string {
   return value === "undated" ? "Date not recorded" : new Date(`${value}T12:00:00Z`).toLocaleDateString("en-ZA", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
-export function SettlementDayDetails({ summary, formatMoney, onEditShift, onDeleteShift, portalRole = "admin" }: {
+export function SettlementDayDetails({ summary, formatMoney, onEditShift, onDeleteShift, onMileageChanged, portalRole = "admin" }: {
   summary: DriverPaySummary;
   formatMoney: (amount: number) => string;
   onEditShift?: (shift: ShiftPayLine) => void;
   onDeleteShift?: (shift: ShiftPayLine) => void;
+  onMileageChanged?: () => void;
   portalRole?: "admin" | "driver";
 }) {
   const { withSlug } = useTenantHref();
@@ -83,13 +88,16 @@ export function SettlementDayDetails({ summary, formatMoney, onEditShift, onDele
                 {delivery.event_name && !/^untitled$/i.test(delivery.event_name) && <p className="mt-1 break-words text-sm">{delivery.event_name}</p>}
                 <p className="mt-1 tabular-nums text-slate-600 dark:text-slate-400">{validTime(delivery.delivery_completed_at) ? `Delivered ${clock(delivery.delivery_completed_at)}` : "Grouped by event date; completion time not recorded"}</p>
                 <p className="mt-2 font-medium tabular-nums">{delivery.distance_km.toFixed(2)} km</p>
-                <p className="mt-1 text-slate-600 dark:text-slate-400">{delivery.distance_source === "gps_actual" ? "GPS actual distance" : delivery.distance_source === "booking_route_split" ? "Allocated route share" : "Saved round-trip estimate"}</p>
+                <p className="mt-1 text-slate-600 dark:text-slate-400">{delivery.distance_source === "admin_reviewed" ? "Admin approved mileage" : delivery.distance_source === "gps_actual" ? "GPS actual distance" : delivery.distance_source === "booking_route_split" ? "Allocated route share" : "Saved round-trip estimate"}</p>
                 <p className="mt-1 tabular-nums">Distance pay {formatMoney(delivery.distance_pay)} + Callout {formatMoney(delivery.callout_fee)}</p>
                 {portalRole === "driver" && <Link href={withSlug(staffOrderHref(delivery.order_id, "driver", { openChat: true }))} className="mt-2 inline-flex min-h-10 items-center font-medium text-brand-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary">Chat about this delivery</Link>}
                 {delivery.gps_trip_duration_minutes != null && <p className="mt-1 text-slate-600 dark:text-slate-400">Recorded trip timer: {formatWorkDuration(delivery.gps_trip_duration_minutes / 60)}</p>}
                 {delivery.gps_distance_status === "partial" && <p className="mt-1 text-amber-800 dark:text-amber-300">GPS partial: {delivery.gps_distance_km == null ? "no reliable points" : `${delivery.gps_distance_km.toFixed(2)} km captured`}; estimate used.</p>}
                 {delivery.gps_distance_review_required && <p className="mt-1 font-medium text-amber-800 dark:text-amber-300">GPS review: {delivery.gps_distance_review_reason || "Route needs checking"}</p>}
                 {delivery.route_distance_review_required && <p className="mt-1 font-medium text-amber-800 dark:text-amber-300">{formatMoney(delivery.distance_pay_held || 0)} mileage pay held: {delivery.route_distance_review_reason || "Verify the route before paying"}</p>}
+                {onMileageChanged && delivery.assignment_id && (
+                  <MileageReviewForm assignmentId={delivery.assignment_id} suggestedKm={delivery.gps_distance_km ?? delivery.distance_km} onSaved={onMileageChanged} />
+                )}
               </li>)}</ul>}
             </section>
           </div>
@@ -97,5 +105,48 @@ export function SettlementDayDetails({ summary, formatMoney, onEditShift, onDele
       </details>)}
     </div>}
     <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-400">Shifts are grouped by their clock-in day. Deliveries use their recorded completion day, or their event date when the completion time is missing. Times follow the company timezone.</p>
+  </div>;
+}
+
+function MileageReviewForm({ assignmentId, suggestedKm, onSaved }: { assignmentId: string; suggestedKm: number; onSaved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [km, setKm] = useState(String(suggestedKm));
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [trail, setTrail] = useState<Array<Array<[number, number]>> | null>(null);
+  const [trailError, setTrailError] = useState("");
+  const openReview = async () => {
+    setOpen(true); setTrailError("");
+    try {
+      const response = await fetch(`/api/admin/driver-mileage-route?assignmentId=${encodeURIComponent(assignmentId)}`, { credentials: "same-origin" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Trip trail could not be loaded.");
+      setTrail(result.segments || []);
+    } catch (err) { setTrailError(err instanceof Error ? err.message : "Trip trail could not be loaded."); }
+  };
+  if (!open) return <button type="button" onClick={() => void openReview()} className="mt-2 inline-flex min-h-10 items-center rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800">Review mileage</button>;
+  const save = async () => {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/admin/approve-driver-mileage", { method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assignmentId, approvedKm: Number(km), reason }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Mileage could not be approved.");
+      setOpen(false); onSaved();
+    } catch (err) { setError(err instanceof Error ? err.message : "Mileage could not be approved."); }
+    finally { setBusy(false); }
+  };
+  return <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800">
+    <p className="font-medium text-slate-900 dark:text-slate-100">Approve payable kilometres</p>
+    <p className="text-slate-600 dark:text-slate-300">GPS is evidence; enter the distance to pay and explain any adjustment.</p>
+    {trail === null && !trailError && <p className="text-slate-600 dark:text-slate-300">Loading recorded trip…</p>}
+    {trail && trail.length > 0 && <MileageTrailMap segments={trail} />}
+    {trail && trail.length === 0 && <p className="text-amber-800 dark:text-amber-300">No GPS trail was recorded for this trip. Verify the distance before approving it.</p>}
+    {trailError && <p role="alert" className="text-amber-800 dark:text-amber-300">{trailError}</p>}
+    <label className="block font-medium">Kilometres<input type="number" min="0" max="10000" step="0.01" value={km} disabled={busy} onChange={event => setKm(event.target.value)} className="mt-1 block min-h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100" /></label>
+    <label className="block font-medium">Reason<textarea value={reason} disabled={busy} maxLength={1000} onChange={event => setReason(event.target.value)} className="mt-1 block min-h-20 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100" placeholder="For example, client redirected the driver to another address" /></label>
+    {error && <p role="alert" className="text-rose-700 dark:text-rose-300">{error}</p>}
+    <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void save()} disabled={busy || !km || reason.trim().length < 10} className="min-h-10 rounded-md bg-brand-primary px-3 font-medium text-white disabled:opacity-50">{busy ? "Saving…" : "Approve mileage"}</button><button type="button" onClick={() => setOpen(false)} disabled={busy} className="min-h-10 rounded-md border border-slate-300 px-3 font-medium dark:border-slate-600">Cancel</button></div>
   </div>;
 }

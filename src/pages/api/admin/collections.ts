@@ -17,6 +17,16 @@ const excluded = ["cancelled", "canceled", "archived", "refunded", "rejected"];
 const timeIso = (v: unknown) => typeof v === "string" && /T.*(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
 const range = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v ? v : null;
 
+async function readAll(makeQuery: () => any) {
+  const data: any[] = [];
+  for (let start = 0; ; start += 500) {
+    const result = await makeQuery().range(start, start + 499);
+    if (result.error) return { data: [], error: result.error };
+    data.push(...(result.data || []));
+    if ((result.data || []).length < 500) return { data, error: null };
+  }
+}
+
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
@@ -64,6 +74,42 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     };
 
     if (req.method === "GET") {
+      if (req.query.action === "history") {
+        if (!admin) return res.status(403).json({ error: "Company admin access required." });
+        const changes = await db.from("audit_logs").select("id,user_id,entity_id,action,details,created_at")
+          .eq("company_id", company).eq("entity_type", "order")
+          .in("action", ["collection_rescheduled", "collection_assignment_changed"])
+          .order("created_at", { ascending: false }).limit(100);
+        if (changes.error) throw changes.error;
+        const rows = changes.data || [];
+        const orderIds = [...new Set(rows.map((row: any) => row.entity_id).filter(Boolean))];
+        const actorIds = [...new Set(rows.map((row: any) => row.user_id).filter(Boolean))];
+        const names: Record<string, string> = {}, orderNumbers: Record<string, string> = {};
+        for (let start = 0; start < orderIds.length; start += 80) {
+          const result = await db.from("orders").select("id,order_number").eq("company_id", company).in("id", orderIds.slice(start, start + 80));
+          if (result.error) throw result.error;
+          for (const row of result.data || []) orderNumbers[row.id] = row.order_number || "Order";
+        }
+        for (let start = 0; start < actorIds.length; start += 80) {
+          const result = await db.from("profiles").select("id,full_name").eq("company_id", company).in("id", actorIds.slice(start, start + 80));
+          if (result.error) throw result.error;
+          for (const row of result.data || []) names[row.id] = row.full_name || "Team member";
+        }
+        return res.status(200).json({ entries: rows.map((row: any) => ({ ...row,
+          orderNumber: orderNumbers[row.entity_id] || "Order", actorName: names[row.user_id] || "Team member" })) });
+      }
+      if (req.query.action === "orderReturnOptions") {
+        if (!admin || !isUuid(req.query.orderId)) return res.status(403).json({ error: "Company admin access required." });
+        const order = await db.from("orders").select("id,equipment_return_method,equipment_return_scheduled_for,equipment_return_waiter_id,equipment_return_started_at,equipment_return_arrived_at,equipment_return_collected_at,equipment_return_back_at").eq("id", req.query.orderId).eq("company_id", company).is("deleted_at", null).maybeSingle();
+        if (order.error) throw order.error;
+        if (!order.data) return res.status(404).json({ error: "Order not found." });
+        const [drivers, waiters, trips] = await Promise.all([eligibleDrivers().order("full_name"), eligibleWaiters(order.data.id),
+          db.from("driver_assignments").select("id,driver_id,status,scheduled_for,en_route_at,picked_up_at,completed_at")
+            .eq("company_id", company).eq("order_id", order.data.id).eq("assignment_type", "collection")
+            .not("status", "in", "(cancelled,rejected)")]);
+        if (drivers.error || trips.error) throw drivers.error || trips.error;
+        return res.status(200).json({ drivers: drivers.data || [], waiters, trips: trips.data || [], order: order.data, timezone });
+      }
       if (req.query.action === "returnOptions") {
         const id = req.query.assignmentId;
         if (!isUuid(id)) return res.status(400).json({ error: "Invalid collection." });
@@ -105,18 +151,29 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       const startsAt = tenantDateTime(from, "00:00", "00:00", timezone);
       const endsAt = tenantDateTime(through, "23:59:59", "00:00", timezone);
       if (!startsAt || !endsAt) return res.status(400).json({ error: "Could not interpret that date range." });
+      const allDates = req.query.allDates === "1";
+      const eventDateMode = req.query.dateBasis === "event";
+      const includeUnassignedOrders = allDates || eventDateMode;
+      const tripQuery = () => {
+        let query = db.from("driver_assignments").select("id,order_id,driver_id,scheduled_for,status").eq("company_id", company)
+          .eq("assignment_type", "collection").not("status", "in", "(cancelled,rejected)");
+        if (!allDates) query = query.or("scheduled_for.is.null,and(scheduled_for.gte." + startsAt.toISOString() + ",scheduled_for.lte." + endsAt.toISOString() + ")");
+        return query.order("scheduled_for").order("id");
+      };
+      const eventQuery = () => {
+        let query = db.from("orders").select("id,order_number,event_name,event_date,event_time,delivery_time,delivered_at,venue_address,venue_name,venue_lat,venue_lng,status,equipment_return_method,collection_next_day,requires_waiter,waiter_service_required,equipment_return_scheduled_for,equipment_return_started_at,equipment_return_back_at")
+          .eq("company_id", company).is("deleted_at", null)
+          .in("status", ["confirmed","preparing","ready","in_transit","delivered","completed"]);
+        if (!allDates) query = query.gte("event_date", from).lte("event_date", through);
+        return query.order("event_date").order("id");
+      };
       const [tripResult, eventResult, driverResult] = await Promise.all([
-        db.from("driver_assignments").select("id,order_id,driver_id,scheduled_for,status").eq("company_id", company)
-          .eq("assignment_type", "collection").not("status", "in", "(cancelled,rejected)")
-          .or("scheduled_for.is.null,and(scheduled_for.gte." + startsAt.toISOString() + ",scheduled_for.lte." + endsAt.toISOString() + ")")
-          .order("scheduled_for").limit(501),
-        db.from("orders").select("id,order_number,event_name,event_date,event_time,delivery_time,delivered_at,venue_address,venue_name,venue_lat,venue_lng,status,equipment_return_method,collection_next_day,requires_waiter,waiter_service_required")
-          .eq("company_id", company).is("deleted_at", null).gte("event_date", from).lte("event_date", through)
-          .in("status", ["confirmed","preparing","ready","in_transit","delivered","completed"]).limit(501),
+        readAll(tripQuery),
+        readAll(eventQuery),
         eligibleDrivers().order("full_name").limit(501),
       ]);
       for (const response of [tripResult, eventResult, driverResult]) if (response.error) throw response.error;
-      const rawTrips = (tripResult.data || []).slice(0, 500);
+      const rawTrips = tripResult.data;
       const focusId = req.query.tripId;
       if (focusId && isUuid(focusId) && !rawTrips.some((t: any) => t.id === focusId)) {
         const focus = await db.from("driver_assignments").select("id,order_id,driver_id,scheduled_for,status")
@@ -125,17 +182,16 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         if (focus.error) throw focus.error;
         if (focus.data) rawTrips.unshift(focus.data);
       }
-      const events = (eventResult.data || []).slice(0, 500);
+      const events = eventResult.data;
       const eventIds = new Set(events.map((o: any) => o.id));
       const linkedIds = [...new Set(rawTrips.map((t: any) => t.order_id))].filter(id => !eventIds.has(id));
-      const pendingOrders = events.filter((o: any) =>
-        (o.delivered_at || ["delivered","completed"].includes(o.status)) && isDriverCollection(resolveEquipmentReturn(o)));
+      const pendingOrders = events;
       const byId: Record<string, any> = Object.fromEntries(events.map((o: any) => [o.id, o]));
       const hasAnyTrip = new Set<string>();
       const hasUnreturned = new Set<string>();
       for (let at = 0; at < linkedIds.length; at += 80) {
         const { data, error } = await db.from("orders")
-          .select("id,order_number,event_name,event_date,event_time,venue_address,venue_name,venue_lat,venue_lng,status")
+          .select("id,order_number,event_name,event_date,event_time,venue_address,venue_name,venue_lat,venue_lng,status,equipment_return_back_at")
           .eq("company_id", company).is("deleted_at", null).in("id", linkedIds.slice(at, at + 80));
         if (error) throw error;
         for (const row of data || []) byId[row.id] = row;
@@ -143,16 +199,19 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       for (let at = 0; at < pendingOrders.length; at += 80) {
         const keys = pendingOrders.slice(at, at + 80).map((o: any) => o.id);
         const [a, b] = await Promise.all([
-          db.from("driver_assignments").select("order_id").eq("company_id", company).eq("assignment_type", "collection").not("status", "in", "(cancelled,rejected)").in("order_id", keys),
-          db.from("equipment_bookings").select("order_id,quantity,returned_quantity,status").eq("company_id", company).in("order_id", keys),
+          readAll(() => db.from("driver_assignments").select("id,order_id,driver_id,scheduled_for,status").eq("company_id", company).eq("assignment_type", "collection").not("status", "in", "(cancelled,rejected)").in("order_id", keys).order("id")),
+          readAll(() => db.from("equipment_bookings").select("id,order_id,quantity,returned_quantity,status").eq("company_id", company).in("order_id", keys).order("id")),
         ]);
         if (a.error || b.error) throw a.error || b.error;
-        for (const row of a.data || []) hasAnyTrip.add(row.order_id);
+        for (const row of a.data || []) {
+          hasAnyTrip.add(row.order_id);
+          if (includeUnassignedOrders && !rawTrips.some((trip: any) => trip.id === row.id)) rawTrips.push(row);
+        }
         for (const row of b.data || []) if (!["returned","cancelled","canceled"].includes(row.status) && Number(row.quantity) > Number(row.returned_quantity || 0)) hasUnreturned.add(row.order_id);
       }
       const trips = rawTrips.filter((t: any) => byId[t.order_id] && !excluded.includes(byId[t.order_id].status)).map((t: any) => ({ ...t, order: byId[t.order_id] }));
       for (const o of pendingOrders) {
-        if (!hasAnyTrip.has(o.id) && hasUnreturned.has(o.id)) trips.push({ id: null, order_id: o.id, driver_id: null, scheduled_for: null, status: "needs_booking", order: o });
+        if (isDriverCollection(resolveEquipmentReturn(o)) && !hasAnyTrip.has(o.id) && hasUnreturned.has(o.id)) trips.push({ id: null, order_id: o.id, driver_id: null, scheduled_for: null, status: "needs_booking", order: o });
       }
       const requests: any[] = [];
       let migrationRequired = false;
@@ -169,10 +228,14 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         requests.push(...(data || []));
       }
       if (req.query.includeReturns === "1") {
-        const returns = await db.from("orders").select("id,order_number,event_name,event_date,event_time,venue_address,venue_name,venue_lat,venue_lng,status,client_name,equipment_return_method,equipment_return_scheduled_for,equipment_return_waiter_id")
-          .eq("company_id", company).is("deleted_at", null).in("equipment_return_method", ["waiter", "none"])
-          .gte("equipment_return_scheduled_for", startsAt.toISOString()).lte("equipment_return_scheduled_for", endsAt.toISOString())
-          .order("equipment_return_scheduled_for").limit(500);
+        const returnQuery = () => {
+          let query = db.from("orders").select("id,order_number,event_name,event_date,event_time,venue_address,venue_name,venue_lat,venue_lng,status,client_name,equipment_return_method,equipment_return_scheduled_for,equipment_return_waiter_id,equipment_return_started_at,equipment_return_back_at")
+            .eq("company_id", company).is("deleted_at", null).in("equipment_return_method", ["waiter", "none"])
+            .not("equipment_return_scheduled_for", "is", null);
+          if (!allDates) query = query.gte("equipment_return_scheduled_for", startsAt.toISOString()).lte("equipment_return_scheduled_for", endsAt.toISOString());
+          return query.order("equipment_return_scheduled_for").order("id");
+        };
+        const returns = await readAll(returnQuery);
         if (returns.error && !["42703", "PGRST204"].includes(returns.error.code)) throw returns.error;
         const rows = (returns.data || []).filter((order: any) => !excluded.includes(order.status));
         const ids = [...new Set([...rows.map((o: any) => o.equipment_return_waiter_id), ...requests.map(r => r.suggested_waiter_id)].filter(Boolean))];
@@ -186,15 +249,87 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         for (const order of rows) {
           const { client_name, equipment_return_scheduled_for, equipment_return_waiter_id, ...summary } = order;
           const waiter = order.equipment_return_method === "waiter";
-          trips.push({ id: null, driver_id: null, order: summary, status: "scheduled_return", scheduled_for: equipment_return_scheduled_for,
+          trips.push({ id: null, driver_id: null, order: summary, status: order.equipment_return_started_at && !order.equipment_return_back_at ? "in_progress" : "scheduled_return", scheduled_for: equipment_return_scheduled_for,
             returnMethod: waiter ? "waiter" : "client", returnName: waiter ? people[equipment_return_waiter_id] : client_name });
         }
       }
-      return res.status(200).json({ timezone, trips, requests, migrationRequired, deliveries: events, drivers: (driverResult.data || []).slice(0, 500),
-        truncated: [tripResult, eventResult, driverResult].some(x => (x.data || []).length > 500) });
+      if (includeUnassignedOrders) {
+        for (const o of events) {
+          if (trips.some((trip: any) => trip.order.id === o.id)) continue;
+          const method = resolveEquipmentReturn(o);
+          trips.push({ id: null, driver_id: null, order: o, scheduled_for: o.equipment_return_scheduled_for || null,
+            status: isDriverCollection(method) ? "needs_booking" : "awaiting_return",
+            ...(!isDriverCollection(method) ? { returnMethod: method === "waiter" ? "waiter" : "client" } : {}) });
+        }
+      }
+      // A completed order can still owe equipment. Conversely, returned equipment
+      // must leave the active queue even if its driver trip was never closed.
+      const orderIds = [...new Set([...events.map((o: any) => o.id), ...trips.map((t: any) => t.order.id)])];
+      const hasEquipment = new Set<string>(), outstanding = new Set<string>();
+      for (let at = 0; at < orderIds.length; at += 80) {
+        const bookings = await readAll(() => db.from("equipment_bookings").select("id,order_id,quantity,returned_quantity,status")
+          .eq("company_id", company).in("order_id", orderIds.slice(at, at + 80)).order("id"));
+        if (bookings.error) throw bookings.error;
+        for (const row of bookings.data) {
+          if (["cancelled", "canceled"].includes(row.status) || Number(row.quantity) <= 0) continue;
+          hasEquipment.add(row.order_id);
+          if (row.status !== "returned" && Number(row.quantity) > Number(row.returned_quantity || 0)) outstanding.add(row.order_id);
+        }
+      }
+      const collected = (id: string) => {
+        if (hasEquipment.has(id)) return !outstanding.has(id);
+        if (byId[id]?.equipment_return_back_at) return true;
+        const assigned = rawTrips.filter((trip: any) => trip.order_id === id);
+        return assigned.length > 0 && assigned.every((trip: any) => trip.status === "completed");
+      };
+      for (const o of events) o.collectionCompleted = collected(o.id);
+      for (const t of trips) if (collected(t.order.id)) t.status = "completed";
+      const visibleTrips = eventDateMode && !allDates ? trips.filter((trip: any) => trip.order.event_date >= from && trip.order.event_date <= through) : trips;
+      return res.status(200).json({ timezone, trips: visibleTrips, requests, migrationRequired, deliveries: events, drivers: (driverResult.data || []).slice(0, 500),
+        truncated: (driverResult.data || []).length > 500 });
     }
 
     const { assignmentId, driverId, requestId, action, scheduledFor, reason, returnMethod, waiterId } = req.body || {};
+    if (action === "changeOrder") {
+      const orderId = req.body?.orderId;
+      const assignee = returnMethod === "driver" ? driverId : returnMethod === "waiter" ? waiterId : null;
+      const when = timeIso(scheduledFor);
+      const note = typeof reason === "string" ? reason.trim() : "";
+      if (!admin) return res.status(403).json({ error: "Company admin access required." });
+      if (!isUuid(orderId) || !["driver", "waiter", "client"].includes(returnMethod)
+        || (returnMethod !== "client" && !isUuid(assignee)) || (returnMethod === "client" && (driverId || waiterId))
+        || !when || !note || note.length > 500) {
+        return res.status(400).json({ error: "Choose a return person, future date and time, and a reason." });
+      }
+      const changed = await db.rpc("change_order_equipment_return", {
+        p_company: company, p_actor: user.id, p_order: orderId, p_method: returnMethod,
+        p_assignee: assignee, p_when: when, p_reason: note,
+      });
+      if (["42883", "PGRST202"].includes(changed.error?.code)) return res.status(409).json({ error: "The collection assignment database update is required before this change can be saved." });
+      if (changed.error?.code === "22023") return res.status(409).json({ error: changed.error.message });
+      if (changed.error?.code === "42501") return res.status(403).json({ error: "Company admin access required." });
+      if (changed.error) throw changed.error;
+      const saved = changed.data;
+      const whenText = new Date(saved.scheduledFor).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short", timeZone: saved.timezone || timezone });
+      const summary = `${saved.orderNumber || "Equipment"}: ${returnMethod} return on ${whenText}.`;
+      const notify = (id: string, message: string, role: "driver" | "waiter") => notificationService.createNotification({
+        company_id: company, recipient_id: id, notification_type: "collection_schedule_changed", title: "Equipment return changed",
+        message, priority: "normal", link: role === "driver" ? driverEquipmentReturnHref(orderId) : "/team-portal/waiter/dashboard#assigned-equipment-returns",
+        related_entity_type: "order", related_entity_id: orderId,
+      } as any, db);
+      const notices = await Promise.allSettled([
+        notifyCollectionScheduleClient(db, { companyId: company, orderId, when: whenText, method: returnMethod }),
+        notificationService.broadcastNotification({ companyId: company, regionId: saved.regionId, targetRoles: ["cleaning_staff", "cleaning_manager"] as any,
+          type: "collection_schedule_changed_cleaning", title: "Equipment return changed", message: summary,
+          link: "/team-portal/cleaning/dashboard", relatedEntityType: "order", relatedEntityId: orderId }, db),
+        ...(saved.driverId ? [notify(saved.driverId, summary, "driver")] : []),
+        ...(saved.waiterId ? [notify(saved.waiterId, summary, "waiter")] : []),
+        ...(saved.previousDriverId && saved.previousDriverId !== saved.driverId ? [notify(saved.previousDriverId, `You no longer collect equipment for ${saved.orderNumber || "this order"}.`, "driver")] : []),
+        ...(saved.previousWaiterId && saved.previousWaiterId !== saved.waiterId ? [notify(saved.previousWaiterId, `You no longer return equipment for ${saved.orderNumber || "this order"}.`, "waiter")] : []),
+      ]);
+      if (notices.some(item => item.status === "rejected")) console.warn("[collections] some assignment notifications failed", orderId);
+      return res.status(200).json({ ok: true, scheduledFor: saved.scheduledFor, notificationWarning: notices.some(item => item.status === "rejected") });
+    }
     if ((returnMethod != null && !["driver", "waiter", "client"].includes(returnMethod)) ||
       (waiterId != null && (!isUuid(waiterId) || returnMethod !== "waiter")) ||
       (driverId && (returnMethod === "waiter" || returnMethod === "client"))) {

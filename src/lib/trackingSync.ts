@@ -7,9 +7,8 @@ export const LOCAL_TRACKING_INTERVAL_MS = 1000;
 export function resolveTrackingDriverId(order: { assigned_driver_id?: string | null; driver_id?: string | null }): string | null {
   return order.assigned_driver_id || order.driver_id || null;
 }
-/** An unfinished delivery stays operational after its event date has passed. */
+/** The live board shows today's work; the wider scope starts today. */
 export function isOrderInTrackingScope(order: { status?: string | null; event_date?: string | null }, today: string, scope: "today" | "all" = "today"): boolean {
-  if (order.status === "in_transit") return true;
   const date = String(order.event_date || "").slice(0, 10);
   return scope === "today" ? date === today : date >= today;
 }

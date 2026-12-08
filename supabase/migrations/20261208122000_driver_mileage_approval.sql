@@ -1,0 +1,10 @@
+-- Keep the administrator's payable mileage decision separate from raw GPS.
+alter table public.driver_assignments
+  add column if not exists gps_approved_distance_km numeric(10,2),
+  add column if not exists gps_distance_approved_at timestamptz,
+  add column if not exists gps_distance_approved_by uuid references auth.users(id) on delete set null,
+  add column if not exists gps_distance_approval_reason text;
+
+alter table public.driver_assignments
+  add constraint driver_mileage_approval_nonnegative
+  check (gps_approved_distance_km is null or gps_approved_distance_km >= 0);
