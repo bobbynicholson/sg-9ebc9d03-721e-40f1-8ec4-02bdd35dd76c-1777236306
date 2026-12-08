@@ -512,7 +512,7 @@ function isMaterialGpsRouteOverage(actualDistanceKm: number | null | undefined, 
     && actual - expectedDistanceKm >= GPS_DISTANCE_REVIEW_MIN_OVERAGE_KM;
 }
 
-function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRates): DeliveryPayLine {
+export function calculateDeliveryPayLine(source: DeliveryPaySource, rates: DriverPayRates): DeliveryPayLine {
   const sourceOneWayKm = Number(source.delivery_distance_km);
   const oneWayKm = Number.isFinite(sourceOneWayKm) && sourceOneWayKm > 0 ? sourceOneWayKm : 0;
   const recordedGpsKm = Number(source.gps_distance_km);
