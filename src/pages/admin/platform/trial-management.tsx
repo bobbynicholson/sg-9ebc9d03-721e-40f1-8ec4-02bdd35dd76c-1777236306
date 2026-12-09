@@ -2,13 +2,16 @@ import { useState, useEffect, useMemo } from "react";
 import Head from "next/head";
 import { useSortable, type ColumnDef } from "@/lib/useSortable";
 import { SortHeader } from "@/components/ui/sort-header";
-import { subscriptionService } from "@/services/subscriptionService";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { PlatformChip, type PlatformTone } from "@/components/admin/platform/PlatformStatusChip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CheckCircle, CalendarPlus, Clock, RefreshCw, Crown, Calendar } from "lucide-react";
+import { CheckCircle, CalendarPlus, Clock, RefreshCw, Calendar } from "lucide-react";
+import { TrialPolicyCard } from "@/components/admin/platform/TrialPolicyCard";
 import { PlatformNav } from "@/components/admin/PlatformNav";
 import { PortalShell, PortalHeader, PortalCard, PortalCardHeader, StatTile,
   PageWorkbench,
@@ -45,6 +48,10 @@ function TrialManagementPage() {
   const [companies, setCompanies] = useState<CompanyTrialStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
+  const [extending, setExtending] = useState<string | null>(null);
+  const [editingTrial, setEditingTrial] = useState<CompanyTrialStatus | null>(null);
+  const [newEnd, setNewEnd] = useState("");
+  const [dateError, setDateError] = useState("");
 
   // Click-to-sort on the trial table. Default to expiry-date ascending
   // so the most urgent trials sit at the top.
@@ -118,6 +125,7 @@ function TrialManagementPage() {
           .from("trial_expiry_notifications")
           .select("company_id, notification_type, sent_at")
           .in("company_id", companyIds)
+          .not("sent_at", "is", null)
           .order("sent_at", { ascending: false });
         notificationRows = notificationsData || [];
       }
@@ -184,21 +192,15 @@ function TrialManagementPage() {
   const handleCheckNotifications = async () => {
     setChecking(true);
     try {
-      const result = await subscriptionService.triggerTrialExpiryCheck();
-      
-      if (result.success) {
-        toast({
-          title: "Success",
-          description: "Trial expiry notifications checked and sent successfully",
-        });
-        await loadTrialCompanies();
-      } else {
-        toast({
-          title: "Error",
-          description: result.message,
-          variant: "destructive"
-        });
-      }
+      const response = await fetch("/api/cron/expire-trials", { method: "POST" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Trial reminder check failed.");
+      toast({
+        title: "Trial check finished",
+        description: result.trial_reminders + " reminders sent, "
+          + result.expired + " trials expired, " + result.reminder_failures + " reminder failures.",
+      });
+      await loadTrialCompanies();
     } catch (error) {
       console.error("Error checking notifications:", error);
       toast({
@@ -219,62 +221,41 @@ function TrialManagementPage() {
     return <PlatformChip tone="info">{label}</PlatformChip>;
   };
 
-  const handleExtendTrial = async (companyId: string, currentEndsAt: string, days: number) => {
-    try {
-      // Extend from whichever is later: now, or the current trial end.
-      const base = currentEndsAt ? new Date(currentEndsAt) : new Date();
-      const now = new Date();
-      const start = base.getTime() > now.getTime() ? base : now;
-      const newEnd = new Date(start.getTime() + days * 24 * 60 * 60 * 1000);
-
-      const { error } = await supabase
-        .from("companies")
-        .update({
-          trial_ends_at: newEnd.toISOString(),
-          subscription_status: "trial",
-        })
-        .eq("id", companyId);
-
-      if (error) throw error;
-
-      toast({
-        title: "Trial extended",
-        description: `New end date: ${newEnd.toLocaleDateString()}`,
-      });
-      await loadTrialCompanies();
-    } catch (error: any) {
-      toast({
-        title: "Failed to extend trial",
-        description: dbErrorMessage(error, { entity: "trial" }),
-        variant: "destructive",
-      });
-    }
+  const editDate = (company: CompanyTrialStatus) => {
+    const d = new Date(company.trial_ends_at);
+    setNewEnd(new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
+    setEditingTrial(company);
+    setDateError("");
   };
-
-  const handleConvertToActive = async (companyId: string) => {
+  const saveTrialEnd = async () => {
+    if (extending || !editingTrial) return;
+    const companyId = editingTrial.id;
+    const currentEndsAt = editingTrial.trial_ends_at;
+    const end = new Date(newEnd);
+    if (!Number.isFinite(end.getTime()) || end.getTime() <= Date.now()) {
+      setDateError("Choose an end date and time in the future.");
+      return;
+    }
+    setDateError("");
+    setExtending(companyId);
     try {
-      const { error } = await supabase
-        .from("companies")
-        .update({
-          subscription_status: "active",
-          trial_ends_at: null,
-          subscription_starts_at: new Date().toISOString(),
-        })
-        .eq("id", companyId);
-
-      if (error) throw error;
-
-      toast({
-        title: "Subscription activated",
-        description: "Company moved off trial onto an active plan.",
+      const response = await fetch("/api/admin/platform/extend-trial", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId, endsAt: end.toISOString(), expectedEndsAt: currentEndsAt }),
       });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Try again.");
+      toast({
+        title: "Trial end updated",
+        description: "Ends " + new Date(data.trialEndsAt).toLocaleString(),
+      });
+      setEditingTrial(null);
       await loadTrialCompanies();
-    } catch (error: any) {
-      toast({
-        title: "Failed to activate",
-        description: dbErrorMessage(error, { entity: "subscription" }),
-        variant: "destructive",
-      });
+    } catch (error) {
+      setDateError(error instanceof Error ? error.message : "Try again.");
+    } finally {
+      setExtending(null);
     }
   };
 
@@ -283,6 +264,7 @@ function TrialManagementPage() {
     const typeMap: Record<string, { label: string; tone: PlatformTone }> = {
       "7_days": { label: "7 days before", tone: "info" },
       "3_days": { label: "3 days before", tone: "warn" },
+      "2_days": { label: "2 days before", tone: "warn" },
       "1_day": { label: "1 day before", tone: "warn" },
       expired: { label: "Trial ended", tone: "bad" },
     };
@@ -306,7 +288,7 @@ function TrialManagementPage() {
         <PortalHeader
           variant="hero"
           title="Trials"
-          subtitle="Companies in their free trial: who ends soon, and extend or convert them."
+          subtitle="See which trials end soon and edit eligible trial dates. Paid access starts after payment is confirmed."
           icon={Calendar}
           meta={
             <>
@@ -338,6 +320,7 @@ function TrialManagementPage() {
           }
         />
         <PageWorkbench />
+        <TrialPolicyCard />
 
         {loading ? (
           <PortalCard className="flex items-center justify-center py-16">
@@ -359,19 +342,19 @@ function TrialManagementPage() {
               <StatTile tone="info"
                 label="Within 7 days"
                 value={<span className={stats.expiringIn7Days > 0 ? "text-amber-600 dark:text-amber-400" : undefined}>{stats.expiringIn7Days}</span>}
-                hint="First reminder goes out"
+                hint="4–7 days remaining"
                 icon={Clock}
               />
               <StatTile tone="warn"
                 label="Within 3 days"
                 value={<span className={stats.expiringIn3Days > 0 ? "text-amber-600 dark:text-amber-400" : undefined}>{stats.expiringIn3Days}</span>}
-                hint="Second reminder due"
+                hint="2–3 days remaining"
                 icon={Clock}
               />
               <StatTile tone="bad"
                 label="Within 1 day"
                 value={<span className={stats.expiringIn1Day > 0 ? "text-rose-600 dark:text-rose-400" : undefined}>{stats.expiringIn1Day}</span>}
-                hint="Final reminder"
+                hint="Less than 24 hours remaining"
                 icon={Clock}
               />
               <StatTile tone="bad"
@@ -431,7 +414,7 @@ function TrialManagementPage() {
                     <TableCell className="text-slate-600 dark:text-slate-400">{company.owner_email}</TableCell>
                     <TableCell className="text-slate-600 dark:text-slate-400">
                       {company.trial_ends_at
-                        ? new Date(company.trial_ends_at).toLocaleDateString()
+                        ? new Date(company.trial_ends_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
                         : "-"}
                     </TableCell>
                     <TableCell>{getUrgencyBadge(company.days_remaining)}</TableCell>
@@ -443,34 +426,11 @@ function TrialManagementPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleExtendTrial(company.id, company.trial_ends_at, 7)}
-                          title="Extend trial by 7 days"
-                          className="gap-1"
-                        >
+                        <Button size="sm" variant="outline"
+                          disabled={Boolean(extending) || company.days_remaining <= 0}
+                          onClick={() => editDate(company)} className="gap-1">
                           <CalendarPlus className="h-3.5 w-3.5" />
-                          +7d
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleExtendTrial(company.id, company.trial_ends_at, 30)}
-                          title="Extend trial by 30 days"
-                          className="gap-1"
-                        >
-                          <CalendarPlus className="h-3.5 w-3.5" />
-                          +30d
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => handleConvertToActive(company.id)}
-                          title="Mark as active subscription"
-                          className="gap-1"
-                        >
-                          <Crown className="h-3.5 w-3.5" />
-                          Activate
+                          Edit end date
                         </Button>
                       </div>
                     </TableCell>
@@ -484,6 +444,27 @@ function TrialManagementPage() {
           </>
         )}
       </PortalShell>
+      <Dialog open={Boolean(editingTrial)} onOpenChange={(open) => { if (!open && !extending) setEditingTrial(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit trial end</DialogTitle>
+            <DialogDescription>{editingTrial?.company_name} · The reminder follows the new date. This does not activate a paid plan.</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void saveTrialEnd(); }}>
+            <div className="space-y-2">
+              <Label htmlFor="trial-end-at">New end date and time</Label>
+              <Input id="trial-end-at" type="datetime-local" value={newEnd} required
+                onChange={(event) => setNewEnd(event.target.value)} />
+              <p className="text-sm text-muted-foreground">Uses your device’s time zone.</p>
+            </div>
+            {dateError && <p role="alert" className="text-sm text-destructive">{dateError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={Boolean(extending)} onClick={() => setEditingTrial(null)}>Cancel</Button>
+              <Button type="submit" disabled={Boolean(extending)}>{extending ? "Saving…" : "Save trial date"}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { isPlatformThemeRoute, resolveBrandPalette } from "@/lib/branding/themePalette";
 import { useEffect, useLayoutEffect, useState } from "react";
-import brand from "@/components/landing/CateringHomeBrand.module.css";
+import { PlatformLogo } from "@/components/landing/PlatformLogo";
 import { Building2, LoaderCircle } from "lucide-react";
 import { useAuth } from "@/contexts/authContextCore";
 import { useBrandingRow } from "@/lib/branding/useBranding";
@@ -72,6 +72,7 @@ export function PwaLoadingScreen({
   const path = router.asPath || router.pathname || "";
   const slug = getTenantSlugFromPathname(path);
   const platform = isPlatformThemeRoute(path);
+  const publicEntry = path.startsWith("/auth/") || path.startsWith("/company-signup") || /\/login(?:[?#]|$)/.test(path);
   const [cachedBrand, setCachedBrand] = useState<ReturnType<typeof readBrandingCacheForSlug>>(null);
   const [logoLoaded, setLogoLoaded] = useState(false);
 
@@ -94,9 +95,10 @@ export function PwaLoadingScreen({
       (companyMatches ? company?.logo_url : null) || null;
   const themeRow = live ?? (matchesSlug(initialBranding) ? initialBranding : null) ?? cached ??
     (companyMatches && company ? { primaryColor: company.primary_color, secondaryColor: company.secondary_color, accentColor: company.accent_color } : null);
-  const accent = resolveBrandPalette(themeRow).primary;
+  const accent = resolveBrandPalette(publicEntry ? undefined : themeRow).primary;
   const isInline = variant === "inline";
   const platformIdentity = !logo && name === "CateringMS";
+  const showPlatformLogo = platformIdentity || publicEntry;
 
   useEffect(() => setLogoLoaded(false), [logo]);
 
@@ -117,13 +119,15 @@ export function PwaLoadingScreen({
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 h-1" style={{ backgroundColor: accent }} />
       <div className="relative flex w-full max-w-xs flex-col items-center text-center">
-        <div className="relative flex h-[4.75rem] w-[4.75rem] items-center justify-center overflow-hidden rounded-[1.4rem] border border-slate-200 bg-white shadow-sm">
+        {showPlatformLogo ? (
+          <PlatformLogo large />
+        ) : <div className="relative flex h-[4.75rem] w-[4.75rem] items-center justify-center overflow-hidden rounded-[1.4rem] border border-slate-200 bg-white shadow-sm">
           <span
             aria-hidden="true"
             className={`absolute inset-0 flex items-center justify-center text-lg font-semibold transition-opacity ${logoLoaded ? "opacity-0" : "opacity-100"}`}
             style={{ color: accent }}
           >
-            {platformIdentity ? <span data-cateringms-brand-mark className={brand.ringMark + " " + brand.authRingMark} /> : logo ? initials(name) : <Building2 className="h-7 w-7" strokeWidth={1.8} />}
+            {logo ? initials(name) : <Building2 className="h-7 w-7" strokeWidth={1.8} />}
           </span>
           {logo && (
             // Company logos may be stored on customer-owned HTTPS hosts; bypass Next image optimization here.
@@ -140,9 +144,9 @@ export function PwaLoadingScreen({
               onError={() => setLogoLoaded(false)}
             />
           )}
-        </div>
-        <h1 className="mt-5 max-w-full truncate text-xl font-semibold tracking-tight text-slate-900">{name}</h1>
-        <p className="mt-1 text-sm text-slate-600">{message}</p>
+        </div>}
+        {!platformIdentity && <h1 className="mt-5 max-w-full truncate text-xl font-semibold tracking-tight text-slate-900">{name}</h1>}
+        <p className={(platformIdentity ? "mt-4" : "mt-1") + " text-sm text-slate-600"}>{message}</p>
         <LoaderCircle className="mt-6 h-5 w-5 animate-spin motion-reduce:animate-none" style={{ color: accent }} aria-hidden="true" />
       </div>
     </main>

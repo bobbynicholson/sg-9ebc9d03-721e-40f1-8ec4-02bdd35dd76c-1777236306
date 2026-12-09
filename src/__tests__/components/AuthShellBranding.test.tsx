@@ -37,3 +37,20 @@ test("general sign-in follows the active company and returns to platform default
   }
   expect(shell.style.getPropertyValue("--brand-primary")).toBe("#c8500f");
 });
+
+test("company entry can use the approved CateringMS logo and palette", () => {
+  act(() => setBrandingRow({ id: "sample-co", companyName: "Sample Company", logoUrl: "https://example.com/company.png",
+    primaryColor: "#8731ce", secondaryColor: "#123456", accentColor: "#ffdf10" }));
+  try {
+    const { container } = render(
+      <AuthShell platformPalette brandName="CateringMS" brandLogoUrl={null}>Sign in to Sample Company</AuthShell>,
+    );
+    const shell = container.querySelector<HTMLElement>(".portal-auth-platform-palette")!;
+    expect(shell.style.getPropertyValue("--brand-primary")).toBe("#c8500f");
+    expect(shell.style.getPropertyValue("--brand-secondary")).toBe("#4bb102");
+    expect(container.querySelectorAll("[data-cateringms-brand-mark]")).toHaveLength(2);
+    expect(container.querySelector('img[src="https://example.com/company.png"]')).toBeNull();
+  } finally {
+    act(() => setBrandingRow(null));
+  }
+});

@@ -187,7 +187,7 @@ export class BillingEmailService {
         body: `
           <h2>Your Trial is Ending Soon</h2>
           <p>Hi ${data.userName},</p>
-          <p>Your 14-day free trial of CateringMS will end on <strong>${data.trialEndDate}</strong> (in ${data.daysRemaining} days).</p>
+          <p>Your free trial of CateringMS will end on <strong>${data.trialEndDate}</strong> (in ${data.daysRemaining} days).</p>
           
           <div style="background: #eff6ff; padding: 20px; border-radius: 8px; margin: 20px 0;">
             <h3>What You've Accomplished:</h3>
@@ -203,7 +203,7 @@ export class BillingEmailService {
           
           <p><a href="${data.pricingUrl}" style="background: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Choose Your Plan</a></p>
           
-          <p>If your trial ends without selecting a plan, your account will be paused but your data will be safely stored for 30 days.</p>
+          <p>If your trial ends before payment is confirmed, workspace access is limited until you subscribe.</p>
           
           <p>Have questions? We're here to help at <a href="mailto:support@cateringms.com">support@cateringms.com</a>.</p>
           
@@ -406,7 +406,7 @@ export class BillingEmailService {
   // etc. template in /admin/messaging-templates drives the actual send.
   // The inline HTML body returned by getEmailTemplate stays as the
   // fallback for any tenant that hasn't customised yet.
-  async sendBillingEmail(to: string, type: string, data: Record<string, any>, companyId: string, client?: any): Promise<boolean> {
+  async sendBillingEmail(to: string, type: string, data: Record<string, any>, companyId: string, client?: any, idempotencyKey?: string): Promise<boolean> {
     try {
       const sb = client || supabase;
       const variables = dualCaseVariables(data);
@@ -456,6 +456,7 @@ export class BillingEmailService {
         // Billing mail is CateringMS -> caterer, so the legal footer must
         // carry the platform /terms link, not the tenant's client T&Cs.
         legalAudience: "platform",
+        idempotencyKey,
         _client: sb,
       } as any);
     } catch (error) {
@@ -580,32 +581,26 @@ export class BillingEmailService {
     );
   }
 
-  async notifyTrialEnding(userId: string, daysRemaining: number, trialEndDate: string, stats: any) {
-    const { data: profile, error: profileErr4 } = await supabase
-      .from("profiles")
+  async notifyTrialEnding(
+    userId: string, daysRemaining: number, trialEndDate: string, stats: any,
+    client?: any, idempotencyKey?: string, expectedCompanyId?: string,
+  ): Promise<boolean> {
+    const sb = client || supabase;
+    const { data: profile, error } = await sb.from("profiles")
       .select("email, full_name, company_id")
-      .eq("id", userId)
-      .single();
-    if (profileErr4) {
-      console.error("[billingEmailService] profiles fetch failed:", profileErr4);
-    }
-
-    if (!profile?.email || !profile.company_id) return;
-
-    await this.sendBillingEmail(
-      profile.email,
-      "trial_ending_soon",
-      {
-        userName: profile.full_name || "there",
-        daysRemaining,
-        trialEndDate: new Date(trialEndDate).toLocaleDateString(),
-        clientsCreated: stats.clients || 0,
-        quotesCreated: stats.quotes || 0,
-        ordersCreated: stats.orders || 0,
-        pricingUrl: `${process.env.NEXT_PUBLIC_APP_URL}/pricing`
-      },
-      profile.company_id
-    );
+      .eq("id", userId).maybeSingle();
+    if (error || !profile?.email || !profile.company_id
+      || (expectedCompanyId && expectedCompanyId !== profile.company_id)) return false;
+    const { data: company } = await sb.from("companies").select("slug").eq("id", profile.company_id).maybeSingle();
+    return this.sendBillingEmail(profile.email, "trial_ending_soon", {
+      userName: profile.full_name || "there",
+      daysRemaining,
+      trialEndDate: new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(new Date(trialEndDate)),
+      clientsCreated: stats.clients || 0,
+      quotesCreated: stats.quotes || 0,
+      ordersCreated: stats.orders || 0,
+      pricingUrl: buildBillingUrl(company?.slug, "/admin/subscription"),
+    }, profile.company_id, sb, idempotencyKey);
   }
 
   async notifySubscriptionExpiring(userId: string, subscription: any, daysUntilRenewal: number) {

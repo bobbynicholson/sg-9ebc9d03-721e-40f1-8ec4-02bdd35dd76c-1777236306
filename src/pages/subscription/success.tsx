@@ -8,7 +8,6 @@ import { CheckCircle, ArrowRight, Calendar, Mail, Zap } from "lucide-react";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
 import { UserRole } from "@/types/app";
 
 export default function SubscriptionSuccessPage() {
@@ -17,6 +16,7 @@ export default function SubscriptionSuccessPage() {
   const { profile, company } = useAuth();
   const [confirmed, setConfirmed] = useState(false);
   const [checkingPayment, setCheckingPayment] = useState(true);
+  const [trialSetup, setTrialSetup] = useState(false);
   const companyId = company?.id || profile?.company_id;
   const isPlatformOwner = String(profile?.role || "").toLowerCase() === UserRole.SUPER_ADMIN;
   const dashboardUrl = isPlatformOwner
@@ -34,7 +34,7 @@ export default function SubscriptionSuccessPage() {
   useEffect(() => {
     if (!router.isReady || !companyId) return;
     let cancelled = false;
-    let attempts = 0;
+    let checkingPayfast = false;
     let checks = 0;
     const check = async () => {
       checks += 1;
@@ -71,8 +71,8 @@ export default function SubscriptionSuccessPage() {
         }
         return;
       }
-      if (merchantPaymentId && attempts < 7) {
-        attempts += 1;
+      if (merchantPaymentId && !checkingPayfast) {
+        checkingPayfast = true;
         try {
           const response = await fetch("/api/subscription/reconcile-return", {
             method: "POST",
@@ -80,23 +80,28 @@ export default function SubscriptionSuccessPage() {
             body: JSON.stringify({ m_payment_id: merchantPaymentId }),
           });
           const result = await response.json().catch(() => null);
-          if (!cancelled && result?.confirmed === true) {
+          if (cancelled) return;
+          if (result?.confirmed === true) {
+            setTrialSetup(result.status === "trial_setup");
             setConfirmed(true);
+            setCheckingPayment(false);
+            clearInterval(timer);
+            return;
+          }
+          if (result?.status === "failed" || result?.status === "expired") {
+            setOutcome(result.status);
             setCheckingPayment(false);
             clearInterval(timer);
             return;
           }
         } catch (error) {
           console.warn("Could not verify the PayFast return yet:", error);
+        } finally {
+          checkingPayfast = false;
         }
       }
 
-      const { data } = await supabase.from("companies").select("subscription_status").eq("id", companyId).maybeSingle();
-      if (!cancelled && ["active", "trial"].includes(String(data?.subscription_status || "").toLowerCase())) {
-        setConfirmed(true);
-        setCheckingPayment(false);
-        clearInterval(timer);
-      } else if (!cancelled && (attempts >= 7 || checks >= 24)) {
+      if (!cancelled && (!merchantPaymentId || (checks >= 24 && !checkingPayfast))) {
         setCheckingPayment(false);
         clearInterval(timer);
       }
@@ -153,12 +158,12 @@ export default function SubscriptionSuccessPage() {
           
           <div className="space-y-2">
             <Badge className="bg-gradient-to-r from-slate-500 to-rose-500 text-white border-0 px-4 py-1.5">
-              {confirmed ? "Subscription Confirmed" : outcome ? "Payment Not Completed" : "Payment Submitted"}
+              {confirmed ? (trialSetup ? "Billing Setup Confirmed" : "Subscription Confirmed") : outcome ? "Payment Not Completed" : "Payment Submitted"}
             </Badge>
-            <CardTitle className="text-3xl font-bold">{confirmed ? "Your subscription is confirmed" : outcome === "expired" ? "Your checkout expired" : outcome ? "Your payment did not go through" : "Your subscription is being confirmed"}</CardTitle>
+            <CardTitle className="text-3xl font-bold">{confirmed ? (trialSetup ? "Your billing setup is confirmed" : "Your subscription is confirmed") : outcome === "expired" ? "Your checkout expired" : outcome ? "Your payment did not go through" : "Your subscription is being confirmed"}</CardTitle>
             <CardDescription className="text-lg">
               {confirmed
-                ? `${providerName} confirmed your payment. Your company workspace is ready.`
+                ? (trialSetup ? "Your trial continues until its original end date. No payment was taken today." : `${providerName} confirmed your payment. Your company workspace is ready.`)
                 : outcome
                   ? `${providerName} did not complete this payment, so nothing changed on your plan. Return to billing to try again or choose another payment method.`
                   : checkingPayment

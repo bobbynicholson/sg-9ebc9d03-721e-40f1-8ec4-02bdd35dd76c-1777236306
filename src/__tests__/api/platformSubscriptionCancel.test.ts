@@ -24,7 +24,7 @@ jest.mock("@/lib/supabase/server", () => ({ createPagesServerClient: () => ({
   auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
   from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { role, active_role: null } }) }) }) }),
 }) }));
-jest.mock("@/services/platformPlanBilling", () => ({ platformStripe: () => ({ subscriptions: { cancel: stripeCancel } }) }));
+jest.mock("@/services/platformPlanBilling", () => ({ ...jest.requireActual("@/services/platformPlanBilling"), platformStripe: () => ({ subscriptions: { cancel: stripeCancel } }) }));
 jest.mock("@/lib/payfastService", () => ({ PayFastService: jest.fn().mockImplementation(() => ({ cancelSubscription: payfastCancel })) }));
 jest.mock("@/lib/platformBillingCredentialVault", () => ({ getPayfastSubscriptionToken: async () => mockPayfastToken }));
 
@@ -45,6 +45,7 @@ beforeEach(() => {
   renewing = [];
   stripeCancel.mockReset().mockResolvedValue({});
   payfastCancel.mockReset().mockResolvedValue(true);
+  process.env.PAYFAST_PLATFORM_TEST_MODE = "true";
   process.env.PAYFAST_PLATFORM_MERCHANT_ID = "m"; process.env.PAYFAST_PLATFORM_MERCHANT_KEY = "k"; process.env.PAYFAST_PLATFORM_PASSPHRASE = "p";
 });
 

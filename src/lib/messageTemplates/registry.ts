@@ -1720,17 +1720,17 @@ export const TEMPLATE_REGISTRY: TemplateDefinition[] = [
     category: "staff",
     group: "Subscription",
     label: "Free trial ending",
-    description: "Reminder a few days before the free trial expires.",
-    defaultSubject: "Your free trial ends in {{days_remaining}} days",
+    description: "Reminder when the free trial has two days remaining.",
+    defaultSubject: "Your CateringMS trial is ending soon",
     defaultBody:
       `Hi {{user_name}},\n\n` +
-      `Your free trial of CateringMS will end on {{trial_end_date}} (in {{days_remaining}} days).\n\n` +
+      `Your free trial of CateringMS ends on {{trial_end_date}}.\n\n` +
       `What you've accomplished:\n` +
       `- {{clients_created}} clients\n` +
       `- {{quotes_created}} quotes\n` +
       `- {{orders_created}} orders\n\n` +
-      `To keep using CateringMS without interruption, please select a plan: {{pricing_url}}\n\n` +
-      `If your trial ends without a plan selected, your account will be paused, and your data will be safely stored for 30 days.\n\n` +
+      `To keep using CateringMS, choose and pay for a plan: {{pricing_url}}\n\n` +
+      `If your trial ends before payment is confirmed, workspace access is limited until you subscribe.\n\n` +
       `Questions? support@cateringms.com\n\n` +
       `Best regards,\nThe CateringMS Team`,
     variables: SUBSCRIPTION_VARS,

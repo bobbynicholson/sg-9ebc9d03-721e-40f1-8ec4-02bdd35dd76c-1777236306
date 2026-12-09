@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Mail, Lock, Loader2, Crown, UserCog, Shield, ChefHat, Truck, ShoppingCart, SprayCan, Users, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, Loader2, Crown, UserCog, Shield, ChefHat, Truck, ShoppingCart, SprayCan, Users, Eye, EyeOff, ArrowRight, CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
@@ -341,7 +341,7 @@ export default function LoginPage() {
             </Button>
           </div>
         )}
-        <Card className="w-full border border-stone-200/70 shadow-2xl shadow-stone-200/60 rounded-2xl">
+        <Card className="portal-auth-form w-full border border-stone-200/70 shadow-2xl shadow-stone-200/60 rounded-2xl">
           <CardContent className="p-6 sm:p-8">
             <div className="mb-7">
               <h1 className="font-display text-3xl font-semibold tracking-tight text-stone-900">Welcome back</h1>
@@ -443,23 +443,18 @@ export default function LoginPage() {
                   )}
                 </Button>
 
-                <div className="mt-2 text-center space-y-3">
-                  <p className="text-sm text-stone-500">
-                    New to CateringMS?{" "}
-                    <Link href="/company-signup" className="font-semibold text-[var(--brand-link)] underline underline-offset-4">
-                      Request a company trial
-                    </Link>
-                  </p>
-                  <p className="text-xs text-[var(--linen-600)]">Joining an existing company? Ask your administrator for an invitation.</p>
-                  <p className="text-xs text-[var(--linen-600)] leading-relaxed">
-                    Tip: bookmark the URL in your browser bar after you sign in. It includes your company name and takes you straight to the right portal next time.
-                  </p>
-                  <p className="text-xs text-[var(--linen-600)]">
-                    Need help?{" "}
-                    <Link href="/support" className="text-[var(--brand-link)] underline-offset-4 hover:underline font-medium">
-                      Contact support
-                    </Link>
-                  </p>
+                <div className="border-t border-stone-200 pt-5">
+                  <Link href="/company-signup" className="group flex min-h-16 items-center justify-between gap-3 rounded-xl border border-stone-200 bg-linen-50 px-4 py-3 transition-colors hover:border-brand-primary hover:bg-brand-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary">
+                    <span>
+                      <span className="block text-sm font-semibold text-ink-950">New to CateringMS?</span>
+                      <span className="block text-xs text-stone-600">Start a company trial</span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-[var(--brand-link)] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                  </Link>
+                  <p className="mt-3 text-xs leading-relaxed text-stone-600">Joining an existing company? Ask your administrator for an invitation.</p>
+                  <Link href="/support" className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-[var(--brand-link)] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary">
+                    <CircleHelp className="h-4 w-4" aria-hidden="true" /> Contact support
+                  </Link>
                 </div>
               </form>
           </CardContent>

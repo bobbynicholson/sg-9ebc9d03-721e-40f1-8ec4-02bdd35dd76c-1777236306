@@ -22,6 +22,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { hasSubscriptionAccess } from "@/lib/subscriptionAccess";
 
 /**
  * The subscription_status enum values, mirrored from the Postgres
@@ -42,11 +43,6 @@ export type SubscriptionStatus =
  * grace period - we don't want to lock out a paying customer because
  * their card bounced once. `cancelled` and `suspended` are read-only.
  */
-const ACCESS_GRANTING_STATUSES: ReadonlySet<SubscriptionStatus> = new Set([
-  "trial",
-  "active",
-  "past_due",
-]);
 
 /**
  * Feature keys. Each gate is named once here so a feature surface
@@ -98,7 +94,7 @@ export async function requireSubscriptionFeature(
   try {
     const { data, error } = await client
       .from("companies")
-      .select("subscription_status")
+      .select("subscription_status, trial_ends_at")
       .eq("id", companyId)
       .maybeSingle();
     if (error || !data) {
@@ -106,7 +102,7 @@ export async function requireSubscriptionFeature(
       return { allowed: true, status: null };
     }
     const status = String((data as any).subscription_status || "trial") as SubscriptionStatus;
-    if (!ACCESS_GRANTING_STATUSES.has(status)) {
+    if (!hasSubscriptionAccess(status, data.trial_ends_at)) {
       return {
         allowed: false,
         status,
@@ -114,7 +110,9 @@ export async function requireSubscriptionFeature(
           ? "This account has been cancelled. Reactivate your subscription to continue."
           : status === "suspended"
             ? "This account is suspended. Contact support."
-            : `Your subscription status (${status}) does not grant access to this feature.`,
+            : status === "trial"
+              ? "Your free trial has ended. Choose a paid plan to continue."
+              : `Your subscription status (${status}) does not grant access to this feature.`,
       };
     }
     // Future: tier matrix check by feature key. Today every

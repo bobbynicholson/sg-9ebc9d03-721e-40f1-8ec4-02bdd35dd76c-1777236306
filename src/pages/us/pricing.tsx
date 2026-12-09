@@ -16,7 +16,7 @@ export default function USPricingPage() {
         <title>US pricing - CateringMS</title>
         <meta 
           name="description" 
-          content="Affordable pricing for US caterers. Plans from $162/month. 14-day free trial. No credit card required."
+          content={`Affordable pricing for US caterers. Plans from $162/month. Free trial. No credit card required.`}
         />
         
         {/* Hreflang tags */}

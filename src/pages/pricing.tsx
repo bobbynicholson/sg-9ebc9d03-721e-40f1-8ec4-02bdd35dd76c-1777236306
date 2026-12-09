@@ -231,7 +231,7 @@ export default function PricingPage({ initialRegion = "za" }: { initialRegion?: 
 
               <div>
                 <dt className="font-semibold text-stone-900">Free Trial</dt>
-                <dd className="mt-1.5 text-sm leading-relaxed text-stone-600">Our platform team applies a 14-day trial when setting up an approved company workspace. No credit card is required to start.</dd>
+                <dd className="mt-1.5 text-sm leading-relaxed text-stone-600">Your free trial starts after you confirm your email and create your workspace. No credit card is required to start.</dd>
               </div>
 
               <div className="sm:col-span-2">
@@ -263,7 +263,7 @@ export default function PricingPage({ initialRegion = "za" }: { initialRegion?: 
         <section className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-[var(--linen-200)] bg-[var(--ember-50)] px-5 py-6 text-[var(--ink-950)] sm:px-7 lg:px-8">
           <div className="min-w-0">
             <h2 className="font-display text-xl font-bold sm:text-2xl">Find the right setup for your team</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--linen-600)]">No credit card required &middot; Cancel anytime &middot; 14-day free trial</p>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--linen-600)]">No credit card required &middot; Cancel anytime &middot; Free trial</p>
           </div>
           <LeadButtons />
         </section>

@@ -16,6 +16,7 @@ import {
   isPayfastTestTenant,
   PAYFAST_TEST_PLAN_AMOUNT_ZAR,
 } from "@/lib/payfastTestPlan";
+import { hasSubscriptionAccess } from "@/lib/subscriptionAccess";
 import { withApiLogging } from "@/lib/withApiLogging";
 import { getPayfastSubscriptionToken } from "@/lib/platformBillingCredentialVault";
 import { platformPayfastTestMode } from "@/services/platformPlanBilling";
@@ -59,13 +60,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       return res.status(400).json({ error: "Payment reference is invalid." });
     }
 
-    const merchantId = process.env.PAYFAST_PLATFORM_MERCHANT_ID;
-    const passphrase = process.env.PAYFAST_PLATFORM_PASSPHRASE || "";
-    const isTest = platformPayfastTestMode();
-    if (isTest === null) return res.status(503).json({ error: "PayFast test/live mode is not configured on the server." });
-    if (!merchantId || !passphrase) {
-      return res.status(503).json({ error: "PayFast payment verification is not configured." });
-    }
+    res.setHeader("Cache-Control", "no-store");
 
     const admin = getServiceSupabase() as any;
     const { data: company, error: companyError } = await admin.from("companies")
@@ -74,6 +69,40 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       .maybeSingle();
     if (companyError) throw companyError;
     if (!company) return res.status(404).json({ error: "Company not found." });
+
+    // An already active or trial workspace does not prove this particular
+    // PayFast checkout completed. Use the processed, company-scoped ITN.
+    const { data: notification, error: notificationError } = await admin.from("subscription_webhook_events")
+      .select("event_type, raw")
+      .eq("company_id", companyId).eq("provider", "payfast")
+      .eq("raw->>m_payment_id", merchantPaymentId).is("rejection_reason", null)
+      .in("event_type", ["payment_status.complete", "payment_status.failed", "payment_status.cancelled"])
+      .order("processed_at", { ascending: false }).limit(1).maybeSingle();
+    if (notificationError) throw notificationError;
+    if (notification) {
+      if (notification.event_type !== "payment_status.complete") {
+        return res.status(200).json({ ok: true, confirmed: false, status: "failed" });
+      }
+      const amountValue = notification.raw?.amount_gross ?? notification.raw?.amount ?? notification.raw?.amount_zar;
+      const amount = amountValue == null || String(amountValue).trim() === "" ? NaN : Number(amountValue);
+      const hasAccess = hasSubscriptionAccess(company.subscription_status, company.trial_ends_at);
+      if (hasAccess && amount === 0 && company.subscription_status === "trial") {
+        return res.status(200).json({ ok: true, confirmed: true, status: "trial_setup" });
+      }
+      if (hasAccess && Number.isFinite(amount) && amount > 0 && ["active", "past_due"].includes(company.subscription_status)) {
+        return res.status(200).json({ ok: true, confirmed: true, status: "paid" });
+      }
+      return res.status(200).json({ ok: true, confirmed: false, status: "expired" });
+    }
+
+    // Only the dedicated one-time test plan can be recovered with a
+    // provider history lookup; standard recurring checkouts wait for ITN.
+    if (!isPayfastTestTenant(company.slug)) return replyPending(res);
+    const merchantId = process.env.PAYFAST_PLATFORM_MERCHANT_ID;
+    const passphrase = process.env.PAYFAST_PLATFORM_PASSPHRASE || "";
+    const isTest = platformPayfastTestMode();
+    if (isTest === null) return res.status(503).json({ error: "PayFast test/live mode is not configured on the server." });
+    if (!merchantId || !passphrase) return res.status(503).json({ error: "PayFast payment verification is not configured." });
 
     const transactions = await fetchRecentPayFastTransactions(
       { merchantId, passphrase, isTest },

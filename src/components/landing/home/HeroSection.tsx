@@ -21,7 +21,7 @@ export function HeroSection({ branded = false }: { branded?: boolean } = {}) {
 
       <div className={branded ? "relative " + layout.container + " " + layout.hero : "relative mx-auto max-w-7xl px-4 pb-16 pt-12 md:pb-20 md:pt-16"}>
         <div className={branded ? layout.heroGrid : "grid items-center gap-10 lg:grid-cols-12"}>
-          <div className={branded ? "min-w-0" : "lg:col-span-7"}>
+          <div className={branded ? layout.heroEntranceCopy + " min-w-0" : "lg:col-span-7"}>
             {!branded && <span aria-hidden className="mb-6 block h-1 w-14 rounded-full bg-amber-500" />}
             {branded && <div className="mb-5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
               <span className={brand.marketingHeroAccent} aria-hidden="true"><i /><i /><i /></span>
@@ -68,7 +68,7 @@ export function HeroSection({ branded = false }: { branded?: boolean } = {}) {
             </div>
           </div>
 
-          {branded ? <div className={layout.heroMedia}><TourTrigger /></div> : <aside className="lg:col-span-5" aria-labelledby="booking-flow-title">
+          {branded ? <div className={layout.heroMedia + " " + layout.heroEntranceMedia}><TourTrigger /></div> : <aside className="lg:col-span-5" aria-labelledby="booking-flow-title">
             <h2 id="booking-flow-title" className="mb-4 font-display text-2xl font-medium tracking-tight text-white sm:text-3xl">
               One booking, from quote to event day
             </h2>

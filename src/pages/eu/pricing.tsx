@@ -15,7 +15,7 @@ export default function EUPricingPage() {
         <title>European pricing - CateringMS</title>
         <meta
           name="description"
-          content="Affordable pricing for European caterers. EUR billing. 14-day free trial. No credit card required."
+          content={`Affordable pricing for European caterers. EUR billing. Free trial. No credit card required.`}
         />
 
         {/* Hreflang tags */}

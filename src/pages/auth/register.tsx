@@ -44,7 +44,7 @@ export default function RegisterPage() {
             </Link>
           </Button>
           <p className="text-center text-sm text-stone-600">
-            Setting up a company? <Link href="/company-signup" className="font-semibold text-[var(--brand-link)] underline-offset-4 hover:underline">Request a company trial</Link>
+            Setting up a company? <Link href="/company-signup" className="font-semibold text-[var(--brand-link)] underline-offset-4 hover:underline">Start a company trial</Link>
           </p>
         </CardContent>
       </Card>

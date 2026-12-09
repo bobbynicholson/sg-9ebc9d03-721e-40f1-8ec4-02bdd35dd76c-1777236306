@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { ArrowRight, Menu, Moon, X } from "lucide-react";
 import brand from "./CateringHomeBrand.module.css";
+import { PlatformLogo } from "./PlatformLogo";
 import { CateringMark } from "@/components/CateringMark";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/authContextCore";
@@ -139,17 +140,13 @@ export function LandingHeader({ branded = false }: { branded?: boolean } = {}) {
     }}>
       <nav aria-label="Main navigation" className={"mx-auto flex max-w-7xl items-center justify-between px-4 lg:px-8 " + (branded ? "gap-2 py-2.5 sm:gap-4 xl:py-3.5" : "gap-4 py-3.5")}>
         <Link href={homeHref} onClick={() => setOpen(false)} className={"flex min-w-0 items-center gap-2 " + (branded ? "min-h-11" : "")}>
-          {tenant?.logoUrl ? (
+          {branded && !tenant ? <PlatformLogo /> : <>{tenant?.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={tenant.logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-md object-contain" />
           ) : tenant && displayName !== "CateringMS" ? (
             <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-primary text-sm font-bold text-primary-foreground">{displayName.trim().charAt(0).toUpperCase()}</span>
-          ) : branded ? <span className={brand.ringMark} aria-hidden="true" /> : <CateringMark className="h-10 w-10 shrink-0" />}
-          {branded && !tenant ? (
-            <span className={brand.publicHeaderWordmark}><span className="sr-only">CateringMS</span></span>
-          ) : (
-            <span className={"truncate font-display font-semibold tracking-tight text-stone-900 sm:text-2xl " + (branded ? "text-lg min-[360px]:text-xl" : "text-xl")}>{displayName}</span>
-          )}
+          ) : <CateringMark className="h-10 w-10 shrink-0" />}
+          <span className={"truncate font-display font-semibold tracking-tight text-stone-900 sm:text-2xl " + (branded ? "text-lg min-[360px]:text-xl" : "text-xl")}>{displayName}</span></>}
         </Link>
 
         <div className="hidden items-center gap-1 xl:flex">

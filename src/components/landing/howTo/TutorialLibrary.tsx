@@ -83,7 +83,7 @@ export function TutorialLibrary() {
         <label className="block min-w-0 text-sm font-semibold text-[#01191D] sm:col-span-2 md:col-span-1">Search videos
           <span className="relative mt-2 block">
             <Search aria-hidden="true" size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5E5850]" />
-            <input ref={searchRef} type="search" className="min-h-12 w-full rounded-xl border border-[#E6E0D6] bg-[#FAF8F4] py-2 pl-10 pr-3 text-base font-normal" placeholder="Try quotes, payroll or driver" value={query} onChange={event => setQuery(event.target.value)} />
+            <input ref={searchRef} type="search" className="min-h-12 w-full rounded-xl border border-[#E6E0D6] bg-[#FAF8F4] py-2 pl-10 pr-3 text-base font-normal" placeholder="Search by task or role" value={query} onChange={event => setQuery(event.target.value)} />
           </span>
         </label>
         <label className="block min-w-0 text-sm font-semibold text-[#01191D]">Topic

@@ -177,17 +177,16 @@ function provisioning({ caller = null, profileCompany = null, existingCompany = 
   } });
   return { from, inserts, updateUserById };
 }
-test("self-service company provisioning is retired without reaching auth or the database", async () => {
+test("legacy company provisioning requests fail before authentication or writes", async () => {
   const res = response();
   await provisionHandler({ method: "POST", headers: {}, body: {
     userId: a, email: provisionUser.email, companyName: "New company", ownerName: "Owner", provisionToken,
   } } as any, res as any);
-  expect(res.statusCode).toBe(410);
-  expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ contactUrl: "/contact" }));
+  expect(res.statusCode).toBe(415);
   expect(getServiceSupabase).not.toHaveBeenCalled();
   expect(createPagesServerClient).not.toHaveBeenCalled();
 });
-test("retired company provisioning still rejects other HTTP methods", async () => {
+test("company provisioning rejects methods other than POST", async () => {
   const res = response();
   await provisionHandler({ method: "GET", headers: {}, body: {} } as any, res as any);
   expect(res.statusCode).toBe(405);

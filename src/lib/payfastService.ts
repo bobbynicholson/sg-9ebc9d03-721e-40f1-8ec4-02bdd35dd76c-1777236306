@@ -177,8 +177,8 @@ export class PayFastService {
     nextCharge.setUTCMonth(nextCharge.getUTCMonth() + (billingCycle === "annual" ? 12 : 1));
     const lastDay = new Date(Date.UTC(nextCharge.getUTCFullYear(), nextCharge.getUTCMonth() + 1, 0)).getUTCDate();
     nextCharge.setUTCDate(Math.min(day, lastDay));
-    const billingDate = billingDateOverride || nextCharge.toISOString().split("T")[0];
     const isTrial = !!billingDateOverride && billingDateOverride > today.toISOString().split("T")[0];
+    const billingDate = isTrial ? billingDateOverride : nextCharge.toISOString().split("T")[0];
     const merchantPaymentId = crypto.randomUUID();
 
     const params: Record<string, string> = {

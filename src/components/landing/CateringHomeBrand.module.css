@@ -39,8 +39,8 @@
   display: inline-block;
   flex: none;
   width: 32px;
-  height: 28px;
-  background: url("/cateringms-full-logo.png") 8.2% 52% / 413% 272% no-repeat;
+  height: 32px;
+  background: url("/icons/cateringms-mark-128-20261208-1.png") center / contain no-repeat;
 }
 /* Crop only the lettering from the approved lock-up. Keep its original
    navy and green instead of reconstructing the wordmark in text. */
@@ -52,12 +52,20 @@
   background: url("/cateringms-full-logo.png") 84.75% 47.47% / 163.44% auto no-repeat;
 }
 @media (max-width: 359px) { .publicHeaderWordmark { width: 6.5rem; } }
+.platformLogo { display: inline-flex; flex: none; align-items: center; gap: .5rem; max-width: 100%; }
+.platformLogoType { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 1px; }
+.platformLogoTagline { color: var(--ink-950, #01191d); font-size: 8px; font-weight: 800; letter-spacing: .11em; line-height: 1.15; text-transform: uppercase; white-space: nowrap; }
+.platformLogoLarge { gap: .75rem; }
+.platformLogoLarge .ringMark { width: 54px; height: 54px; }
+.platformLogoLarge .publicHeaderWordmark { width: 10.25rem; }
+.platformLogoLarge .platformLogoTagline { font-size: 10px; letter-spacing: .15em; }
+@media (max-width: 359px) { .platformLogo { gap: .35rem; } .platformLogoTagline { font-size: 7px; } }
 .wordmarkAccent { color: var(--green-700); }
 :global(.portal-brand-band) .wordmarkAccent { color: var(--green-400); }
 .authRingMark { width: 46px; height: 40px; }
 .ringMark.scalableRingMark { width: 100%; height: 87.5%; }
 @media (max-width: 639px) { .ringMark.authRingMark { width: 40px; height: 35px; } }
-@media (max-width: 639px) { .ringMark { width: 29px; height: 25px; } }
+@media (max-width: 639px) { .ringMark { width: 29px; height: 29px; } }
 .root :is(h1,h2,h3,h4) { font-family: var(--brand-font-display, var(--font-display)), sans-serif; }
 .root :global(.bg-amber-600), .root :global(.bg-amber-800) { background-color: var(--ember); }
 .root :global(.bg-amber-600):hover, .root :global(.bg-amber-800):hover { background-color: var(--brand-link); }

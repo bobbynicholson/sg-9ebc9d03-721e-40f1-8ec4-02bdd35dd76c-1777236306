@@ -649,7 +649,7 @@ function SubscriptionPage() {
                 expiredAccess
                   ? "Your account is suspended. Choose a plan below to restore access."
                   : trialStatus?.isInTrial
-                  ? "You're on the free trial. Pick a plan before it ends and the switchover is automatic."
+                  ? "Your free trial is active. A paid plan keeps your workspace available after the trial."
                   : "Pick a plan to keep using CateringMS once your trial ends."
               }
               meta={
@@ -684,7 +684,7 @@ function SubscriptionPage() {
                 <CardTitle>{trialStatus?.isInTrial ? "No subscription yet" : "No active subscription"}</CardTitle>
                 <CardDescription>
                   {trialStatus?.isInTrial
-                    ? "You're inside the free trial. Pick a plan now and the switchover is automatic when the trial ends, no break in service."
+                    ? "Your trial is free until it ends. Paid access starts once your first payment is confirmed."
                     : "You currently do not have an active subscription. Choose a plan below to get started."}
                 </CardDescription>
               </CardHeader>

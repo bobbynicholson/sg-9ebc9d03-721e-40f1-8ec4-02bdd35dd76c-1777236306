@@ -16,7 +16,7 @@ export default function UKPricingPage() {
         <title>UK pricing - CateringMS</title>
         <meta 
           name="description" 
-          content="Affordable pricing for UK caterers. Plans from £128/month. 14-day free trial. No credit card required."
+          content={`Affordable pricing for UK caterers. Plans from £128/month. Free trial. No credit card required.`}
         />
         
         {/* Hreflang tags */}

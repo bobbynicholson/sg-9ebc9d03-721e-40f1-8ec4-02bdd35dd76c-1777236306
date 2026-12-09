@@ -100,6 +100,11 @@ describe("through withApiLogging", () => {
     expect(res.statusCode).toBe(402);
     expect(res.body).toMatchObject({ code: "SUBSCRIPTION_REQUIRED" });
   });
+  it("restores writes immediately when payment is confirmed after a cached denial", async () => {
+    expect((await call("POST", "/api/orders/1/cancel")).res.statusCode).toBe(402);
+    company = { subscription_status: "active", trial_ends_at: null };
+    expect((await call("POST", "/api/orders/1/cancel")).ran).toBe(true);
+  });
   it("lets a paying company save", async () => {
     company = { subscription_status: "active", trial_ends_at: null };
     const { ran } = await call("POST", "/api/orders/1/cancel");

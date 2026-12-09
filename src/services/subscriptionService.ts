@@ -427,6 +427,7 @@ export const subscriptionService = {
         .select("id")
         .eq("company_id", profile.company_id)
         .eq("dashboard_seen", false)
+        .not("sent_at", "is", null)
         .limit(1)
         .maybeSingle();
       if (notificationsErr) console.error("[subscriptionService] trial_expiry_notifications unread lookup failed:", notificationsErr);
@@ -447,6 +448,7 @@ export const subscriptionService = {
       .from("trial_expiry_notifications")
       .select("*")
       .eq("company_id", companyId)
+      .not("sent_at", "is", null)
       .order("sent_at", { ascending: false })
       .limit(10);
 
@@ -537,6 +539,7 @@ export const subscriptionService = {
       .from("trial_expiry_notifications")
       .select("notification_type")
       .eq("company_id", companyId)
+      .not("sent_at", "is", null)
       .order("sent_at", { ascending: false });
     if (notificationsErr) console.error("[subscriptionService] trial_expiry_notifications stats lookup failed:", notificationsErr);
 

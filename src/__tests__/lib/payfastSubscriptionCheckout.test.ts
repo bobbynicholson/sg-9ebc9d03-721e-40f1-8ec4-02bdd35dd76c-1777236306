@@ -69,6 +69,33 @@ it("charges immediately after trial expiry", async () => {
   expect(result.statusCode).toBe(200);
   expect(result.body.html).toContain('name="amount" value="299.00"');
 });
+it("uses sandbox checkout only when sandbox mode is explicitly set", async () => {
+  process.env.PAYFAST_PLATFORM_TEST_MODE = "true";
+  mockCompany.subscription_status = "suspended";
+  mockCompany.trial_ends_at = "2000-01-01";
+  const result = await checkout();
+  expect(result.statusCode).toBe(200);
+  expect(result.body.html).toContain("https://sandbox.payfast.co.za/eng/process");
+  expect(result.body.html).toContain('name="amount" value="299.00"');
+  expect(result.body.html).not.toContain("secret");
+});
+it("does not charge until the trial actually expires when its cutoff falls today", async () => {
+  jest.useFakeTimers().setSystemTime(new Date("2026-12-09T09:00:00Z"));
+  try {
+    mockCompany.trial_ends_at = "2026-12-09T18:00:00Z";
+    const early = await checkout();
+    expect(early.statusCode).toBe(409);
+    expect(early.body.error).toContain("No payment was started");
+    expect(early.body.html).toBeUndefined();
+    jest.setSystemTime(new Date("2026-12-09T18:00:00Z"));
+    const result = await checkout();
+    expect(result.statusCode).toBe(200);
+    expect(result.body.html).toContain('name="amount" value="299.00"');
+    expect(result.body.html).toContain('name="billing_date" value="2027-01-09"');
+  } finally {
+    jest.useRealTimers();
+  }
+});
 it("uses the normalized site origin and tenant-scoped return route", async () => {
   process.env.NEXT_PUBLIC_SITE_URL = "https://example.com/deployment-path/";
   const result = await checkout("https://preview.example.com");

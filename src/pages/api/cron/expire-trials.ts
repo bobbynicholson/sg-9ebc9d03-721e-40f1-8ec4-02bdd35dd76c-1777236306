@@ -3,12 +3,13 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { requireCronAuth } from "@/lib/cronAuth";
 import { recordCronHeartbeat } from "@/lib/cronHeartbeat";
+import { sendDueTrialReminders } from "@/services/trialReminderService";
 import { withApiLogging } from "@/lib/withApiLogging";
 
 const CRON_NAME = "expire-trials";
 
 /**
- * Daily trial-expiry sweep.
+ * Hourly trial expiry and reminder sweep.
  *
  * Every company is created with subscription_status='trial' and
  * trial_ends_at = signup + 30 days. Nothing flipped that status when the
@@ -27,7 +28,7 @@ const CRON_NAME = "expire-trials";
  *
  * Idempotent + narrow: only touches rows that are still 'trial' AND past
  * their trial_ends_at. Supports ?dryRun=1 to preview the count without
- * writing.
+ * changing trial state or sending reminders.
  *
  * Auth: Vercel cron bearer OR super_admin session.
  */
@@ -64,7 +65,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       .select("id, company_name, trial_ends_at")
       .eq("subscription_status", "trial")
       .not("trial_ends_at", "is", null)
-      .lt("trial_ends_at", nowIso)
+      .lte("trial_ends_at", nowIso)
       .is("deleted_at", null)
       .limit(2000);
 
@@ -74,55 +75,33 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       return res.status(500).json({ error: selErr.message });
     }
 
-    // Trial-ending-soon reminder emails (the platform-editable
-    // trial_ending_soon template previously had NO producer anywhere).
-    // Fires at exactly 3 days and 1 day remaining - the cron runs daily,
-    // so each threshold sends once per company without a dedup table.
     let trialReminders = 0;
+    let reminderFailures = 0;
     if (!dryRun) {
       try {
-        const in3DaysIso = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
-        const { data: endingSoon } = await sb
-          .from("companies")
-          .select("id, owner_id, trial_ends_at")
-          .eq("subscription_status", "trial")
-          .not("trial_ends_at", "is", null)
-          .gt("trial_ends_at", nowIso)
-          .lte("trial_ends_at", in3DaysIso)
-          .is("deleted_at", null)
-          .limit(500);
         const { billingEmailService } = await import("@/services/billingEmailService");
-        for (const c of (endingSoon as any[]) || []) {
-          try {
-            const daysRemaining = Math.ceil(
-              (new Date(c.trial_ends_at).getTime() - Date.now()) / (24 * 3600 * 1000),
-            );
-            if (daysRemaining !== 3 && daysRemaining !== 1) continue;
-            if (!c.owner_id) continue;
-            const [clients, quotes, orders] = await Promise.all([
-              sb.from("clients").select("id", { count: "exact", head: true }).eq("company_id", c.id),
-              sb.from("quotes").select("id", { count: "exact", head: true }).eq("company_id", c.id),
-              sb.from("orders").select("id", { count: "exact", head: true }).eq("company_id", c.id),
-            ]);
-            await billingEmailService.notifyTrialEnding(c.owner_id, daysRemaining, c.trial_ends_at, {
-              clients: clients.count || 0,
-              quotes: quotes.count || 0,
-              orders: orders.count || 0,
-            });
-            trialReminders++;
-          } catch (perCoErr) {
-            console.warn("[expire-trials] trial reminder failed for company", c.id, perCoErr);
-          }
-        }
-      } catch (reminderErr) {
-        console.warn("[expire-trials] trial reminder sweep crashed (non-blocking):", reminderErr);
+        const reminders = await sendDueTrialReminders(sb, new Date(nowIso), async (company, days, key) => {
+          const [clients, quotes, orders] = await Promise.all([
+            sb.from("clients").select("id", { count: "exact", head: true }).eq("company_id", company.id),
+            sb.from("quotes").select("id", { count: "exact", head: true }).eq("company_id", company.id),
+            sb.from("orders").select("id", { count: "exact", head: true }).eq("company_id", company.id),
+          ]);
+          return billingEmailService.notifyTrialEnding(company.owner_id, days, company.trial_ends_at, {
+            clients: clients.count || 0, quotes: quotes.count || 0, orders: orders.count || 0,
+          }, sb, key, company.id);
+        });
+        trialReminders = reminders.sent;
+        reminderFailures = reminders.failed;
+      } catch (error) {
+        reminderFailures++;
+        console.warn("[expire-trials] reminder sweep failed:", error);
       }
     }
 
     const ids = ((lapsed as any[]) || []).map((r) => r.id);
     if (ids.length === 0) {
-      await recordCronHeartbeat(sb, CRON_NAME, "ok", { source: auth.source, run_id: auth.runId, expired: 0, trial_reminders: trialReminders });
-      return res.status(200).json({ ok: true, expired: 0, trial_reminders: trialReminders });
+      await recordCronHeartbeat(sb, CRON_NAME, reminderFailures ? "error" : "ok", { source: auth.source, run_id: auth.runId, expired: 0, trial_reminders: trialReminders, reminder_failures: reminderFailures });
+      return res.status(200).json({ ok: true, expired: 0, trial_reminders: trialReminders, reminder_failures: reminderFailures });
     }
 
     if (dryRun) {
@@ -130,10 +109,14 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       return res.status(200).json({ ok: true, dryRun: true, would_expire: ids.length, companies: lapsed });
     }
 
-    const { error: updErr } = await sb
+    const { data: expiredRows, error: updErr } = await sb
       .from("companies")
       .update({ subscription_status: "suspended", updated_at: nowIso })
-      .in("id", ids);
+      .in("id", ids)
+      .eq("subscription_status", "trial")
+      .lte("trial_ends_at", nowIso)
+      .is("deleted_at", null)
+      .select("id");
 
     if (updErr) {
       console.error("[expire-trials] update failed:", updErr);
@@ -149,7 +132,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     // RLS doesn't block these cross-tenant inserts.
     try {
       const { notificationService } = await import("@/services/notificationService");
+      const expiredIds = new Set((expiredRows || []).map((row: { id: string }) => row.id));
       for (const c of (lapsed as any[]) || []) {
+        if (!expiredIds.has(c.id)) continue;
         try {
           await notificationService.broadcastNotification({
             companyId: c.id,
@@ -171,8 +156,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       console.warn("[expire-trials] notification cascade crashed (non-blocking):", notifyErr);
     }
 
-    await recordCronHeartbeat(sb, CRON_NAME, "ok", { source: auth.source, run_id: auth.runId, expired: ids.length, trial_reminders: trialReminders });
-    return res.status(200).json({ ok: true, expired: ids.length, trial_reminders: trialReminders });
+    await recordCronHeartbeat(sb, CRON_NAME, reminderFailures ? "error" : "ok", { source: auth.source, run_id: auth.runId, expired: expiredRows?.length || 0, trial_reminders: trialReminders, reminder_failures: reminderFailures });
+    return res.status(200).json({ ok: true, expired: expiredRows?.length || 0, trial_reminders: trialReminders, reminder_failures: reminderFailures });
   } catch (e: any) {
     console.error("[expire-trials] crashed:", e);
     await recordCronHeartbeat(sb, CRON_NAME, "error", { source: auth.source, run_id: auth.runId, error_message: e?.message || "crash" });

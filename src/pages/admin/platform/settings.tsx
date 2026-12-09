@@ -24,6 +24,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Save, Settings, AlertCircle, Check, RefreshCw } from "lucide-react";
 import { NoIndexMeta } from "@/components/NoIndexMeta";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { TRIAL_DAYS_CONFIG_KEY } from "@/lib/platformBilling";
 import { UserRole } from "@/types/app";
 
 interface KnownKey {
@@ -145,7 +146,7 @@ function PlatformSettingsPage() {
   // Surface every known key + any extra keys that exist in the DB
   // but aren't in KNOWN_KEYS yet (so super_admin can still see them).
   const knownKeySet = new Set(KNOWN_KEYS.map((k) => k.key));
-  const unknownRows = rows.filter((r) => !knownKeySet.has(r.key));
+  const unknownRows = rows.filter((r) => !knownKeySet.has(r.key) && r.key !== TRIAL_DAYS_CONFIG_KEY);
 
   return (
     <div className="admin-page-shell">

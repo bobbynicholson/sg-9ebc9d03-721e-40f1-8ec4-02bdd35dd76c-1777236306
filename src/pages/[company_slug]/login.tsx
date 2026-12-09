@@ -8,9 +8,9 @@
  * /[company_slug]/client/login - where they get a magic-link with no
  * password.
  *
- * Branding (logo, primary/secondary colours) is loaded via the
- * SECURITY DEFINER RPC `get_company_branding`. The RPC is the only
- * safe way to read tenant branding while the user is still anon, since
+ * Company identity is loaded via the SECURITY DEFINER RPC
+ * `get_company_branding`. The RPC is the only safe way to read it while
+ * the user is still anon, since
  * the `companies` table no longer permits anon SELECTs (it used to leak
  * embed tokens, billing info and tax IDs via a USING(true) policy).
  */
@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Mail, ArrowRight, Loader2, Building2, Lock, Eye, EyeOff } from "lucide-react";
+import { Mail, ArrowRight, ArrowLeft, Loader2, Building2, Lock, Eye, EyeOff, CircleHelp, KeyRound, MailCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { navigateToRoleSelection } from "@/lib/authNavigation";
 import { AuthShell } from "@/components/auth/AuthShell";
@@ -37,20 +37,11 @@ import {
 
 interface CompanyBrand {
   name: string;
-  logo: string | null;
-  primary: string;
-  secondary: string;
 }
 
-// Default brand when a tenant hasn't set custom colours - the CateringMS
-// warm amber, so un-branded tenant portals match the rest of the product.
-const DEFAULT_PRIMARY = "#f59e0b";
-const DEFAULT_SECONDARY = "#ea580c";
-
 interface PageProps {
-  // Raw branding from getStaticProps. _app.tsx forwards this to
-  // BrandingProvider so pre-auth pages don't flash default colours.
-  // Each page also reads it directly to seed its own local UI.
+  // Raw branding from getStaticProps. _app.tsx forwards this to the
+  // branding provider; this page uses the company name for login context.
   initialBranding: InitialBranding | null;
   slugNotFound: boolean;
   // TIGHTEN I.34: when slugNotFound, the failure reason so the page
@@ -65,9 +56,6 @@ function brandFromInitial(b: InitialBranding | null): CompanyBrand | null {
   if (!b) return null;
   return {
     name: b.companyName,
-    logo: b.logoUrl,
-    primary: b.primaryColor || DEFAULT_PRIMARY,
-    secondary: b.secondaryColor || DEFAULT_SECONDARY,
   };
 }
 
@@ -113,8 +101,7 @@ export default function CompanyStaffLoginPage({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  // Seed from getStaticProps so the very first paint already shows the
-  // tenant's logo and palette - no flash of CateringMS defaults.
+  // Seed the company name from getStaticProps for the first paint.
   const [companyBrand, setCompanyBrand] = useState<CompanyBrand | null>(() =>
     brandFromInitial(initialBranding),
   );
@@ -172,9 +159,6 @@ export default function CompanyStaffLoginPage({
       } else {
         setCompanyBrand({
           name: (row as any).company_name || "Your portal",
-          logo: (row as any).logo_url || null,
-          primary: (row as any).primary_color || DEFAULT_PRIMARY,
-          secondary: (row as any).secondary_color || DEFAULT_SECONDARY,
         });
         setCompanyLookupFailed(false);
       }
@@ -284,10 +268,6 @@ export default function CompanyStaffLoginPage({
     await navigateToRoleSelection(router);
   };
 
-  const brandGradient = companyBrand
-    ? `linear-gradient(135deg, ${companyBrand.primary} 0%, ${companyBrand.secondary} 100%)`
-    : `linear-gradient(135deg, ${DEFAULT_PRIMARY} 0%, ${DEFAULT_SECONDARY} 100%)`;
-
   if (!company_slug && !companyLookupFailed) {
     return (
       <div
@@ -377,19 +357,17 @@ export default function CompanyStaffLoginPage({
         <meta name="robots" content="noindex, nofollow" />
       </Head>
       <AuthShell
-        brandName={companyBrand?.name || "Your portal"}
-        brandLogoUrl={companyBrand?.logo || null}
-        accent={companyBrand?.primary || DEFAULT_PRIMARY}
-        accentTo={companyBrand?.secondary || DEFAULT_SECONDARY}
+        platformPalette
+        brandName="CateringMS"
+        brandLogoUrl={null}
         headline="Welcome back."
         subcopy="Sign in to manage quotes, kitchen prep, dispatch and deliveries - your whole operation in one place."
-        footerNote="Powered by CateringMS"
       >
-        <Card className="w-full max-w-md border border-slate-200/70 shadow-2xl shadow-slate-200/60 rounded-2xl">
+        <Card className="portal-auth-form w-full max-w-md border border-slate-200/70 shadow-2xl shadow-slate-200/60 rounded-2xl">
           <CardContent className="p-6 sm:p-8">
             <div className="mb-7">
               <h1 className="font-display text-3xl font-semibold tracking-tight text-stone-900">Staff sign-in</h1>
-              <p className="text-sm text-stone-500 mt-1.5">Welcome back - sign in and choose any portal assigned to you.</p>
+              <p className="text-sm text-stone-500 mt-1.5">Access the {companyBrand?.name || "company"} workspace and choose any portal assigned to you.</p>
             </div>
             <form onSubmit={handleStaffLogin} className="space-y-5">
               {error && (
@@ -450,8 +428,7 @@ export default function CompanyStaffLoginPage({
 
               <Button
                 type="submit"
-                className="w-full h-12 text-base font-semibold text-white border-0"
-                style={{ background: brandGradient }}
+                className="w-full h-12 rounded-xl bg-brand-primary text-base font-semibold text-primary-foreground hover:bg-[var(--brand-primary-hover)]"
                 disabled={loading}
               >
                 {loading ? (
@@ -480,40 +457,35 @@ export default function CompanyStaffLoginPage({
                   miss, so non-technical staff who can't get in (wrong/old
                   company URL, or never received their invite email) get an
                   obvious "here's what to do" panel instead of a dead end. */}
-              <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-left">
-                <p className="text-sm font-semibold text-amber-900 mb-2 flex items-center gap-1.5">
-                  <span aria-hidden>💡</span> Trouble signing in?
-                </p>
-                <ul className="space-y-2.5 text-sm text-amber-900/90">
-                  <li className="flex gap-2">
-                    <span aria-hidden>🔑</span>
-                    <span>
-                      Don&apos;t know your company&apos;s web address?{" "}
-                      <Link
-                        href="/auth/login"
-                        className="font-semibold underline underline-offset-2 hover:text-amber-700"
-                      >
-                        Sign in with your email →
-                      </Link>{" "}
-                      and we&apos;ll take you to the right place.
-                    </span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span aria-hidden>✉️</span>
-                    <span>
-                      Didn&apos;t get your invite or sign-in email? Check your{" "}
-                      <span className="font-semibold">spam / promotions</span> folder, then ask your manager to
-                      resend it from their <span className="font-semibold">Team</span> page.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-
-              <p className="text-xs text-slate-400 text-center pt-1">
-                <Link href="/" className="hover:text-slate-600">
-                  ← Back to home
+              <section aria-labelledby="sign-in-help" className="mt-2 border-t border-slate-200 pt-5">
+                <h2 id="sign-in-help" className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <CircleHelp className="h-4 w-4 text-[var(--brand-link)]" aria-hidden="true" />
+                  Trouble signing in?
+                </h2>
+                <Link
+                  href="/auth/login"
+                  className="group mt-3 flex min-h-16 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left transition-colors hover:border-brand-primary hover:bg-brand-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                >
+                  <KeyRound className="h-5 w-5 shrink-0 text-[var(--brand-link)]" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-slate-900">Sign in with your email</span>
+                    <span className="block text-xs leading-relaxed text-slate-600">We&apos;ll find your company workspace for you.</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[var(--brand-link)] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </Link>
-              </p>
+                <div className="mt-3 flex gap-3 px-1 text-left">
+                  <MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Missing your invitation? Check spam or promotions, then ask your manager to resend it from the Team page.
+                  </p>
+                </div>
+              </section>
+
+              <div className="pt-1 text-center">
+                <Link href="/" className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm text-slate-600 hover:text-[var(--brand-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary">
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to home
+                </Link>
+              </div>
             </form>
           </CardContent>
         </Card>

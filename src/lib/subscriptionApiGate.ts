@@ -147,7 +147,9 @@ export async function blockIfCompanyUnpaid(req: NextApiRequest, res: NextApiResp
     if (!userId) return false;
 
     let entry = cache.get(userId);
-    if (entry === undefined || (entry && Date.now() - entry.at > CACHE_MS)) {
+    // Recheck a cached denial so a successful payment or trial extension
+    // restores access immediately, without waiting for the local cache.
+    if (entry === undefined || (entry && (Date.now() - entry.at > CACHE_MS || !subscriptionAllowsWrite(entry)))) {
       const { getServiceSupabase } = await import("@/lib/supabase/service");
       const svc: any = getServiceSupabase();
       const { data: profile } = await svc

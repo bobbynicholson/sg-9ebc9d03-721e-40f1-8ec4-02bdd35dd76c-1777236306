@@ -13,6 +13,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { dbErrorMessage } from "@/lib/errors/dbErrorMessage";
 import { createPagesServerClient } from "@/lib/supabase/server";
 import { getServiceSupabase } from "@/lib/supabase/service";
+import { TRIAL_DAYS_CONFIG_KEY, parsePlatformTrialDays } from "@/lib/platformBilling";
 import { withApiLogging } from "@/lib/withApiLogging";
 
 
@@ -39,10 +40,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const sb: any = getServiceSupabase();
 
     if (req.method === "GET") {
-      const { data, error } = await sb
-        .from("app_config")
-        .select("key, value")
-        .order("key", { ascending: true });
+      const query = sb.from("app_config").select("key, value");
+      // The Trials workspace only needs this setting, not the rest of app_config.
+      const { data, error } = await (req.query?.key === TRIAL_DAYS_CONFIG_KEY
+        ? query.eq("key", TRIAL_DAYS_CONFIG_KEY)
+        : query.order("key", { ascending: true }));
       if (error) return res.status(500).json({ error: dbErrorMessage(error) });
       return res.status(200).json({ entries: data || [] });
     }
@@ -67,6 +69,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       // (getImportRowCap parses 1..100000 else 200; the public_origin()
       // DB function feeds every trigger-generated email link), so a bad
       // save here would show on the page while never taking effect.
+      if (key === TRIAL_DAYS_CONFIG_KEY) {
+        const days = parsePlatformTrialDays(value);
+        if (days === null) return res.status(400).json({ error: "Trial length must be a whole number from 1 to 365 days." });
+        value = String(days);
+      }
       if (key === "import_row_cap") {
         const n = Number(value);
         if (!Number.isInteger(n) || n < 1 || n > 100_000) {

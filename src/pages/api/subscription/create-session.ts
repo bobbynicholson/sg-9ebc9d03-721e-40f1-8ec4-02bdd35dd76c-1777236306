@@ -202,20 +202,19 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     // custom_str1 = company_id (server-resolved) so the webhook flips the
     // right company to 'active'. custom_str2 = plan id, custom_str3 = cycle.
     const buyer = { firstName: firstName || "Customer", lastName, email, userId: companyId };
+    const now = new Date();
+    const trialEnd = !isTestPlan && companyRow.subscription_status === "trial" && companyRow.trial_ends_at
+      ? new Date(companyRow.trial_ends_at) : null;
+    const trialBillingDate = trialEnd && trialEnd.getTime() > now.getTime()
+      ? trialEnd.toISOString().split("T")[0] : undefined;
+    // PayFast takes a date, not a timestamp. A same-day mandate would
+    // create an immediate charge despite the remaining trial time.
+    if (trialBillingDate && trialBillingDate <= now.toISOString().split("T")[0]) {
+      return res.status(409).json({ error: "Your trial still runs until later today. Please return when it ends to pay and continue with PayFast. No payment was started." });
+    }
     const params = isTestPlan
       ? svc.createOneTimePlanParams(plan, buyer, siteOrigin, tenantSlug || undefined)
-      : svc.createSubscriptionParams(
-          plan,
-          buyer,
-          cycle,
-          siteOrigin,
-          companyRow?.subscription_status === "trial" && companyRow.trial_ends_at
-            ? new Date(companyRow.trial_ends_at).getTime() > Date.now()
-              ? new Date(companyRow.trial_ends_at).toISOString().split("T")[0]
-              : undefined
-            : undefined,
-          tenantSlug || undefined,
-        );
+      : svc.createSubscriptionParams(plan, buyer, cycle, siteOrigin, trialBillingDate, tenantSlug || undefined);
     const html = svc.generatePaymentForm(params);
 
     return res.status(200).json({ ok: true, provider: "payfast", html });

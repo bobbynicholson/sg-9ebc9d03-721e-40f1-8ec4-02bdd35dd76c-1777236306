@@ -6,6 +6,7 @@ import { useBrandingRow } from "@/lib/branding/useBranding";
 import { CateringMark } from "@/components/CateringMark";
 import { visitorContainer } from "./VisitorGuide";
 import brand from "./CateringHomeBrand.module.css";
+import { PlatformLogo } from "./PlatformLogo";
 
 const PHONE_DISPLAY = "+27 83 652 5755";
 const PHONE_TEL = "+27836525755";
@@ -86,9 +87,8 @@ export function LandingFooter({
             {signedFooter ? (
               <div>
                 <Link href={homeHref} aria-label="CateringMS home" className={focus + " inline-flex min-h-11 items-center gap-2"}>
-                  <span className={brand.ringMark} aria-hidden="true" /><span className={brand.publicHeaderWordmark} aria-hidden="true" />
+                  <PlatformLogo />
                 </Link>
-                <p className="mt-0.5 text-sm font-semibold text-[var(--linen-600)]">Always in the loop.</p>
               </div>
             ) : (
               <Link href={homeHref} className={focus + " inline-flex max-w-full items-center gap-2"}>

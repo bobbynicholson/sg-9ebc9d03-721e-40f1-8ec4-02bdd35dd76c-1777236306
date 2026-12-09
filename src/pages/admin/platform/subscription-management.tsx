@@ -242,24 +242,6 @@ function PlatformSubscriptionManagement() {
     setStats(newStats);
   };
 
-  const handleActivate = async (companyId: string) => {
-    if (!confirm("Grant paid access manually? No payment is taken - use this for complimentary or offline-paid accounts.")) return;
-    const { error: updateErr } = await supabase
-      .from("companies")
-      .update({
-        subscription_status: "active",
-        trial_ends_at: null,
-        subscription_starts_at: new Date().toISOString(),
-      })
-      .eq("id", companyId);
-    if (updateErr) {
-      toast({ title: "Failed to activate", description: dbErrorMessage(updateErr, { entity: "subscription" }), variant: "destructive" });
-      return;
-    }
-    toast({ title: "Subscription activated" });
-    void loadData();
-  };
-
   const handleCancel = async (sub: CompanySubscription) => {
     const providerNote = sub.provider === "stripe" || sub.provider === "payfast"
       ? ` This stops ${PROVIDER_LABELS[sub.provider]} from charging their card.`
@@ -688,16 +670,6 @@ function PlatformSubscriptionManagement() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-2">
-                            {sub.status === "trial" && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleActivate(sub.company_id)}
-                                title="Convert trial to active subscription"
-                              >
-                                Activate
-                              </Button>
-                            )}
                             {(sub.status === "active" || sub.status === "past_due") && (
                               <Button
                                 variant="outline"

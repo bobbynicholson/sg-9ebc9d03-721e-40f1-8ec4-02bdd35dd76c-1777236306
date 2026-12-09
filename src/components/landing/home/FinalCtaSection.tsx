@@ -15,12 +15,12 @@ import {
 const ASSURANCES = [
   "No credit card required",
   "Cancel anytime",
-  "14-day free trial",
+  `Free trial`,
   "Dedicated support included",
 ];
 
 export function FinalCtaSection({ branded = false }: { branded?: boolean } = {}) {
-  if (branded) return <section className={layout.section}><div className={layout.container}><div className="grid overflow-hidden rounded-[24px] bg-[#fff3ea] md:grid-cols-[1.1fr_.9fr]"><div className="self-center p-6 sm:p-10"><h2 className="font-display text-3xl font-bold md:text-4xl">Get every event under control.</h2><p className="mb-6 mt-3 text-[#5e5850]">Start your free trial, or book a live demo and we will show you around.</p><LeadButtons /></div><Photo src={IMG.cta} alt="" className="min-h-44" sizes="(min-width: 768px) 50vw, 100vw" /></div></div></section>;
+  if (branded) return <section className={layout.section}><div className={layout.container}><div className="grid overflow-hidden rounded-[24px] bg-[#fff3ea] md:grid-cols-[1.1fr_.9fr]"><div className="self-center p-6 sm:p-10"><h2 className="font-display text-3xl font-bold md:text-4xl">Get every event under control.</h2><p className="mb-6 mt-3 text-[#5e5850]">Start your free trial, or book a live demo and we will show you around.</p><LeadButtons /></div><Photo src={IMG.cta} alt="" gradient="from-[#f4c9a4] via-[#c67a45] to-[#164a4c]" className="min-h-44" sizes="(min-width: 768px) 50vw, 100vw" /></div></div></section>;
   return (
     <section className="px-4 pb-20 md:pb-24">
       <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-stone-950 px-6 py-16 text-center shadow-2xl sm:px-12 md:py-20">
@@ -50,8 +50,8 @@ export function FinalCtaSection({ branded = false }: { branded?: boolean } = {})
               size="lg"
               className={`group w-full px-9 sm:w-auto ${amberBtn} ${branded ? brand.primary : ""}`}
             >
-              <Link href={branded ? "/company-signup" : "/contact"}>
-                {branded ? "Start free trial" : "Talk to our team"}
+              <Link href="/company-signup">
+                Start free trial
                 <ArrowRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
             </Button>

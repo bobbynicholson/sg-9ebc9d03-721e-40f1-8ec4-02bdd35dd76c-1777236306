@@ -2,6 +2,7 @@ import crypto from "crypto";
 import handler, { computePayfastSignature } from "@/pages/api/webhooks/subscriptions/payfast";
 import manageHandler from "@/pages/api/subscription/manage";
 import { PayFastService, getPlanById } from "@/lib/payfastService";
+import { hasSubscriptionAccess } from "@/lib/subscriptionAccess";
 import { billingEmailService } from "@/services/billingEmailService";
 
 jest.mock("@/lib/withApiLogging", () => ({ withApiLogging: (fn: unknown) => fn }));
@@ -17,7 +18,7 @@ jest.mock("@/services/notificationService", () => ({ notificationService: { broa
 
 let mockPayfastToken: string | null = null;
 jest.mock("@/lib/platformBillingCredentialVault", () => ({
-  findCompanyByPayfastToken: async (_admin: unknown, token: string) => token ? mockCompany?.id ?? null : null,
+  findCompanyByPayfastToken: async (_admin: unknown, token: string) => token && token === mockPayfastToken ? mockCompany?.id ?? null : null,
   getPayfastSubscriptionToken: async () => mockPayfastToken,
   storePayfastSubscriptionToken: async (_admin: unknown, _companyId: string, token: string) => { mockPayfastToken = token; },
 }));
@@ -96,6 +97,7 @@ beforeEach(() => {
   process.env.PAYFAST_PLATFORM_MERCHANT_ID = "merchant";
   process.env.PAYFAST_PLATFORM_MERCHANT_KEY = "key";
   process.env.PAYFAST_PLATFORM_PASSPHRASE = "secret";
+  process.env.PAYFAST_PLATFORM_TEST_MODE = "true";
   global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => "VALID" });
 });
 
@@ -133,6 +135,7 @@ it("rejects bad signatures and provider rejection without activating", async () 
 it("rejects an underpayment without granting paid access", async () => {
   expect((await deliver(notification({ amount_gross: "1.00" }))).statusCode).toBe(400);
   expect(mockCompany.subscription_status).toBe("trial");
+  expect(mockPayfastToken).toBeNull();
 });
 it("keeps a verified zero-amount trial setup in trial", async () => {
   expect((await deliver(notification({ amount_gross: "0.00" }))).statusCode).toBe(200);
@@ -142,6 +145,30 @@ it("keeps a verified zero-amount trial setup in trial", async () => {
     amount: plan.monthlyPrice, paid_amount: 0, subscription_status: "trial",
   }));
   expect(billingEmailService.notifyPaymentSucceeded).not.toHaveBeenCalled();
+});
+it("keeps access locked if the first actual charge fails after trial setup", async () => {
+  expect((await deliver(notification({ amount_gross: "0.00" }))).statusCode).toBe(200);
+  mockCompany.trial_ends_at = "2000-01-01";
+  expect(hasSubscriptionAccess(mockCompany.subscription_status, mockCompany.trial_ends_at)).toBe(false);
+  expect((await deliver(notification({ pf_payment_id: "failed-after-trial", payment_status: "FAILED" }))).statusCode).toBe(200);
+  expect(hasSubscriptionAccess(mockCompany.subscription_status, mockCompany.trial_ends_at)).toBe(false);
+  expect([...mockSubscriptions.values()][0].status).toBe("suspended");
+  expect(billingEmailService.notifyPaymentSucceeded).not.toHaveBeenCalled();
+  expect((await deliver(notification({ pf_payment_id: "first-paid", custom_str1: "", custom_str2: "", custom_str3: "" }))).statusCode).toBe(200);
+  expect(mockCompany.subscription_status).toBe("active");
+  expect(hasSubscriptionAccess(mockCompany.subscription_status, mockCompany.trial_ends_at)).toBe(true);
+  expect([...mockSubscriptions.values()][0].status).toBe("active");
+});
+it("restores a cron-suspended trial only after a verified full payment", async () => {
+  mockCompany.subscription_status = "suspended";
+  mockCompany.trial_ends_at = "2000-01-01";
+  expect((await deliver(notification({ pf_payment_id: "zero-payment", amount_gross: "0.00" }))).statusCode).toBe(400);
+  expect(mockCompany.subscription_status).toBe("suspended");
+  expect(mockPayfastToken).toBeNull();
+  expect((await deliver(notification({ pf_payment_id: "paid-checkout" }))).statusCode).toBe(200);
+  expect(mockCompany.subscription_status).toBe("active");
+  expect((global.fetch as jest.Mock).mock.calls.every(([url]) => url === "https://sandbox.payfast.co.za/eng/query/validate")).toBe(true);
+  expect(mockLedger.size).toBe(1);
 });
 it("builds zero initial trial amount and charges the plan after trial expiry", () => {
   const svc = new PayFastService({ merchantId: "merchant", merchantKey: "key", passphrase: "secret", testMode: false });

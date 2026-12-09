@@ -246,7 +246,6 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
   try {
     const paymentStatus = (body.payment_status || "").toUpperCase();
-    if (token) await storePayfastSubscriptionToken(sb, companyId, token);
     if (!["COMPLETE", "FAILED", "CANCELLED"].includes(paymentStatus)) {
       const { error } = await sb.from("subscription_webhook_events").update({ rejection_reason: null })
         .eq("provider", "payfast").eq("event_id", eventId);
@@ -282,7 +281,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     ).digest("hex");
     const subscriptionId = `${subscriptionDigest.slice(0, 8)}-${subscriptionDigest.slice(8, 12)}-4${subscriptionDigest.slice(13, 16)}-a${subscriptionDigest.slice(17, 20)}-${subscriptionDigest.slice(20, 32)}`;
     const { data: previousSubscription, error: subscriptionReadError } = await sb.from("subscriptions")
-      .select("billing_cycle, amount, plan_id, cancel_at_period_end, current_period_end").eq("id", subscriptionId).maybeSingle();
+      .select("billing_cycle, amount, plan_id, status, cancel_at_period_end, current_period_end").eq("id", subscriptionId).maybeSingle();
     if (subscriptionReadError) throw subscriptionReadError;
     isFirstPayment = !previousSubscription;
     if (paymentStatus === "CANCELLED" && previousSubscription?.cancel_at_period_end &&
@@ -298,12 +297,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const billingCycle = cycle.includes("annual") || cycle.includes("year") ? "yearly" : "monthly";
     if (planFromCustom) companyPatch.subscription_plan = selectedPlan.id;
 
-    // A failed first charge does not create a paying subscription. Preserve
-    // the company's prior access state; recurring failures still move an
-    // existing subscription to past_due so its configured grace period can
-    // apply. The attempt row itself remains suspended and is not returned as
-    // the company's current active subscription.
-    if (paymentStatus === "FAILED" && isFirstPayment) {
+    // A zero-amount trial setup creates a subscription row but does not
+    // buy access. Only an already-paid subscription gets payment grace.
+    const hadPaidSubscription = previousSubscription?.status === "active" || previousSubscription?.status === "past_due";
+    const unpaidFailure = paymentStatus === "FAILED" && !hadPaidSubscription;
+    if (unpaidFailure) {
       companyPatch.subscription_status = currentCompany.subscription_status || "suspended";
     }
 
@@ -323,6 +321,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         return res.status(400).json({ error: "Subscription amount mismatch" });
       }
     }
+
+    // Do not persist a new agreement from an ignored, failed or mismatched payment.
+    if (paymentStatus === "COMPLETE" && token) await storePayfastSubscriptionToken(sb, companyId, token);
 
     const { data: updatedCompany, error: activationError } = await sb.from("companies").update(companyPatch).eq("id", companyId).select("id");
     if (activationError || !updatedCompany?.length) throw activationError || new Error("Company activation failed");
@@ -361,7 +362,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       plan_id: selectedPlan.id, plan_name: selectedPlan.name,
       amount: previousSubscription?.amount ?? (billingCycle === "yearly" ? selectedPlan.annualPrice : selectedPlan.monthlyPrice),
       billing_cycle: billingCycle, currency: "ZAR",
-      status: paymentStatus === "FAILED" && isFirstPayment
+      status: unpaidFailure
         ? "suspended"
         : String(companyPatch.subscription_status),
       current_period_start: periodStart.toISOString(), current_period_end: periodEnd.toISOString(),
