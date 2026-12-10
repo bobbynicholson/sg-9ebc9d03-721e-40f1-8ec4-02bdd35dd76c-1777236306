@@ -580,8 +580,8 @@ function DispatchQueuePage() {
   const filtered = sortedView.rows;
   const boardColumns = ([
     { key: "urgent", title: "Needs attention", description: "Driver assignment is due now" },
-    { key: "unassigned", title: "Needs a driver", description: "Confirmed orders awaiting assignment" },
     { key: "assigned", title: "Driver assigned", description: "Review the vehicle and run plan" },
+    { key: "unassigned", title: "Needs a driver", description: "Confirmed orders awaiting assignment" },
   ] as const).map(column => ({
     ...column,
     cards: filtered.filter(order => {
@@ -1292,7 +1292,7 @@ function DispatchQueuePage() {
               : filtered.length === 0 ? <div className="rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground"><p>No orders match this search and filter.</p><Button type="button" variant="outline" className="mt-3 min-h-10" onClick={() => { setSearchTerm(""); setStatusFilter("all"); }}>Clear search and filters</Button></div>
               : <><div className="mb-3 flex flex-wrap gap-2" aria-label="Board stage counts">
                   {boardColumns.map(column => <span key={column.key} className={`rounded-full border px-3 py-1 text-xs font-medium ${column.cards.length ? "border-border bg-card text-foreground" : "border-border/70 bg-muted/30 text-muted-foreground"}`}>{column.title} <span className="ml-1 tabular-nums">{column.cards.length}</span></span>)}
-                </div><div className={`grid items-start gap-4 ${activeBoardColumns.length > 1 ? "lg:grid-cols-2 2xl:grid-cols-3" : "grid-cols-1"}`}>
+                </div><div className={`grid items-start gap-4 ${activeBoardColumns.length === 3 ? "lg:grid-cols-2 2xl:grid-cols-3" : activeBoardColumns.length === 2 ? "lg:grid-cols-2" : "grid-cols-1"}`}>
                 {activeBoardColumns.map(column => {
                   const cards = column.cards;
                   return <section key={column.key} aria-label={column.title} className="min-w-0 rounded-xl border border-border bg-muted/30 p-3">

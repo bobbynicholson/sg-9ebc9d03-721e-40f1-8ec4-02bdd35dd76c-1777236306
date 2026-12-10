@@ -490,9 +490,11 @@ function AdminQuotesInner() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // Show the complete quote list by default; users can narrow it with
-  // the quote bucket chips when they want a focused follow-up queue.
+  // The existing All filter includes active and closed records.
   const [bucket, setBucket] = useState<QuoteBucket>("all");
+  const [quoteLookupError, setQuoteLookupError] = useState(false);
+  const [quoteLookupPending, setQuoteLookupPending] = useState(false);
+  const [quoteLookup, setQuoteLookup] = useState<{ companyId: string; reference: string; matches: Quote[] }>({ companyId: "", reference: "", matches: [] });
   const [quoteExpiryMode, setQuoteExpiryMode] = useState<QuoteExpiryMode>("valid_until");
   const [quoteTimezone, setQuoteTimezone] = useState(DEFAULT_TENANT_TIMEZONE);
   // Phase 8 #8: list (default) vs pipeline kanban view. The kanban
@@ -520,7 +522,7 @@ function AdminQuotesInner() {
       const saved = JSON.parse(raw);
       if (typeof saved.search === "string") setSearch(saved.search);
       const savedBucket = parseQuoteBucket(saved.bucket);
-      if (savedBucket) setBucket(!current && savedBucket === "in_play" ? "all" : savedBucket);
+      if (savedBucket) setBucket(saved.search?.trim() || (!current && savedBucket === "in_play") ? "all" : savedBucket);
       if (saved.viewMode === "list" || saved.viewMode === "pipeline") setViewMode(saved.viewMode);
     } catch {
       /* corrupt storage - fall back to defaults */
@@ -647,6 +649,41 @@ function AdminQuotesInner() {
   // so a refresh doesn't re-trigger the focus indefinitely.
   const [focusedQuoteId, setFocusedQuoteId] = useState<string | null>(null);
 
+  useEffect(() => {
+    const reference = search.trim();
+    if (!user?.company_id || reference.length < 2 || !/\d/.test(reference)) {
+      setQuoteLookupError(false);
+      setQuoteLookupPending(false);
+      setQuoteLookup({ companyId: "", reference: "", matches: [] });
+      return;
+    }
+    setQuoteLookupPending(true);
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const matches = await quoteService.searchQuotesByNumber(user.company_id!, reference);
+        if (cancelled) return;
+        setQuoteLookupError(false);
+        setQuoteLookup({ companyId: user.company_id!, reference, matches });
+        setQuoteLookupPending(false);
+      } catch {
+        if (!cancelled) {
+          setQuoteLookupError(true);
+          setQuoteLookupPending(false);
+        }
+      }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [search, user?.company_id]);
+
+  // Keep database lookup results separate from the recent list. A list
+  // refresh must not erase an older match while someone is searching.
+  const quotesForRows = useMemo(() => {
+    if (quoteLookup.companyId !== user?.company_id || quoteLookup.reference !== search.trim()) return quotes;
+    const seen = new Set(quotes.map((quote) => quote.id));
+    return [...quotes, ...quoteLookup.matches.filter((quote) => !seen.has(quote.id))];
+  }, [quotes, quoteLookup, search, user?.company_id]);
+
   // Count each booking once, whether represented by an order or an
   // accepted quote that has not converted yet.
   const diaryIndex = useMemo(() => diaryEntries ? buildDiaryIndex(diaryEntries) : null, [diaryEntries]);
@@ -657,15 +694,15 @@ function AdminQuotesInner() {
   const cadence = useMemo(() => readCadenceFromAdminSettings(), []);
   const followupByQuote = useMemo<Record<string, FollowupState>>(() => {
     const out: Record<string, FollowupState> = {};
-    for (const q of quotes) {
+    for (const q of quotesForRows) {
       out[q.id] = computeFollowupState(q as any, followupLogs[q.id] || [], cadence);
     }
     return out;
-  }, [quotes, followupLogs, cadence]);
+  }, [quotesForRows, followupLogs, cadence]);
 
   const rowStates = useMemo<QuoteRowState[]>(() => {
     const autoMap = summariseAutoEmailsByQuote(autoEmailRows as any);
-    return quotes
+    return quotesForRows
       .map((q) => {
         const baseIntel = deriveQuoteIntelligence(q, quoteExpiryMode, toZonedISO(new Date(), quoteTimezone));
         // Wave 70.42b - linked-order status override. deriveQuote
@@ -695,14 +732,16 @@ function AdminQuotesInner() {
           || orderStatus === "completed"
           || orderStatus === "paid"
         ) {
-          // A delivered / completed / paid order is definitively won,
-          // regardless of what quote.status says.
+          // Completion describes the job, not the payment. Keep the
+          // booking in the payment follow-up bucket until money is recorded.
           intelligence = {
             ...baseIntel,
-            bucket: "won",
-            tone: "neutral",
-            label: "Won + paid",
-            reason: `Linked order ${resolved?.orderNumber || ""} is ${orderStatus}`,
+            bucket: resolved?.depositReceived ? "won" : "accepted_awaiting_deposit",
+            tone: resolved?.depositReceived ? "neutral" : "urgent",
+            label: resolved?.depositReceived ? `Won - ${resolved.paymentLabel}` : "Check payment",
+            reason: resolved?.depositReceived
+              ? `Linked order ${resolved.orderNumber || ""} is ${orderStatus}`
+              : `Linked order ${resolved?.orderNumber || ""} is ${orderStatus}, but no payment is recorded`,
           };
         } else if (baseIntel.bucket === "won") {
           // "Won" now means money received (Raj, 2026-07-04, option C).
@@ -739,7 +778,7 @@ function AdminQuotesInner() {
         };
       })
       .sort((a, b) => a.sortKey - b.sortKey);
-  }, [quotes, autoEmailRows, resolvedByQuoteId, quoteExpiryMode, quoteTimezone]);
+  }, [quotesForRows, autoEmailRows, resolvedByQuoteId, quoteExpiryMode, quoteTimezone]);
 
   // Apply the global branch filter before bucketing so the bucket
   // counts reflect only the branch the operator is scoped to.
@@ -822,25 +861,20 @@ function AdminQuotesInner() {
     if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`;
     return n.toFixed(0);
   };
-  // LCF-U (task #243): accepted quotes (bucket="won") have already
-  // been converted to an order - the operator's real work happens on
-  // /admin/orders from this point (kitchen prep, dispatch, invoicing,
-  // delivery). They were cluttering the default /admin/quotes view,
-  // mixing closed business with active selling work. The "Open" bucket
-  // now excludes won; the Won chip stays a one-click drill-in with a
-  // banner pointing at /admin/orders.
+  // All includes every loaded status; focused chips remain available
+  // when staff want a working queue or a particular outcome.
   const bucketFilteredRows = useMemo(
     () => {
-      if (bucket === "all") {
-        return regionFilteredRows.filter((r) => isOpenQuoteBucket(r.intelligence.bucket));
-      }
+      // A search must find closed jobs even when the working queue or a
+      // branch/ownership filter was previously selected.
+      if (search.trim()) return rowStates;
+      if (bucket === "all") return regionFilteredRows;
       return regionFilteredRows.filter((r) => r.intelligence.bucket === bucket);
     },
-    [regionFilteredRows, bucket],
+    [rowStates, regionFilteredRows, bucket, search],
   );
 
-  // Open = active work only. Used to keep the "Open" chip count and
-  // revenue exactly aligned with the rows shown by that filter.
+  // Header metrics still describe the active work within the loaded list.
   const openCount = useMemo(
     () => regionFilteredRows.filter((r) => isOpenQuoteBucket(r.intelligence.bucket)).length,
     [regionFilteredRows],
@@ -980,7 +1014,7 @@ function AdminQuotesInner() {
     setDiaryEntries(null);
     if (!user?.company_id) return;
     const { start, end } = quoteDiaryRange([
-      ...quotes.map((quote) => quote.event_date),
+      ...quotesForRows.map((quote) => quote.event_date),
       ...Array.from(resolvedByQuoteId.values()).map((order) => order.eventDate),
     ]);
     loadQuoteDiary(supabase, user.company_id, start, end)
@@ -989,7 +1023,7 @@ function AdminQuotesInner() {
         if (!cancelled) console.warn("[quotes] diary fetch failed", error);
       });
     return () => { cancelled = true; };
-  }, [quotes, resolvedByQuoteId, user?.company_id, refreshTick]);
+  }, [quotesForRows, resolvedByQuoteId, user?.company_id, refreshTick]);
 
   // Hydrate authoritative event details from linked orders. When a
   // quote has converted_to_order_id set, the order is the source of
@@ -1006,15 +1040,15 @@ function AdminQuotesInner() {
     (async () => {
       try {
         const orderIds = Array.from(new Set(
-          quotes
+          quotesForRows
             .map((q: any) => q.converted_to_order_id)
             .filter((id: string | null | undefined): id is string => !!id),
         ));
-        const changeIds = [...quotes.map((quote: any) => quote.id), ...orderIds];
+        const changeIds = [...quotesForRows.map((quote: any) => quote.id), ...orderIds];
         try {
           const changes = await loadLatestDocumentAmountChanges(supabase, companyId, changeIds);
           const changesByQuote = new Map<string, any>();
-          for (const quote of quotes as any[]) {
+          for (const quote of quotesForRows as any[]) {
             const change = changes.get(quote.id) || changes.get(quote.converted_to_order_id);
             if (change) changesByQuote.set(quote.id, change);
           }
@@ -1039,7 +1073,7 @@ function AdminQuotesInner() {
         const byOrderId = new Map<string, any>();
         for (const o of orderRows || []) byOrderId.set((o as any).id, o);
         const next = new Map<string, any>();
-        for (const q of quotes as any[]) {
+        for (const q of quotesForRows as any[]) {
           const oid = q.converted_to_order_id;
           if (!oid) continue;
           const o = byOrderId.get(oid);
@@ -1063,8 +1097,8 @@ function AdminQuotesInner() {
             eventName: o.event_name ?? null,
             guestCount: o.guest_count ?? null,
             totalAmount: o.total_amount ?? null,
-            amountPaid: o.amount_paid ?? null,
-            balanceAmount: o.balance_amount ?? null,
+            amountPaid: payment.amountPaid,
+            balanceAmount: payment.balanceDue,
             venueName: o.venue_name ?? null,
             status: o.status ?? null,
             depositReceived,
@@ -1079,7 +1113,7 @@ function AdminQuotesInner() {
       }
     })();
     return () => { cancelled = true; };
-  }, [quotes, user?.company_id]);
+  }, [quotesForRows, user?.company_id]);
 
   // Deep-link handler: when ?quoteId=<uuid> is in the URL (typically
   // from a notification click), find the quote in our loaded list,
@@ -2050,14 +2084,12 @@ function AdminQuotesInner() {
           <PortalCard id="quote-pipeline" data-chat-section="admin.quotes.pipeline" data-chat-section-label="Quote pipeline" className="mb-6 space-y-3">
           <div className="grid gap-3 xl:grid-cols-[minmax(0,560px)_auto] xl:items-start">
             {/* Smart search across client, event, ref + total. */}
-            {quotes.length > 0 ? (
-              <AdminSearchField
-                inputRef={searchRef}
-                placeholder="Search by client, event, venue, quote ref or total... (press /)"
-                value={search}
-                onChange={setSearch}
-              />
-            ) : <span />}
+            <AdminSearchField
+              inputRef={searchRef}
+              placeholder="Find any quote by number, client or event... (press /)"
+              value={search}
+              onChange={(value) => { setSearch(value); if (value.trim()) setBucket("all"); }}
+            />
             {/* Phase 8 #8: list / pipeline view toggle. Pipeline groups
                 every quote in scope by intelligence bucket so the sales
                 lead can see the funnel at a glance without flipping
@@ -2072,9 +2104,18 @@ function AdminQuotesInner() {
             />
           </div>
           {quotes.length > 0 && (search.trim() || bucket !== "all") && (
-            <p className="text-xs text-slate-500 -mt-1">
-              Showing {filteredRows.length} of {rowStates.length} quotes.
+            <p className="text-xs text-slate-500 -mt-1" role="status">
+              Showing {filteredRows.length} of {rowStates.length} loaded quotes.
+              {search.trim() ? " Search checks every status and branch, including completed jobs." : null}
             </p>
+          )}
+          {quoteLookupError && search.trim() && (
+            <p className="text-xs text-amber-800" role="alert">
+              Older quote numbers could not be checked right now. Try the search again.
+            </p>
+          )}
+          {quoteLookupPending && search.trim() && (
+            <p className="text-xs text-slate-500" role="status">Checking older quote numbers...</p>
           )}
 
           {/*
@@ -2085,10 +2126,10 @@ function AdminQuotesInner() {
           <AdminControlGroup
             label="Quote buckets"
             helpText={[
-              "Open is the active queue, not every historical quote. It includes Action needed, In play, Stale and Awaiting deposit. Pipeline separates these groups.",
+              "All includes active and completed quotes in the current list. Search by quote number to find older jobs too.",
               "Action needed: a draft to finish and send, a sent quote expiring in 3 days or less, or a quote the client viewed at least 2 days ago without replying.",
               "In play: recently sent or viewed and still waiting for the client. Stale: sent 7 or more days ago without being opened; resend or follow up.",
-              "Awaiting deposit: accepted, but no deposit is recorded; convert to an order if needed and collect the deposit. Won: deposit received, or the order is paid, delivered or completed.",
+              "Awaiting deposit: accepted, but no payment is recorded; convert to an order if needed and check payment. Won: a deposit or payment is recorded. A completed job alone does not confirm payment.",
               "Expired: the validity period passed; prepare a fresh quote. Lost: the client declined. Won, order cancelled: the quote was accepted but its order was later cancelled.",
             ].join("\n\n")}
             helpClassName="border-brand-primary/25 bg-brand-primary/5 text-brand-primary hover:bg-brand-primary/10 hover:text-brand-primary focus-visible:text-brand-primary"
@@ -2096,7 +2137,7 @@ function AdminQuotesInner() {
             compactValue={bucket}
             onCompactValueChange={(value) => setBucket(value as QuoteBucket)}
             compactOptions={[
-              { value: "all", label: "Open", count: openCount },
+              { value: "all", label: "All", count: counts.all },
               { value: "action_needed", label: "Action needed", count: counts.action_needed },
               { value: "accepted_awaiting_deposit", label: "Awaiting deposit", count: counts.accepted_awaiting_deposit },
               { value: "won", label: "Won", count: counts.won },
@@ -2108,7 +2149,7 @@ function AdminQuotesInner() {
             ]}
           >
             {([
-              { id: "all",            label: "Open",          icon: Inbox,          tone: "bg-slate-100 text-slate-700 border-slate-200" },
+              { id: "all",            label: "All",          icon: Inbox,          tone: "bg-slate-100 text-slate-700 border-slate-200" },
               { id: "action_needed",  label: "Action needed", icon: Flame,          tone: "bg-rose-100 text-rose-700 border-rose-200" },
               // Accepted / booked but no deposit received yet - chase for money (Raj, 2026-07-04).
               { id: "accepted_awaiting_deposit", label: "Awaiting deposit", icon: Clock, tone: "bg-rose-100 text-rose-700 border-rose-200" },
@@ -2118,16 +2159,8 @@ function AdminQuotesInner() {
             ] as const).map((pill) => {
               const Icon = pill.icon;
               const active = bucket === pill.id;
-              // LCF-U: the "all" chip means the active working queue.
-              // Show the same open-only count as the list it produces;
-              // lost, expired, cancelled and won outcomes belong in
-              // their dedicated audit buckets.
-              const count = pill.id === "all"
-                ? openCount
-                : ((counts as any)[pill.id] as number);
-              const revenue = pill.id === "all"
-                ? openRevenue
-                : ((revenueByBucket as any)[pill.id] as number | undefined);
+              const count = (counts as any)[pill.id] as number;
+              const revenue = (revenueByBucket as any)[pill.id] as number | undefined;
               return (
                 <AdminFilterChip
                   key={pill.id}
@@ -2271,7 +2304,7 @@ function AdminQuotesInner() {
           {/* LCF-U: when the operator drills into the Won bucket,
               remind them that the day-of-prep / dispatch / invoicing
               work for those quotes lives on /admin/orders. */}
-          {bucket === "won" && bucketFilteredRows.length > 0 && (
+          {bucket === "won" && !search.trim() && bucketFilteredRows.length > 0 && (
             <Card className="mb-4 bg-brand-primary/10">
               <CardContent className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start">
                 <Crown className="w-4 h-4 text-brand-primary mt-0.5 shrink-0" />
@@ -2307,7 +2340,7 @@ function AdminQuotesInner() {
                   </Card>
                 ))}
               </>
-            ) : loadError ? null : quotes.length === 0 ? (
+            ) : loadError ? null : quotes.length === 0 && !search.trim() ? (
               <Card className="border-2 border-dashed">
                 <CardContent className="p-12 text-center">
                   <FileText className="w-16 h-16 text-slate-300 mx-auto mb-4" />
@@ -2323,10 +2356,10 @@ function AdminQuotesInner() {
                 <CardContent className="p-12 text-center">
                   <Search className="w-12 h-12 text-slate-300 mx-auto mb-4" />
                   <h3 className="text-lg font-semibold text-slate-900 mb-2">No quotes in this view</h3>
-                  <p className="text-slate-600">Try a different filter or clear the search.</p>
-                  {bucket !== "all" && counts.all > 0 && (
+                  <p className="text-slate-600">{quoteLookupPending ? "Checking older quote numbers..." : "Try a different filter or clear the search."}</p>
+                  {!search.trim() && bucket !== "all" && counts.all > 0 && (
                     <Button variant="outline" className="mt-4" onClick={() => setBucket("all")}>
-                      Show open quotes ({counts.all})
+                      Show all quotes ({counts.all})
                     </Button>
                   )}
                 </CardContent>
@@ -2672,6 +2705,18 @@ function AdminQuotesInner() {
                               </div>
                             );
                           })()}
+                          {resolved && (
+                            <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
+                              <span>
+                                Payment: <strong>{resolved.paymentLabel}</strong>
+                                {` · ${formatQuoteMoney(Number(resolved.amountPaid ?? 0), quote.currency, tenantCurrency.code)} recorded`}
+                                {` · ${formatQuoteMoney(Number(resolved.balanceAmount ?? 0), quote.currency, tenantCurrency.code)} balance`}
+                              </span>
+                              <Link href={withSlug(`/admin/orders?orderId=${resolved.sourceOrderId}`)} className="font-semibold text-brand-primary hover:underline">
+                                Open order and payments
+                              </Link>
+                            </div>
+                          )}
 
                           {/*
                             Diary signal, "do we have a gap that day?"

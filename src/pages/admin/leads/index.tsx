@@ -1084,6 +1084,9 @@ function AdminLeadsInner() {
   };
 
   const statusFilteredLeads = useMemo(() => {
+    // A search is a lookup across the entire lead history, including
+    // converted leads and other branches.
+    if (searchTerm.trim()) return leads;
     if (statusFilter === "all") return regionFilteredLeads;
     if (statusFilter === "active") {
       return regionFilteredLeads.filter((l) => !isLeadArchived(l, linksByLeadId.get(l.id)));
@@ -1102,7 +1105,7 @@ function AdminLeadsInner() {
     }
     return regionFilteredLeads.filter((l) => l.status === statusFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [regionFilteredLeads, statusFilter, linksByLeadId]);
+  }, [leads, regionFilteredLeads, statusFilter, linksByLeadId, searchTerm]);
 
   // Counts for the chip strip. Computed once so chips render with live
   // pipeline weight without re-walking the array per chip.
@@ -1135,6 +1138,7 @@ function AdminLeadsInner() {
       { key: "company_name" as any, weight: 2 },
       { key: "event_type" as any, weight: 1 },
       { key: "notes" as any, weight: 1 },
+      { key: ((lead: any) => linksByLeadId.get(lead.id)?.quotes.map((quote) => quote.number || "").join(" ") || "") as any, weight: 3 },
     ],
     { limit: 0 },
   );
@@ -1373,12 +1377,12 @@ function AdminLeadsInner() {
               <div className="grid gap-3 lg:grid-cols-[minmax(0,560px)_1fr] lg:items-start">
                 <AdminSearchField
                   inputRef={searchRef}
-                  placeholder="Search by name, company, email, event type... (press /)"
+                  placeholder="Find a lead by name, email or linked quote number... (press /)"
                   value={searchTerm}
-                  onChange={setSearchTerm}
+                  onChange={(value) => { setSearchTerm(value); if (value.trim()) setStatusFilter("all"); }}
                 />
                 <p className="text-xs leading-5 text-slate-500 lg:pt-2">
-                  Showing {filteredLeads.length} of {regionFilteredLeads.length} leads in this view.
+                  Showing {filteredLeads.length} of {searchTerm.trim() ? leads.length : regionFilteredLeads.length} leads{searchTerm.trim() ? " across all statuses and branches" : " in this view"}.
                 </p>
               </div>
               {/* Status chip strip. Active is the daily-driver default;

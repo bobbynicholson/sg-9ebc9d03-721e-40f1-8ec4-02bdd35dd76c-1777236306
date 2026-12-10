@@ -160,6 +160,23 @@ const LIGHT_QUOTE_SELECT = [
 
 export const quoteService = {
   duplicateQuote,
+  async searchQuotesByNumber(companyId: string, reference: string): Promise<Quote[]> {
+    const term = reference.trim().slice(0, 80);
+    if (!term) return [];
+    // The list is capped at 500 recent quotes. Look up references in the
+    // database so a completed, older booking can still be found by number.
+    const escaped = term.replace(/[\\%_]/g, "\\$&");
+    const { data, error } = await supabase
+      .from("quotes")
+      .select("*")
+      .eq("company_id", companyId)
+      .is("deleted_at", null)
+      .ilike("quote_number", `%${escaped}%`)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) throw error;
+    return (data || []) as Quote[];
+  },
   async getQuotes(companyId: string, opts: GetQuotesOpts = {}): Promise<Quote[]> {
     const limit = Math.max(1, Math.min(opts.limit ?? DEFAULT_QUOTES_LIMIT, 2000));
     const offset = Math.max(0, opts.offset ?? 0);
